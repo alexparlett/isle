@@ -854,3 +854,10 @@
   and Back lines up with the page.
 - 2026-11-23: an installed AppImage's page shows Open and Move to Trash, not
   Get (AppImages were taken for System packages).
+- 2026-11-29: P20a tightened with the user and building. Menus leave their
+  window by route A (the shell draws the app's DBusMenu tree) or route B (a
+  window per menu), 20a.1's spike deciding, A on a tie; the titlebar
+  protocol goes to version 6; kept windows show over full-screen apps and
+  in every desktop's spread; the menu bar is today's in-window menu and
+  two frames at 144 Hz. 20a.0 done: the dropdown terminal retired from the
+  intent docs, DESIGN, P1's sheets, the tokens and the shortcut tables.

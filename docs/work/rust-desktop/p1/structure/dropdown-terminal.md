@@ -1,5 +1,8 @@
 # Dropdown terminal
 
+**Declined** (the user, 2026-11-04; `p20a-windows.md`). Kept as the record
+of what was drawn; nothing builds from it.
+
 Batch 3. Answers to: `compositor.md` § For the design process (Dropdown
 terminal); the dropdown's rows in `window-chrome.md` Shared places
 (undecorated windows). B8, B21, B30.

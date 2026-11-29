@@ -18,8 +18,8 @@ sheets, alerts) wear the same frame. It is there so every window reads as
 part of one desktop (brief P2) and so placing windows on the ultrawide is
 quick. It is not a place for status: nothing is added to a title bar to
 report the normal state (brief P1). The menu bar's Window menu is the menu
-bar's sheet; Spaces motion, Split View, Stage Manager, picture-in-picture
-and the dropdown terminal are later batches.
+bar's sheet; Spaces motion, Split View, Stage Manager and picture-in-picture are later
+batches.
 
 ## Content
 
@@ -411,7 +411,7 @@ Cmd+Delete takes a destructive button such as "Don't Save" (macOS), Tab reaches 
 | Keyboard focus | The zoom and window menus against the window; a sheet against its window; system prompts against a sheet | Menus take focus on demand and give it back; a sheet holds its window's focus; a system prompt takes focus over everything (system prompts sheet) |
 | Show Desktop | Hot corner, the spread gesture, Cmd+F3, Mission Control | Show Desktop is the only window move; the widgets dashboard moves no window (`widgets.md`) |
 | The zoom menu's Full screen section | Split View's tile left and right | The entries live here; their behaviour and candidates are the Split View sheet's (batch 3) |
-| Undecorated windows | Picture-in-picture (proposal: no bar), the dropdown terminal | Their sheets (batch 3); this sheet draws no bar on either |
+| Undecorated windows | Picture-in-picture (proposal: no bar) | Its sheet (batch 3); this sheet draws no bar on it |
 | Full-screen motion | The Space switch | The window grows in this sheet; the Space moves in the Spaces sheet |
 | Closing elsewhere | Mission Control's close, the switcher's close | The same close path and the same close motion |
 

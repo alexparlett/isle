@@ -44,8 +44,7 @@ prompt's scrim, under the lock and the idle dim. It never takes focus.
 - **Rows**: Escape, the layout's number row (1 to =), Delete; Tab, the
   top letter row, `\`; Caps Lock, the home row, Return; Shift, the bottom
   letter row, Shift; then the key left of 1 on the layout (`` ` `` on a US
-  layout, so a backtick and the dropdown terminal's Ctrl+Option+`` ` ``
-  can be typed), the globe, Control, Option, Command, Space, Command,
+  layout, so a backtick can be typed), the globe, Control, Option, Command, Space, Command,
   Option and the arrows. With one layout there is no globe key and
   Control is 2 units. With the function row on, Escape moves up to it,
   the key left of 1 takes Escape's place, and Space is 5 units. Every row

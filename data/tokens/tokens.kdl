@@ -406,8 +406,6 @@ size {
     tile-label-width 96
     tile-label-height 44
     tile-min 8
-    dropdown-min-width 320
-    dropdown-min-height 160
 }
 
 // Counts, not points.

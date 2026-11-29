@@ -501,9 +501,6 @@ pub struct Shortcuts {
     /// The widgets dashboard.
     #[setting(default = vec!["Ctrl+Option+Cmd+W".to_owned()])]
     pub dashboard: Vec<String>,
-    /// Show or hide the dropdown terminal.
-    #[setting(default = vec!["Ctrl+Option+`".to_owned()])]
-    pub dropdown_terminal: Vec<String>,
     /// Show or hide the on-screen keyboard.
     #[setting(default = vec!["Option+Cmd+F5".to_owned()])]
     pub on_screen_keyboard: Vec<String>,
@@ -659,7 +656,6 @@ impl Shortcuts {
             ("control-centre", &self.control_centre),
             ("notification-centre", &self.notification_centre),
             ("dashboard", &self.dashboard),
-            ("dropdown-terminal", &self.dropdown_terminal),
             ("on-screen-keyboard", &self.on_screen_keyboard),
             ("screenshot-screen", &self.screenshot_screen),
             ("screenshot-pick", &self.screenshot_pick),

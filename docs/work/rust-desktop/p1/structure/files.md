@@ -681,9 +681,8 @@ folder is read again each time it is shown.
 14. **Set as wallpaper** (`wallpaper.md`). **Adopted** in an image's menu.
 15. **Dolphin's split view, terminal panel, editable location bar and git
     status** (`design-references.md` §14). **Not taken**: two tiled
-    windows on the ultrawide are the split, Open in terminal and the
-    dropdown terminal are the terminal (whether that one follows Files'
-    folder is `dropdown-terminal.md`'s), Go to Folder and typing / or ~ is
+    windows on the ultrawide are the split, Open in terminal is the
+    terminal, Go to Folder and typing / or ~ is
     the location bar, and git status in rows is noise at rest (brief P1).
 
 ## Copy

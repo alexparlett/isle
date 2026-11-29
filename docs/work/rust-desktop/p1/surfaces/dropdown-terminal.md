@@ -1,5 +1,8 @@
 # Dropdown terminal
 
+**Declined** (the user, 2026-11-04; `p20a-windows.md`). Kept as the record
+of what was drawn; nothing builds from it.
+
 P1 stage 5, wave C. How the dropdown terminal looks and moves, in Frost,
 from `structure/dropdown-terminal.md` (binding). Values are `tokens.kdl`
 names; numbers not yet tokens are listed at the end.

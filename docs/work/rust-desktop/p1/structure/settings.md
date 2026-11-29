@@ -147,7 +147,7 @@ are under Each pane's rows.
 | 2 | Appearance | Appearance | Light, Dark or Auto; the glass slider; accent; fonts (D52); other apps' title bars (`window-chrome.md`) | Appearance |
 | 2 | Apps | *Isle only*, beside Desktop & Dock, which holds macOS's default browser | Default apps; per app: keep running after its last window (B20), Cmd translation (B21) | Apps (keep-running, default apps) |
 | 2 | Control Centre | Control Centre (macOS 15; Menu Bar in 26) | The island: clock options, each glyph's tier (`island.md`); Control Centre's modules, shown or not, and Edit controls; which programs may show in the tray | |
-| 2 | Desktop | Desktop & Dock, without the Dock | Windows: title-bar double-click, prefer tabs, close windows when quitting, session restore; tiling: edges, the pointer panel, margins; Mission Control; Hot Corners…; the widgets dashboard; click wallpaper to reveal desktop; the dropdown terminal | Apps (session restore) |
+| 2 | Desktop | Desktop & Dock, without the Dock | Windows: title-bar double-click, prefer tabs, close windows when quitting, session restore; tiling: edges, the pointer panel, margins; Mission Control; Hot Corners…; the widgets dashboard; click wallpaper to reveal desktop | Apps (session restore) |
 | 2 | Displays | Displays | The arrangement (below); per display: mode, scale, rotation, VRR, tearing, enabled, brightness; the main display; night light; the render GPU; Detect Displays | Displays, Modes (tearing) |
 | 2 | Spotlight | Spotlight | Sources shown, clipboard history, web search | |
 | 2 | Wallpaper | Wallpaper | As `wallpaper.md` | Wallpaper |

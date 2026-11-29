@@ -56,9 +56,8 @@ recent use" is off by default (Answers).
   cards do; the window's title shows under the hovered or selected tile
   only (brief P1). A game's tile shows the cover as its icon.
 - A dialog is drawn on its parent's tile, not as a tile of its own.
-- Windows kept on top are in the spread of whichever desktop is current.
-  Picture-in-picture and the dropdown terminal are not (`pip.md`,
-  `dropdown-terminal.md`).
+- Windows kept on top are in the spread of every desktop, with the pin
+  badge (P20a choice 4). Picture-in-picture is not (`pip.md`).
 - "Group windows by application" (`shell.md` Mission Control 2), off by
   default as on macOS: each app's windows gather in one cluster with the
   app's icon and name under it.
@@ -260,8 +259,7 @@ drag and scroll.
 - **One at a time** with Spotlight, the switcher, the capture tool, the
   session dialog, Force Quit and the widgets dashboard (`shell.md` Shell
   runtime 10). Opening Mission Control closes Control Centre, Notification
-  Centre, the revealed menu bar and in-window menus; it hides the dropdown
-  terminal.
+  Centre, the revealed menu bar and in-window menus.
 
 ## Keyboard
 
@@ -334,7 +332,7 @@ Control. Stage Manager's edge reveal carries the guards.
 | The bottom of the screen | The minimised tray; the bottom hot corners | The tray, with its ends short of the corners, so the corners stay reachable. *Adds to `competition.md`'s Bottom corners row* |
 | Centre, overlay | Spotlight, the switcher, the capture tool, the session dialog, Force Quit, the dashboard | One at a time (`competition.md`), unchanged |
 | Banners | Mission Control | Banners wait while it is open (`competition.md`), unchanged |
-| Picture-in-picture and the dropdown terminal | The spread | Neither is in the spread. PiP stays in its corner under the overlay; the dropdown hides when Mission Control opens (`pip.md`, `dropdown-terminal.md`) |
+| Picture-in-picture | The spread | Not in the spread. PiP stays in its corner under the overlay (`pip.md`) |
 | Windows kept on top | The spread | In the current desktop's spread, like any window |
 | The Space switch against top-layer surfaces | Control Centre, Notification Centre, banners, the revealed bar | Control Centre, Notification Centre and banners stay; the revealed bar and its menus close, since the front app changes; in-window menus and popovers close with their windows. *Adds to `competition.md`* |
 | The zoom menu in a Split View | `window-chrome.md`'s Full screen section | Gains "Swap sides", "Replace window…" and Exit Full Screen while the window is in a Split View |

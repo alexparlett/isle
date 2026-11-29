@@ -1,5 +1,23 @@
 # Progress
 
+## 2026-11-29 (P20a)
+
+- P20a reviewed against the code and tightened: the titlebar manager is
+  already at version 5, so P20a's requests are version 6; focus by
+  direction is `wm/direction.rs` (`focus.rs` is the seat's); keep on top
+  is `desktop` 0 on the record, back to 0 when unkept if the app is
+  assigned to `all`; Mission Control's spread changes for kept windows;
+  PiP joins `restore.rs`'s filter. The user chose: spike both menu routes
+  with route A (shell-drawn from DBusMenu, B41) on a tie; kept windows
+  over full-screen apps; the menu bar at the in-window baseline and two
+  frames at 144 Hz.
+- 20a.0: the dropdown terminal retired from `compositor.md`, `shell.md`,
+  DESIGN.md, P1's competition, PiP, Mission Control, window chrome,
+  keyboard, Files and Settings sheets (its two sheets marked declined), the
+  `dropdown-min-*` tokens, `isle-keys`' and `isle-settings`' shortcut
+  tables. `isle-keys`, `isle-settings`, `isle-tokens` tests pass; the
+  compositor and Settings build.
+
 ## 2026-11-17 (P14e)
 
 - P14e planned after its board passed; 14e.0–14e.3 built. Commits

@@ -18,7 +18,7 @@ whose open questions are listed under For the design process.
 - B5: Smithay's in-tree X11 window manager; X11 policy is Isle's code.
 - B6: a pinned Smithay fork carrying async page flip for tearing; VRR covers the gap.
 - B7: shell surfaces are Freya trees composited by the compositor, which animates their open and close.
-- B8: stacking with snapping, ultrawide zones, real minimise and maximise, PiP and dropdown in the model, layout behind a per-Space trait.
+- B8: stacking with snapping, ultrawide zones, real minimise and maximise, PiP in the model (the dropdown declined in P20a), layout behind a per-Space trait.
 - B9: one calloop loop, blocking work on the service worker, panic boundaries, supervisor, watchdog.
 - B10: the compositor owns settings and the state store (window places, session restore) and applies changes live.
 - B12: the lock is the compositor's own; v1's locker-death lessons are requirements.
@@ -50,7 +50,7 @@ Space, keeping their order.
 1. Every toplevel floats. Layout is a trait chosen per Space; the default module is stacking, and no other module is required by this document.
 2. An app's main window opens at its remembered place in its first frame: the box is set before the first configure is answered, so it never appears elsewhere and moves.
 3. A place is recorded only for an app's main window, which is its only titled toplevel, when a move or resize ends or a tile, fill or restore is made; the record is event-driven, not polled. A tiled or filled window's place is its floating box and its zone, and it reopens in that zone with the box kept for when it leaves (found on the host after P14a: tiled windows reopened at an older floating box).
-4. Untitled windows, a second titled window (a dialog), PiP, the dropdown terminal and windows recognised as games are never recorded or placed. While Game Mode is on, no places are applied.
+4. Untitled windows, a second titled window (a dialog), PiP and windows recognised as games are never recorded or placed. While Game Mode is on, no places are applied.
 5. A place that is off every output is never recorded and never applied; places are clamped whole onto the output they name, or onto the output with focus when that one is absent.
 6. A window with no place opens at its requested size, or a default proportion of the work area, centred on the output with focus; a dialog opens centred over its parent; a modal dialog (xdg-dialog, X11 transient with modal state) keeps its parent from taking focus.
 7. The work area of each output excludes a strip along its top kept clear for the island, and reaches the bottom edge. The menu bar reserves nothing: it slides over windows when revealed and moves none. Snapping and fill respect the work area, full-screen Spaces ignore it.
@@ -139,7 +139,7 @@ own beside the one it came from, as on macOS.
 7. When fullscreen ends, or the window closes, the Space is removed, the window returns to its origin Space and box, and the view returns with it; a window already alone on its Space is left where it is.
 8. In a full-screen Space the island and the menu bar are hidden and revealed by the pointer at the top edge.
 
-**v1 lessons kept.** D48: a fullscreen window on a shared Space covered windows that alt-tab then "focused"; borderless fullscreen is detected by size and not forced into fullscreen, which would make the client's resize back to windowed be ignored. Inventory §3.6: v1's special workspaces (`hidden`, `terminal`, `steam`) become states of the model: hidden, the dropdown, and a full-screen Space.
+**v1 lessons kept.** D48: a fullscreen window on a shared Space covered windows that alt-tab then "focused"; borderless fullscreen is detected by size and not forced into fullscreen, which would make the client's resize back to windowed be ignored. Inventory §3.6: v1's special workspaces (`hidden`, `terminal`, `steam`) become states of the model: hidden and a full-screen Space; the dropdown is declined.
 
 **Open for its packet.** Whether Space count is fixed (1…9) or dynamic with chords for the first nine. What a removed output's Spaces become.
 
@@ -181,21 +181,12 @@ in a corner, as on macOS.
 
 **v1 lessons kept.** Inventory §3.3 `pip`: a rule's own move was ignored, so v1 moved each PiP window after it mapped; placement here is at map.
 
-**Open for its packet.** Detection for players other than Firefox and Chromium (mpv, VLC).
+**Answered in P20a.** mpv and VLC have no PiP window; Keep on top serves them (`p20a-windows.md` choice 6).
 
 ### Dropdown terminal
 
-A terminal appears on a chord, over every Space, and goes again on the
-same chord.
-
-1. One dropdown terminal exists per session, launched on first use under an app id of Isle's own and kept running when hidden.
-2. The chord toggles it on the output with focus; it is above windows, below shell overlays, and on every Space. It slides down from behind the island's strip, which stays above it.
-3. Its size is a setting; it is excluded from places, the switcher, Mission Control and session restore.
-4. It hides when another window takes focus, a setting on by default; a shell surface taking focus for a moment does not hide it.
-
-**v1 lessons kept.** Inventory §3.10: v1 sized it by dispatch after it mapped; size is set at map here.
-
-**Open for its packet.** Which terminal, and whether the dropdown follows the terminal setting or a fixed one.
+Declined (the user, 2026-11-04; P20a). Nothing in Isle is kept on a chord
+over every Space; a terminal is an ordinary window.
 
 ### Server-side decorations
 
@@ -456,9 +447,7 @@ gave before.
   at gate 6.
 - **Picture-in-picture**: Answered in P1
   (`docs/work/rust-desktop/p1/structure/pip.md`); recorded in DESIGN.md.
-- **Dropdown terminal**: Answered in P1
-  (`docs/work/rust-desktop/p1/structure/dropdown-terminal.md`); recorded in
-  DESIGN.md at gate 6.
+- **Dropdown terminal**: Declined in P20a.
 - **Server-side decorations**: Answered in P1
   (`docs/work/rust-desktop/p1/structure/window-chrome.md`); recorded in DESIGN.md at
   gate 6.
@@ -504,8 +493,8 @@ gave before.
 | Minimise and client minimise requests, zoom, bar double-click (§3.4) | Minimise and maximise |
 | Workspaces, chords, move window to workspace (§3.6) | Spaces 1, 2 |
 | Fullscreen gets its own space (§3.6, D48) | Spaces 5–7 |
-| Special workspaces hidden, terminal, steam (§3.6) | Apps 5, Dropdown terminal, Spaces 5; Steam's Big Picture is a full-screen game, Isle's console mode is dropped (B22) |
-| `pip` rule and mover; `isle-dropdown` (§3.3, §3.10) | Picture-in-picture; Dropdown terminal |
+| Special workspaces hidden, terminal, steam (§3.6) | Apps 5, Spaces 5 (the dropdown declined); Steam's Big Picture is a full-screen game, Isle's console mode is dropped (B22) |
+| `pip` rule and mover; `isle-dropdown` (§3.3, §3.10) | Picture-in-picture; the dropdown declined |
 | hyprbars, border, resize on border (§3.1, §3.5) | Server-side decorations, drawn in Freya (B25) |
 | X11 rules, `_NET_WM_MOVERESIZE`, Steam's X11 menus (§3.3, §3.4, §3.8, D40) | Xwayland window manager |
 | Display arrangement, redetect, stranded heal (§3.7, D56, D76) | Outputs 1–3, 5, 6 |

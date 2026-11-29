@@ -1,6 +1,6 @@
 # P20a · Windows
 
-Planned 2026-11-04, for review.
+Planned 2026-11-04, tightened 2026-11-29.
 
 The window model's last pieces. Keep on top is a stacking flag on the
 window's record, set from the Window menu (P6 choice 23); it does not yet
@@ -59,17 +59,21 @@ appears over a full-screen game.
 ### Keep on top
 
 2. **On top and on every desktop,** as `compositor.md` Stacking 9 and v1's
-   pin: the flag also assigns the window to every desktop of its output,
-   through the assignment that the Apps grid's "All desktops" already uses.
-   Turning it off leaves the window on the current desktop.
+   pin: the flag also sets the window's record to `desktop` 0, the value
+   that already means every desktop of its output (what an app assigned to
+   `all` gets at map, `wm/places.rs`). Turning it off puts the window on the
+   desktop in view, or back on 0 if its app is assigned to `all`.
 3. **Its place among layers.** From the bottom: windows, windows kept on
    top, PiP; all under the top layer and the overlay (P1 `pip.md` Shared
-   places). A kept window is hidden while a full-screen game is in front
-   (B30), shown over a full-screen app, and not raised over a full-screen
-   Space that is not its own.
+   places). Every desktop includes full-screen and split Spaces: a kept
+   window is drawn over a full-screen app on its Space, as PiP is, and is
+   hidden while a full-screen game is in front (B30). A kept window that
+   goes full screen itself leaves the kept layer while it is on its own
+   Space and returns to it when it leaves.
 4. **Mission Control shows it** in the spread of every desktop, with the
-   pin badge P1 draws for windows on every desktop; Show Desktop moves it
-   aside with the rest.
+   pin badge P1 draws for windows on every desktop. This changes today's
+   rule, which lists a window with `desktop` 0 only on the desktop in view
+   (`mission.rs`). Show Desktop moves it aside with the rest.
 5. **A `keep-on-top` shortcut,** with no chord by default (P5), toggling
    the focused window. The flag is not saved: a window opens unkept, as
    v1's pin.
@@ -100,8 +104,9 @@ appears over a full-screen game.
    that start a move from their body do so through `xdg_toplevel.move`;
    any other, by the Cmd drag (Pointer 3).
 10. **Undecorated,** with the system radius, the shadow and a resize band
-    from the compositor. Not in the switcher, Mission Control's spread,
-    places or session restore. Stays through Show Desktop and a desktop
+    from the compositor. Not in the switcher, Mission Control's spread or
+    places; not in session restore, as P20b choice 5 already says, by a
+    `pip` flag on the record that `restore.rs`'s window filter reads. Stays through Show Desktop and a desktop
     switch; on every desktop and over full-screen apps; hidden, still
     playing, while a full-screen game is in front.
 11. **The keys** while it has focus: the quarter chords move it to a
@@ -123,38 +128,55 @@ appears over a full-screen game.
 
 ### Menus
 
-14. **A menu is a window of its own, marked by Isle's protocol.** The
-    titlebar manager gains `get_menu` (version 5): `isle_menu_v1` on an
-    app's new toplevel, with the parent window, the press point or the
-    control's rectangle in the parent's points, and the side it prefers.
-    The compositor places it there, flipping and sliding it to fit the
-    screen as an `xdg_positioner` would; draws it above its parent and
-    below the top layer; gives it no bar, no places and no entry in the
-    switcher, Mission Control or restore. Freya draws the menu and gets its
-    input through winit, as for any window. Rejected: real `xdg_popup`
-    surfaces, which winit cannot make and which would need a winit fork
-    beside the Freya one; drawing menus into surfaces `isle-app` makes on
-    its own connection, which would need Freya rendering off a window and
-    input routed by hand.
-15. **The compositor holds the menu's grab.** While a chain of menus is
-    open, the keyboard is the newest menu's; the pointer goes to whichever
-    menu it is over; a press anywhere else ends the chain with
-    `dismissed` and is not delivered. A submenu is a menu whose parent is
-    a menu. When the chain ends, focus returns to the parent window in the
+14. **A menu leaves its window, by one of two routes that 20a.1 measures.**
+    Both are marked by Isle's protocol: the titlebar manager is at version
+    5 (`get_drag`), so the new request is version 6. The press point or the
+    control's rectangle is given in the parent's points with the side the
+    menu prefers; the compositor places the menu there, flipping and sliding
+    it to fit the screen as an `xdg_positioner` would, draws it above its
+    parent and below the top layer, and gives it no bar, no places and no
+    entry in the switcher, Mission Control or restore.
+    - **A. Drawn by the shell** (B41's own words: menus by windows are
+      shell surfaces). The app exports the menu over DBusMenu at a path, as
+      `isle-app` already exports each window's menu bar
+      (`isle_menus::export::MenuBar`), and calls
+      `isle_titlebar_v1.show_menu` (version 6) with the path. The compositor
+      reads the tree as it reads the menu bar's and opens it as a placed
+      shell surface with `isle_ui::Menu`; the choice goes back as DBusMenu's
+      `Event`, and `menu_closed` tells the app the chain ended. A menu filled
+      in later (Open With) is a `LayoutUpdated`. Every `MenuItem` field maps
+      to DBusMenu's properties except the badge, the diamond mark and
+      section headings, which go as `isle-` properties.
+    - **B. Drawn by the app.** The titlebar manager gains `get_menu`:
+      `isle_menu_v1` on a new toplevel the app opens with Freya's
+      `launch_window`, with the parent window. Freya draws the menu and gets
+      its input through winit, as for any window.
+    Rejected: real `xdg_popup` surfaces, which winit cannot make and which
+    would need a winit fork beside the Freya one; drawing menus into
+    surfaces `isle-app` makes on its own connection, which would need Freya
+    rendering off a window and input routed by hand.
+15. **The compositor holds the menu's grab** on either route. While a chain
+    of menus is open, the keyboard is the newest menu's; the pointer goes
+    to whichever menu it is over; a press anywhere else ends the chain with
+    `dismissed` and is not delivered. A submenu is a menu whose parent is a
+    menu. When the chain ends, focus returns to the parent window in the
     same frame (Shell surface hosting 3).
-16. **Glass by the background-effect protocol** the compositor already
-    serves, so a menu outside its window blurs what is under it, as the
-    in-window menu blurs the window.
+16. **Glass.** Route A draws the menu's material as every shell menu does.
+    Route B uses the background-effect protocol the compositor already
+    serves. Either way a menu outside its window blurs what is under it, as
+    the in-window menu blurs the window.
 17. **Every `isle_ui::Menu` host moves:** context menus, pop-up buttons'
     menus, the toolbar's pull-downs and their submenus, in every Isle app.
     Without the protocol (another compositor, the headless tests) the
     in-window overlay is kept.
-18. **Speed decides parking.** 20a.1 measures a press to the menu's first
-    frame on screen with a new software window each time. Within a frame
-    at the host's 144 Hz, each menu is a new window. Slower, `isle-app`
-    keeps one menu window made at the first menu and `isle_menu_v1` gains
-    `park`, with which the compositor neither draws it nor gives it input
-    until it is placed again.
+18. **The spike decides the route.** 20a.1 measures a press to the menu's
+    first frame on screen for the in-window menu (the baseline), route A,
+    route B with a new software window each time, and route B with one
+    window kept and parked. The fastest that meets choice 24's bar wins;
+    route A on a tie, since it opens no windows and needs no glass of its
+    own. If route B with a parked window wins, `isle_menu_v1` gains `park`,
+    with which the compositor neither draws it nor gives it input until it
+    is placed again.
 
 ### P15b's compositor cuts
 
@@ -184,9 +206,10 @@ appears over a full-screen game.
     flipped and slid at each screen edge, the chain, a press outside
     dismissed and not delivered, focus back in the frame, submenus;
     Quick Look's full screen, the clamp, an `x11:` parent, a drag's
-    Escape and ⌘Tab. `isle-app` tests: a menu through the protocol and the
-    fallback without it.
-24. **Bars.** A menu's first frame within one frame at 144 Hz of the press
+    Escape and ⌘Tab; a PiP window left out of restore. `isle-app` tests: a
+    menu through the protocol and the fallback without it.
+24. **Bars.** A menu's first frame on screen no later than the in-window
+    menu's measured in 20a.1, and within two frames at 144 Hz of the press
     (choice 18). A PiP window's first frame is in its corner. Nothing kept
     or PiP is in any frame while a full-screen game is in front.
 25. **The VM walk** with real input: a Files context menu at each edge of
@@ -200,18 +223,21 @@ appears over a full-screen game.
 
 ## The workspace
 
-- `data/protocols/isle-titlebar-v1.xml`: `get_menu`, `isle_menu_v1`
-  (version 5).
+- `data/protocols/isle-titlebar-v1.xml` (version 6): `show_menu` and
+  `menu_closed` for route A, or `get_menu` and `isle_menu_v1` for route B.
 - `isle-compositor`: `wm/pip.rs` (recognition, corners, snapping, the
-  domain), `menus/surface.rs` (the protocol, placement, the grab),
-  changes in `wm/mod.rs` and `wm/desktops.rs` (keep on top), `wm/focus.rs`
-  (by direction), `binds.rs` (the five shortcuts), `handlers/xdg_shell.rs`
+  domain), `menus/surface.rs` (the protocol, placement, the grab;
+  for route A the tree read as `menus/mod.rs` reads the menu bar's),
+  changes in `wm/mod.rs` and `wm/desktops.rs` (keep on top), `wm/direction.rs`
+  (focus by direction; `focus.rs` is the seat's focus target), `binds.rs` (the five shortcuts), `handlers/xdg_shell.rs`
   (full screen for floats, the clamp), `portal.rs` (`x11:` handles),
   `grabs.rs` (the drag's Escape and ⌘Tab), `mission.rs` and `switcher.rs`
-  (PiP left out, the badge).
+  (PiP left out, the badge, kept windows in every spread), `restore.rs`
+  (PiP left out).
 - `isle-state`: the `Pip` domain.
-- `isle-app`: menu windows through `isle_menu_v1`, parking if choice 18
-  needs it.
+- `isle-app`: menus exported and opened through `show_menu` (route A), or
+  menu windows through `isle_menu_v1` and parking (route B).
+- `isle-menus`: the `isle-` properties for route A.
 - `isle-ui`: `Menu` hosted in a window or in the overlay.
 - `isle-system-settings`: the five shortcuts in Keyboard Shortcuts' list.
 
@@ -227,20 +253,22 @@ P1's sheet marked declined, the Desktop row dropped from
 
 ### 20a.1 · The menu spike
 
-A software Freya window marked as a menu in the VM and on the host: the
-press to its first frame, with and without a window already made. Decides
-choice 18.
+In the VM and on the host, a press to the menu's first frame on screen
+for: the in-window menu (the baseline); route A, a DBusMenu tree opened by
+the shell; route B, a software Freya window marked as a menu, made fresh
+and kept parked. Throwaway, in `spikes/`. Decides choice 18's route; the
+sheet's choices 14–17 and the workspace list are cut to the winner.
 
 ### 20a.2 · Menus in the compositor
 
-`isle_menu_v1`: placement with flip and slide, stacking, the grab, dismiss,
-focus back, submenus, glass, the left-outs. Tests.
+The chosen route's protocol: placement with flip and slide, stacking, the
+grab, dismiss, focus back, submenus, glass, the left-outs. Tests.
 
 ### 20a.3 · Menus in the apps
 
 `isle-app` and `isle-ui`: every menu host through the protocol, the
-fallback, parking if needed. Files, Settings, Monitor, Keychain and Cleaner
-checked. Tests.
+fallback, parking if route B. Files' context menus, Settings' pop-up
+buttons, Monitor, Keychain and Cleaner checked. Tests.
 
 ### 20a.4 · Keep on top
 
@@ -251,7 +279,7 @@ Show Desktop, the shortcut. Tests.
 
 Recognition, placement at map, corners and the next free one, aspect and
 limits, snapping and the throw, the Cmd drop, screens, the game in front,
-left out of lists, the keys, the domain. Tests.
+left out of lists and restore, the keys, the domain. Tests.
 
 ### 20a.6 · Focus by direction
 
@@ -302,9 +330,11 @@ top or focus by direction. P15b's Files cuts (P20g).
 - Chromium may set its PiP title after the first commit, so the window
   maps as an ordinary one and is moved; choice 6's fade covers it, and
   the walk says how often.
-- A new window per menu may miss a frame on the host's GPU path
-  (`FREYA_RENDERER`); choice 18's parking is the answer, measured first.
-- Menus as toplevels depend on winit giving a new window the keyboard at
-  once; a menu that opens without it is answered by the grab giving it
-  focus from the compositor.
+- Route A waits on a bus round trip for the tree before its first frame;
+  the spike measures it, and the app can export the menu before the press
+  is answered if that is the slow part.
+- Route B: a new window per menu may miss a frame on the host's GPU path
+  (`FREYA_RENDERER`), answered by parking; and it depends on winit giving a
+  new window the keyboard at once, answered by the grab giving it focus
+  from the compositor.
 - A browser's Document PiP has the page's title and is not recognised.

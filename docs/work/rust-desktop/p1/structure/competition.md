@@ -9,8 +9,8 @@ follow it.
 At rest each screen shows the wallpaper and the island (brief P1,
 `revision-1.md`). Everything else opens on demand: the menu bar from the
 top edge or Ctrl+F2, Control Centre and Notification Centre from the
-island, the switcher, Spotlight, Mission Control, the widgets dashboard and
-the dropdown terminal from their keys. There is no Dock (`dock.md`).
+island, the switcher, Spotlight, Mission Control and the widgets dashboard
+from their keys. There is no Dock (`dock.md`).
 
 ## Places on screen
 
@@ -19,7 +19,6 @@ the dropdown terminal from their keys. There is no Dock (`dock.md`).
 | Top strip, centre | The island; windows | The island. Each screen's work area starts under a strip kept clear for it (v1's top gap, `window-chrome.md` Work area); fill and zones stop there and no title bar is dragged into it. The island grows only downward or within its reserve when peeked or open, over windows (`island.md`). |
 | The island while Notification Centre is open | The island's hover; clicks on the pill | The centre. On its screen the pill takes no hover, so a peek never replaces it; a click on the clock closes the centre, a click elsewhere on the pill turns it into Control Centre, pinned (`notification-centre.md`, `island.md`). |
 | The top strip while Mission Control is open | The Spaces bar; the island | The island keeps its strip, drawn above the overlay, and the bar starts under it. It shows its rest form, privacy marks and OSDs and takes no hover or click until Mission Control closes. The menu bar does not reveal over it; a top corner set to an action fires after its rest, closing Mission Control first (`mission-control.md`). |
-| Top centre, under the strip | The dropdown terminal; the island, its panels and the revealed bar | The top layer draws over the dropdown, which slides down from behind the island's strip, clipped at its lower edge, so it never passes over the island or the bar. The bar is no taller than the strip and never covers the terminal's first line (`dropdown-terminal.md`). |
 | Top edge outside the island's zone | The on-demand menu bar's reveal; hot corners at its ends; a window's fill target during a drag | The pointer pushing the edge reveals the bar (`menu-bar.md`); during a drag nothing reveals and the edge is the fill target (below). |
 | The revealed menu bar against the island | App menus on the left; the island at centre | The island keeps its place and is drawn above the bar. The bar carries app menus on the left and nothing on the right; menus that would reach the island's widest compact form plus a guard gap fold into the overflow, so a new activity never moves them (`menu-bar.md`). |
 | The revealed menu bar against windows | The bar sliding down over windows' title bars and toolbars | The bar, while revealed. It reserves nothing and moves no window, as macOS's auto-hidden bar (`window-chrome.md`). |
@@ -52,8 +51,7 @@ From the bottom: wallpaper (`wallpaper.md`); the empty desktop layer; the
 windows layer: windows with their title bars and shadows, the zone preview
 just under a dragged window, and in-window menus, pop-up buttons and
 popovers, drawn as popups just above their own window (`conventions.md`),
-then windows kept on top, picture-in-picture, and the dropdown terminal
-while shown (`pip.md`, `dropdown-terminal.md`); the top layer with the
+then windows kept on top and picture-in-picture (`pip.md`); the top layer with the
 on-demand menu bar, the island (above the bar where they meet), menus, the
 zoom and window menus, Control Centre and its edit gallery, Notification
 Centre, the island's expanded forms, banners, the capture thumbnail (above
@@ -97,7 +95,7 @@ In order, each above the ones after it:
    focus on its first menu) and gives it back when it closes.
 6. A sheet, which holds its window's focus; the capture picker and an
    Open or Save panel on the asking app's window are sheets.
-7. The focused window, the dropdown terminal included.
+7. The focused window.
 
 Outside the order: the on-screen keyboard never takes focus and types into
 whoever holds it (`keyboard-osk.md`). Quick Look leaves the keyboard with
@@ -109,7 +107,7 @@ or Tab has moved focus into it (`files.md`).
 | Keys | Contenders | Winner |
 |---|---|---|
 | Cmd+Tab, Cmd+` | Apps' own bindings | The compositor, before Cmd translation; apps never see them. Ctrl+Tab stays the app's. |
-| Desktop chords (Ctrl+Option zones; Ctrl+Option+` for the dropdown terminal, *proposed*; Ctrl+F2, which reveals the menu bar with focus; Ctrl+F8 for the island, as `island.md` places it; Shift+Cmd+/) | Apps' Ctrl+Alt chords | The desktop, on the physical keys; apps keep their chords through Cmd+Option, translated. All go in P5's chord table. Ctrl+Option+` goes to a game in front (`dropdown-terminal.md`). |
+| Desktop chords (Ctrl+Option zones; Ctrl+F2, which reveals the menu bar with focus; Ctrl+F8 for the island, as `island.md` places it; Shift+Cmd+/) | Apps' Ctrl+Alt chords | The desktop, on the physical keys; apps keep their chords through Cmd+Option, translated. All go in P5's chord table. |
 | Ctrl+Option+U, I, J, K with picture-in-picture focused | The quarter zones | Corners for a focused PiP window; quarters for any other (`pip.md`). |
 | Cmd+Space (Spotlight), Ctrl+Cmd+Space (Emoji), the Launchpad key | Apps' own bindings | The desktop, before Cmd translation (`spotlight.md`). Ctrl+Space and Cmd+F stay the app's. Over a game, windowed or full screen, they go to the game. |
 | Shift+Cmd+3, 4, 5 (with Ctrl, to the clipboard); Cmd+Ctrl+Escape (stop a recording, cancel a countdown) | Apps' own bindings; a game | The desktop, before Cmd translation, and in the escape set: these are B30's "screenshot" (`capture.md`). On a PC keyboard Print and Shift+Print as well. |

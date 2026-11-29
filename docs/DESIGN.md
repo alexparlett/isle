@@ -287,10 +287,9 @@ Each surface's look, states and motion, by wave. The full specs are in
   with their icons, a tray for minimised and hidden windows; windows
   travel from their real places; a desktop switch is an 80-point slide
   with a crossfade; hot corners show nothing of their own.
-- **Picture in picture, the dropdown terminal, the on-screen keyboard**
-  (`pip.md`, `dropdown-terminal.md`, `keyboard-osk.md`): PiP undecorated
-  and snapping between corners; the terminal sliding from behind the
-  strip; the keyboard a solid panel, never glass, so it costs no blur
+- **Picture in picture and the on-screen keyboard** (`pip.md`,
+  `keyboard-osk.md`; the dropdown terminal declined in P20a): PiP
+  undecorated and snapping between corners; the keyboard a solid panel, never glass, so it costs no blur
   over a game.
 - **Files** (`files.md`): 1400 by 860 on the app conventions; Icons, List
   and Columns; navigation and view switches instant; Quick Look growing

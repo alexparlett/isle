@@ -557,7 +557,7 @@ Every v1 capability in this area (inventory §4, §6, the shell chords of §11) 
 
 ## Not here
 
-- **compositor.md**: the window model and layouts (the work area under the island's strip, snapping and its preview, minimise, hide, quit, Split View, Stage Manager, picture-in-picture, the dropdown terminal); title bars and window controls (B25); Cmd translation, the Alt and Super swap and the full chord table; gesture and hot-corner recognition; outputs, KVM recovery and screen power; the magnifier and night light; app identity from app ids and desktop entries; window images; the X11 window manager's menu properties; session restore; greeter mode under greetd and the session start, whose screen is the lock screen here (B26).
+- **compositor.md**: the window model and layouts (the work area under the island's strip, snapping and its preview, minimise, hide, quit, Split View, Stage Manager, picture-in-picture); title bars and window controls (B25); Cmd translation, the Alt and Super swap and the full chord table; gesture and hot-corner recognition; outputs, KVM recovery and screen power; the magnifier and night light; app identity from app ids and desktop entries; window images; the X11 window manager's menu properties; session restore; greeter mode under greetd and the session start, whose screen is the lock screen here (B26).
 - **gaming.md**: game detection (which turns on the Gaming Focus), Game Mode's profile, Steam's Big Picture handling and controllers.
 - **apps.md**: Settings and its page index, Files with its Open and Save panels and the Quick Look service (B26), Monitor, Keychain, Cleaner.
 - **P1, the design process**: every question under For the design process.

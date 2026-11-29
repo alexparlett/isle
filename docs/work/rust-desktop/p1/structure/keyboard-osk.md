@@ -45,8 +45,8 @@ and not a touch keyboard that appears by itself on every text field
   active XKB layout (a German layout shows its own letters), modifiers as
   ⌃ ⌥ ⌘ ⇧ whatever the physical keyboards' profiles are, and 🌐 to switch
   layouts when more than one is set. The key left of 1 on the layout
-  (`` ` `` on a US layout) leads the bottom row, so a backtick and the
-  dropdown terminal's Ctrl+Option+`` ` `` can be typed. An optional
+  (`` ` `` on a US layout) leads the bottom row, so a backtick can be
+  typed. An optional
   function row (F1 to F12, Escape moving up to it and that key taking
   Escape's place) is off by default (Settings, below).
 - **Modifiers latch**, as macOS's Sticky Keys and Accessibility Keyboard

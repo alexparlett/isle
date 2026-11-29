@@ -318,11 +318,12 @@ seven packets, each planned, walked and closed before the next; P20b first
 at the user's word. P20h, power, added 2026-11-11 and built at once, ahead of 20b.9. General's Software Update moved to P14c, with the
 update path. Intent: all.
 
-**P20a · Windows.** Planned 2026-11-04, for review: `p20a-windows.md`.
+**P20a · Windows.** Planned 2026-11-04, tightened and building from 2026-11-29: `p20a-windows.md`.
 The dropdown terminal declined (the user, 2026-11-04). Keep on top on
 every desktop with its shortcut; picture-in-picture by title or tag,
 placed at map in its corner, kept in aspect, snapping; focus by direction;
-Isle's menus as windows of their own through `isle_menu_v1`, with the
+Isle's menus outside their window, drawn by the shell from the app's
+DBusMenu tree or as windows of their own (a spike decides), with the
 compositor's grab, so they pass the window's edge; P15b's compositor cuts
 (Quick Look full screen over its caller, a panel clamped to a narrower
 parent, `x11:` parents, Escape and ⌘Tab during a drag). Intent:

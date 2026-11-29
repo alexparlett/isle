@@ -117,7 +117,7 @@ focus:
 | Bottom-trailing corner | The capture thumbnail; PiP; the hot corner | The thumbnail, above PiP in the top layer, as `capture.md` has it. PiP does not step aside: the thumbnail is gone in seconds, and moving a video the user is watching at every screenshot is motion for nothing (brief P5). Both stop short of the corner point. *Settles `competition.md`'s open question* |
 | Top-trailing corner | Banners; PiP | Banners, in the top layer, over PiP for their lifetime; PiP does not move for them. |
 | Top corners | The island's strip; the menu bar's reveal | The strip: PiP's top corners sit below it, so a revealed bar never meets it |
-| The windows layer | Windows, windows kept on top, the dropdown terminal | From the bottom: windows, windows kept on top, PiP, the dropdown while shown (`dropdown-terminal.md`). Under the top layer and the overlay. *Adds to `competition.md` Layers* |
+| The windows layer | Windows, windows kept on top | From the bottom: windows, windows kept on top, PiP. Under the top layer and the overlay. *Adds to `competition.md` Layers* |
 | A full-screen game | PiP over the game's Space | The game: PiP is hidden while it is in front, still playing (For the user 1) |
 | Zones and the zone preview | A PiP drag | PiP never tiles; the preview's shape marks the corner it will settle in |
 | Ctrl+Option+U, I, J, K | Quarter zones for windows | Corners for a focused PiP window; quarters for any other |

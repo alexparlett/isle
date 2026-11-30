@@ -11,7 +11,7 @@
     names. The client draws everything else, its toolbar included, under them.
   </description>
 
-  <interface name="isle_titlebar_manager_v1" version="5">
+  <interface name="isle_titlebar_manager_v1" version="6">
     <request name="destroy" type="destructor"/>
 
     <request name="get_titlebar">
@@ -42,6 +42,13 @@
         Any number per surface; the surface must be an xdg_toplevel's.
       </description>
       <arg name="id" type="new_id" interface="isle_drag_v1"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+    <request name="get_menu" since="6">
+      <description summary="the menu object for a toplevel's surface">
+        Any number per surface; the surface must be an xdg_toplevel's.
+      </description>
+      <arg name="id" type="new_id" interface="isle_menu_v1"/>
       <arg name="surface" type="object" interface="wl_surface"/>
     </request>
   </interface>
@@ -147,6 +154,54 @@
       <arg name="horizontal" type="fixed"/>
       <arg name="vertical" type="fixed"/>
       <arg name="steps" type="uint" summary="1 for wheel steps, 0 for logical points"/>
+    </event>
+  </interface>
+  <interface name="isle_menu_v1" version="6">
+    <description summary="a menu by the window, drawn by the shell">
+      The client exports the menu over DBusMenu (com.canonical.dbusmenu) and asks the
+      compositor to show it. The compositor reads the tree, draws it by the window, past the
+      window's edges where it needs to, and holds the pointer and keyboard while it is open:
+      a press outside it closes it and reaches nothing else. A chosen item is sent to the
+      client as DBusMenu's clicked event, which may arrive before or after closed.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="the menu closed if open, and the object gone"/>
+    </request>
+
+    <enum name="side">
+      <entry name="below" value="0"
+             summary="under the rectangle, leading edges aligned: a pop-up button's or a pull-down's"/>
+      <entry name="trailing" value="1"
+             summary="beside the rectangle's trailing edge, tops aligned: a press point's"/>
+    </enum>
+
+    <request name="show">
+      <description summary="the menu at a path, opened by a rectangle in the window">
+        The rectangle is in logical points from the window geometry's top leading corner; a
+        press point is one with no size. The menu opens on the side asked for and flips to
+        the other where it does not fit. A menu already open from this object closes first.
+        The compositor shows nothing, and sends closed, unless the window has the pointer or
+        keyboard focus.
+      </description>
+      <arg name="service" type="string" summary="the bus name the menu is exported on"/>
+      <arg name="path" type="string" summary="its object path; the root's children are the menu"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+      <arg name="side" type="uint" enum="side"/>
+    </request>
+
+    <request name="dismiss">
+      <description summary="the open menu closed, as Escape would"/>
+    </request>
+
+    <event name="closed">
+      <description summary="the menu and its submenus closed">
+        Sent once for each show: after a choice, Escape, a press outside, dismiss, or a
+        tree that could not be read.
+      </description>
     </event>
   </interface>
 </protocol>

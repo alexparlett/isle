@@ -868,5 +868,8 @@
   user, as muda's (choices 26–30: the app's tree is its bar, standard items
   by `isle-role`, empty menus not drawn, About/Settings/Quit moved into the
   app menu for apps that mark no roles); Electron's empty menus fixed
-  (`1985236f`). Next: 20a.2, `show_menu` and the bar's roles in the
-  compositor.
+  (`1985236f`). 20a.2 begun: `isle_menu_v1` (titlebar manager version 6)
+  served, a window's menu read, placed, drawn and chosen from, tested
+  headless. Left in 20a.2: the `isle-` properties and roles read, the bar
+  built from the app's tree with its roles and the inferred ones (choices
+  26–29), a tree changed while open redrawn.

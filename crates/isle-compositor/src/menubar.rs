@@ -111,6 +111,12 @@ pub struct BarState {
 }
 
 impl BarState {
+    /// A new generation for a menu put in the window menu's surface, so it opens afresh.
+    pub fn next_generation(&mut self) -> u64 {
+        self.generation += 1;
+        self.generation
+    }
+
     pub fn new() -> Self {
         Self {
             surface: MenuBarSurface::new(),
@@ -1470,6 +1476,7 @@ impl State {
         at: Option<smithay::utils::Point<i32, smithay::utils::Logical>>,
         by_key: bool,
     ) {
+        self.end_app_menu();
         let (Some(frame), Some(output)) = (self.isle.frame(id), self.isle.output_of(id)) else {
             return;
         };
@@ -1494,6 +1501,7 @@ impl State {
             entries: Rc::new(entries),
             by_key,
             generation: bar.generation,
+            leading: false,
         };
         let theme = self.isle.shell.theme().clone();
         let size = isle_shell::placed_menu::window_menu_size(&theme, rows);
@@ -1534,6 +1542,7 @@ impl State {
         output: &Output,
         at: smithay::utils::Point<i32, smithay::utils::Logical>,
     ) {
+        self.end_app_menu();
         let Some(screen) = self.isle.space.output_geometry(output) else {
             return;
         };
@@ -1547,6 +1556,7 @@ impl State {
             entries: Rc::new(entries),
             by_key: false,
             generation: bar.generation,
+            leading: false,
         };
         let theme = self.isle.shell.theme().clone();
         let size = isle_shell::placed_menu::window_menu_size(&theme, rows);
@@ -1572,7 +1582,8 @@ impl State {
     }
 
     pub fn window_menu_event(&mut self, event: MenuEvent) {
-        if self.thumbnail_menu_event(&event)
+        if self.app_menu_event(&event)
+            || self.thumbnail_menu_event(&event)
             || self.toolbar_menu_event(&event)
             || self.desk_menu_event(&event)
             || self.wallpaper_menu_event(&event)

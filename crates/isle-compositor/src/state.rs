@@ -1012,6 +1012,9 @@ impl State {
     /// Closes a shell surface, giving the keyboard back to what had it before (shell.md
     /// rule 11).
     pub fn close_surface(&mut self, name: &str) -> bool {
+        if name == "window-menu" {
+            self.app_menu_gone();
+        }
         let taker = self.isle.shell.keyboard_taker(name);
         let found = self.isle.shell.close(name);
         if let Some(focus) = taker

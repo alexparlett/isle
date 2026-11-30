@@ -19,6 +19,8 @@ pub struct MenuModel {
     pub entries: Rc<Vec<MenuEntry>>,
     pub by_key: bool,
     pub generation: u64,
+    /// Drawn against the surface's trailing edge, its submenus opening to the left.
+    pub leading: bool,
 }
 
 #[derive(Default)]
@@ -108,13 +110,19 @@ impl App for WindowMenuApp {
         let model = state.read().clone();
         let actions = Actions::get();
         let theme = use_theme();
-        rect().expanded().padding(menu_margin(&theme) as f32).child(
-            rect().key(model.generation).child(isle_ui::Hit).child(
-                Menu::new(model.entries, move |e| actions.send(Action::Menu(e)))
-                    .material(Material::Glass)
-                    .first_selected(model.by_key),
-            ),
-        )
+        let leading = model.leading;
+        rect()
+            .expanded()
+            .padding(menu_margin(&theme) as f32)
+            .maybe(leading, |el| el.cross_align(Alignment::End))
+            .child(
+                rect().key(model.generation).child(isle_ui::Hit).child(
+                    Menu::new(model.entries, move |e| actions.send(Action::Menu(e)))
+                        .material(Material::Glass)
+                        .first_selected(model.by_key)
+                        .leading(leading),
+                ),
+            )
     }
 }
 

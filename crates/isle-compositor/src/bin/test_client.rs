@@ -143,7 +143,7 @@ mod isle_titlebar {
 
     wayland_scanner::generate_client_code!("../../data/protocols/isle-titlebar-v1.xml");
 }
-use isle_titlebar::{isle_titlebar_manager_v1, isle_titlebar_v1, isle_visibility_v1};
+use isle_titlebar::{isle_menu_v1, isle_titlebar_manager_v1, isle_titlebar_v1, isle_visibility_v1};
 
 struct Win {
     surface: wl_surface::WlSurface,
@@ -183,6 +183,8 @@ struct Client {
     appmenus: Option<org_kde_kwin_appmenu_manager::OrgKdeKwinAppmenuManager>,
     gtk_shell: Option<gtk_shell1::GtkShell1>,
     titlebars: Option<isle_titlebar_manager_v1::IsleTitlebarManagerV1>,
+    /// The bus name `--appmenu`'s tree is exported on, for `menu`.
+    menu_service: Option<String>,
     backdrops: Option<ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1>,
     wins: Vec<Win>,
     /// A window drawn again at every frame callback, its colour turning: a stand-in game.
@@ -917,6 +919,19 @@ impl Client {
                 self.draw(index, qh);
                 return;
             }
+            ("menu" | "menu-below", _) => {
+                let (Some(manager), Some(service)) = (
+                    self.titlebars.as_ref().filter(|m| wayland_client::Proxy::version(*m) >= 6),
+                    self.menu_service.clone(),
+                ) else {
+                    say(index, "no menu".into());
+                    return;
+                };
+                let side = if verb == "menu" { isle_menu_v1::Side::Trailing } else { isle_menu_v1::Side::Below };
+                let menu = manager.get_menu(&self.wins[index].surface, qh, index);
+                menu.show(service, "/MenuBar/1".into(), num(0), num(1), num(2), num(3), side);
+                return;
+            }
             ("titlebar-overlay", _) => {
                 let Some(manager) = self.titlebars.as_ref() else {
                     say(index, "no titlebar manager".into());
@@ -1400,7 +1415,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
                 "ext_idle_notifier_v1" => state.idle_notifier = Some(registry.bind(name, 1, qh, ())),
                 "org_kde_kwin_appmenu_manager" => state.appmenus = Some(registry.bind(name, 2, qh, ())),
                 "gtk_shell1" => state.gtk_shell = Some(registry.bind(name, 5, qh, ())),
-                "isle_titlebar_manager_v1" => state.titlebars = Some(registry.bind(name, version.min(4), qh, ())),
+                "isle_titlebar_manager_v1" => state.titlebars = Some(registry.bind(name, version.min(6), qh, ())),
                 "ext_background_effect_manager_v1" => {
                     state.backdrops = Some(registry.bind(name, 1, qh, ()))
                 }
@@ -2263,6 +2278,7 @@ fn main() {
         appmenus: None,
         gtk_shell: None,
         titlebars: None,
+        menu_service: None,
         backdrops: None,
         wins: Vec::new(),
         animating: None,
@@ -2364,6 +2380,7 @@ fn main() {
         }
         // Menus exported as an app would, announced the way the flags say.
         let menus = menus(&args, &client, &qh);
+        client.menu_service = menus.as_ref().and_then(|(_, conn)| conn.unique_name()).map(|n| n.to_string());
         std::mem::forget(menus);
         // Started by a launcher, the window asks for focus with the token it was given.
         if let (Ok(token), Some(activation)) =
@@ -2645,6 +2662,20 @@ impl Dispatch<isle_titlebar_v1::IsleTitlebarV1, usize> for Client {
     ) {
         let isle_titlebar_v1::Event::Controls { width, height } = event;
         say(*index, format!("controls {width} {height}"));
+    }
+}
+
+impl Dispatch<isle_menu_v1::IsleMenuV1, usize> for Client {
+    fn event(
+        _: &mut Self,
+        _: &isle_menu_v1::IsleMenuV1,
+        event: isle_menu_v1::Event,
+        index: &usize,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let isle_menu_v1::Event::Closed = event;
+        say(*index, "menu closed".into());
     }
 }
 

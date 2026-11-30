@@ -918,7 +918,17 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   coordinates, in an overlay the window's size; `menu::place` puts its
   top-leading corner on the point and flips it to whichever side fits.
   A press on the overlay, or Escape, ends it with `MenuEvent::Back`. It
-  cannot pass the window's edge; a menu as a popup surface is P20's.
+  cannot pass the window's edge. It stays as the fallback without the
+  protocol below.
+- **Outside the window, drawn by the shell** (P20a). The app exports the
+  menu over DBusMenu and asks for it through `isle_menu_v1`
+  (`isle_titlebar_v1` version 6) with a rectangle and a side.
+  `menus/surface.rs` reads the tree on the worker and draws it with
+  `isle_ui::Menu` in the window menu's placed surface, which takes the
+  keyboard; `place` flips and slides it onto the screen, and a menu flipped
+  at the trailing edge is drawn `leading`, its submenus to the left. The
+  choice goes back as DBusMenu's `clicked`; `closed` is sent whenever the
+  surface closes, a press outside included, which reaches nothing else.
 - **The owner builds rows and acts together.** Files' `menus.rs` makes
   each menu for what was pressed (items, the folder's background, a tab,
   a sidebar row, the path bar, List's header) as `MenuEntry` rows whose ids

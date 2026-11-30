@@ -2,7 +2,8 @@
 //! transparent, as on macOS, and Isle draws only the traffic lights over the window's own
 //! toolbar at the inset it names (`p13-settings.md` choice 14); and a window floats over its
 //! caller without its keyboard, as Quick Look does (`p15-files.md` choice 27); and a window
-//! is told whether it is shown, which winit drops from xdg-shell (`p19a-monitor.md` choice 14).
+//! is told whether it is shown, which winit drops from xdg-shell (`p19a-monitor.md` choice 14);
+//! menus by a window are `menus/surface.rs`'s.
 
 use smithay::reexports::wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
@@ -34,13 +35,14 @@ pub mod protocol {
 use protocol::{
     isle_drag_v1::{self, IsleDragV1},
     isle_float_v1::{self, IsleFloatV1},
+    isle_menu_v1::IsleMenuV1,
     isle_titlebar_manager_v1::{self, IsleTitlebarManagerV1},
     isle_titlebar_v1::{self, IsleTitlebarV1},
     isle_visibility_v1::{self, IsleVisibilityV1},
 };
 
 pub fn create_global(dh: &DisplayHandle) {
-    dh.create_global::<State, IsleTitlebarManagerV1, ()>(5, ());
+    dh.create_global::<State, IsleTitlebarManagerV1, ()>(6, ());
 }
 
 /// A window floating over its caller.
@@ -193,6 +195,9 @@ impl Dispatch<IsleTitlebarManagerV1, ()> for State {
             isle_titlebar_manager_v1::Request::GetDrag { id, surface } => {
                 let drag = init.init(id, surface);
                 state.isle.drag_objects.push(drag);
+            }
+            isle_titlebar_manager_v1::Request::GetMenu { id, surface } => {
+                init.init::<IsleMenuV1, _>(id, surface);
             }
             isle_titlebar_manager_v1::Request::Destroy => {}
         }

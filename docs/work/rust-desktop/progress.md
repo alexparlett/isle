@@ -29,6 +29,15 @@
   leaves out a menu still empty (`1985236f`; isle-menus and the
   compositor's menus and menubar tests pass). The menu model chosen as
   muda's: choices 26–30.
+- 20a.2, first part: `isle_menu_v1` from the titlebar manager's
+  `get_menu` (version 6): `show` (bus name, path, rectangle, side),
+  `dismiss`, `closed`. `menus/surface.rs` reads the tree on the worker,
+  places it (flip and slide, `leading` at the trailing edge, new in
+  `isle_ui::Menu`), draws it in the window menu's surface, sends the choice
+  as DBusMenu `clicked` and fills submenus as they open; `closed` hangs on
+  `close_surface`. Headless: a press opens it, the keyboard chooses, a
+  press outside closes it and reaches nothing, Escape gives the keys back,
+  the trailing edge flips it.
 
 ## 2026-11-17 (P14e)
 

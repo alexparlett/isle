@@ -200,7 +200,7 @@ pub enum Material {
 }
 
 /// A menu and its open submenus, laid out from its top-left corner. The surface that hosts
-/// it gives it room; submenus open to the right.
+/// it gives it room; submenus open to the right, or to the left when it is `leading`.
 #[derive(Clone, PartialEq)]
 pub struct Menu {
     entries: Rc<Vec<MenuEntry>>,
@@ -210,6 +210,7 @@ pub struct Menu {
     first_selected: bool,
     /// Typing selects the item it starts; off while a search field takes the typing.
     type_select: bool,
+    leading: bool,
 }
 
 impl Menu {
@@ -220,7 +221,15 @@ impl Menu {
             on_event: on_event.into(),
             first_selected: false,
             type_select: true,
+            leading: false,
         }
+    }
+
+    /// Laid out from its top-right corner, its submenus opening to the left: a menu flipped
+    /// at the screen's trailing edge.
+    pub fn leading(mut self, leading: bool) -> Self {
+        self.leading = leading;
+        self
     }
 
     /// Typing selects the item it starts, and the menu takes focus as it opens; off while
@@ -288,6 +297,12 @@ pub fn extent(theme: &isle_tokens::Theme, entries: &[MenuEntry]) -> (f32, usize)
         .map(|sub| (panel_width(theme, sub, pad), sub.len()))
         .fold((0.0f32, 0usize), |(w, r), (sw, sr)| (w.max(sw), r.max(sr)));
     (panel_width(theme, entries, pad) + sub_w, entries.len() + sub_rows)
+}
+
+/// The width `entries` take as a menu, without a submenu.
+pub fn width(theme: &isle_tokens::Theme, entries: &[MenuEntry]) -> f32 {
+    let t = &theme.tokens;
+    panel_width(theme, entries, (t.radius_card - t.radius_row).max(0.0))
 }
 
 /// The width of the widest shortcut key in `entries`.
@@ -660,6 +675,8 @@ impl Component for Menu {
                 .into_element()
         });
 
+        let panels: Vec<Element> = panels.collect();
+        let panels = if self.leading { panels.into_iter().rev().collect() } else { panels };
         rect()
             .horizontal()
             .a11y_focusable(typing)

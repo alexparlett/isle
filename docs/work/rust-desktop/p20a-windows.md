@@ -132,21 +132,22 @@ appears over a full-screen game.
     menus by windows are shell surfaces; 20a.1 chose this route, choice
     18). The app exports the menu over DBusMenu at a path, as `isle-app`
     already exports each window's menu bar (`isle_menus::export::MenuBar`),
-    and calls `isle_titlebar_v1.show_menu` with the path. The titlebar
-    manager is at version 5 (`get_drag`), so `show_menu` and its
-    `menu_closed` event are version 6. The press point or the control's
-    rectangle is given in the parent's points with the side the menu
-    prefers; the compositor reads the tree as it reads the menu bar's and
-    opens it as a placed shell surface with `isle_ui::Menu`, flipping and
-    sliding it to fit the screen as an `xdg_positioner` would, above its
-    parent and below the top layer, with no bar, no places and no entry in
-    the switcher, Mission Control or restore. The choice goes back as
-    DBusMenu's `Event`, and `menu_closed` tells the app the chain ended. A
-    menu filled in later (Open With) is a `LayoutUpdated`. Every `MenuItem`
+    and shows it through `isle_menu_v1`, which the titlebar manager's
+    `get_menu` gives for a surface (version 6, after version 5's
+    `get_drag`): `show` with the bus name, the path, a rectangle in the
+    window's points (a press point has no size) and the side, below or
+    trailing; `dismiss`; and `closed` once for each show. The compositor
+    reads the tree as it reads the menu bar's and draws it with
+    `isle_ui::Menu` in the window menu's placed surface, flipping and
+    sliding it to fit the screen, its submenus opening to the left when it
+    flipped at the trailing edge, with no bar, no places and no entry in
+    the switcher, Mission Control or restore. It shows only for a window
+    with the keyboard or under the pointer. The choice goes back as
+    DBusMenu's `clicked` event, which may arrive before or after `closed`.
+    A submenu the app fills only on asking is asked for as it opens. Every `MenuItem`
     field maps to DBusMenu's properties except the badge, the diamond mark
     and section headings, which go as `isle-` properties.
-    Rejected: menus drawn by the app in toplevels of their own
-    (`isle_menu_v1`), slower in 20a.1 and needing a parked window to come
+    Rejected: menus drawn by the app in toplevels of their own, slower in 20a.1 and needing a parked window to come
     close; real `xdg_popup` surfaces, which winit cannot make and which
     would need a winit fork beside the Freya one; drawing menus into
     surfaces `isle-app` makes on its own connection, which would need Freya
@@ -244,11 +245,11 @@ shell draws the same model in the bar and by a window.
 
 ## The workspace
 
-- `data/protocols/isle-titlebar-v1.xml` (version 6): `show_menu` and
-  `menu_closed`.
+- `data/protocols/isle-titlebar-v1.xml` (version 6): `get_menu` and
+  `isle_menu_v1`.
 - `isle-compositor`: `wm/pip.rs` (recognition, corners, snapping, the
-  domain), `menus/surface.rs` (the protocol, placement, the grab;
-  the tree read as `menus/mod.rs` reads the menu bar's),
+  domain), `menus/surface.rs` (the protocol, the tree read, placement,
+  the choice sent back),
   changes in `wm/mod.rs` and `wm/desktops.rs` (keep on top), `wm/direction.rs`
   (focus by direction; `focus.rs` is the seat's focus target), `binds.rs` (the five shortcuts), `handlers/xdg_shell.rs`
   (full screen for floats, the clamp), `portal.rs` (`x11:` handles),
@@ -256,7 +257,7 @@ shell draws the same model in the bar and by a window.
   (PiP left out, the badge, kept windows in every spread), `restore.rs`
   (PiP left out).
 - `isle-state`: the `Pip` domain.
-- `isle-app`: menus exported and opened through `show_menu`; the command
+- `isle-app`: menus exported and opened through `isle_menu_v1`; the command
   table's menus named by the app, the standard commands exported with
   their roles.
 - `isle-menus`: the `isle-` properties, `isle-role` read and exported.
@@ -283,7 +284,7 @@ run was left to 20a.8.
 
 ### 20a.2 · Menus in the compositor
 
-`show_menu` and `menu_closed`: the tree read, placement with flip and
+`isle_menu_v1`: the tree read, placement with flip and
 slide, stacking, the grab, dismiss, focus back, submenus, glass, the
 left-outs. The bar built from the app's tree with its roles, and roles
 inferred for apps that mark none (choices 26–29). Tests.

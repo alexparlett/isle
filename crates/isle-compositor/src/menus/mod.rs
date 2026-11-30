@@ -3,6 +3,7 @@
 //! (`p6-island-and-menus.md` choices 14–16 and 19).
 
 pub mod protocols;
+pub mod surface;
 pub mod x11;
 
 use std::{
@@ -49,6 +50,8 @@ pub struct MenuState {
     /// Each window's latest lookup; an earlier one that finishes after it is dropped.
     lookups: HashMap<u64, u64>,
     next_lookup: u64,
+    /// The menu a window asked to be shown by it.
+    pub by_window: Option<surface::AppMenu>,
 }
 
 /// A shortcut as a stroke's words, for the tables' inverse: `[["Control","c"]]` or Qt's

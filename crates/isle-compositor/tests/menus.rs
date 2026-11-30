@@ -84,12 +84,13 @@ async fn menus_set_through_the_kde_protocol_fill_the_bar_with_mac_hints() {
     );
     assert_eq!(item(&b, "Edit", "Word Wrap").unwrap()["mark"], "check");
     assert_eq!(item(&b, "Edit", "Paste").unwrap()["enabled"], false);
-    assert!(
-        item(&b, "Help", "About Test").is_some(),
-        "the app's Help items join Isle's"
-    );
+    assert!(item(&b, "File", "Quit").is_none(), "Quit moved into the app menu");
+    assert!(item(&b, "Help", "About Test").is_none(), "About moved into the app menu");
     let about = &b["titles"][1]["items"][0];
     assert_eq!(about["label"], "About isle.test.Qt");
+    client.clear();
+    assert!(activate(&isle, &["isle.test.Qt", "About isle.test.Qt"]).await);
+    client.wait_for("menu activated About Test").await;
 
     client.clear();
     assert!(activate(&isle, &["File", "New"]).await);

@@ -239,7 +239,11 @@ shell draws the same model in the bar and by a window.
 29. **Apps that mark no roles** (Electron, Qt, GTK): About, Settings or
     Preferences, and Quit or Exit, wherever the app put them, move into
     Isle's app menu in place of its own and are dropped where they were;
-    menus labelled Window and Help take those roles.
+    menus labelled Window and Help take those roles. Such an app keeps
+    Isle's Window and Help menus when it has none, as before; an app that
+    marks roles has only the menus it exports, Isle's app menu standing in
+    when it marks no `app` menu, and an empty `help` menu filled with
+    Isle's Help and Website links.
 30. **Context menus use the same model** (choice 14): a role item in a
     context menu (Cut, Copy, Paste) is run as in the bar.
 

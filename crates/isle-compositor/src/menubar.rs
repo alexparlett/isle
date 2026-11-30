@@ -232,10 +232,15 @@ impl Row {
 }
 
 /// Builds menus, numbering their items and keeping what each does.
+/// A standard item by its role: run by Isle (with the command, none while it cannot run) or by
+/// the app, and the label and chord it takes when the app gives none.
+pub type Roles = HashMap<&'static str, (bool, Option<Command>, String, Option<Chord>)>;
+
 struct Builder<'a> {
     commands: &'a mut HashMap<u64, Command>,
     next: &'a mut u64,
     labels: Labels,
+    roles: &'a Roles,
 }
 
 impl Builder<'_> {
@@ -309,22 +314,39 @@ impl Builder<'_> {
                         isle_menus::Toggle::Check(None) => Mark::Mixed,
                         _ => Mark::None,
                     };
+                    let mark = if item.diamond { Mark::Diamond } else { mark };
                     let entry = match &item.children {
                         Some(children) => {
                             let kids = self.remote(window, children, path, hints);
                             let id = *self.next;
                             *self.next += 1;
                             self.commands.insert(id, Command::Fill(window, path.clone()));
-                            MenuEntry::Item(MenuItem::new(id, item.label.clone()).enabled(item.enabled).submenu(kids))
+                            MenuEntry::Item(
+                                MenuItem::new(id, item.label.clone())
+                                    .enabled(item.enabled)
+                                    .badge(item.badge.clone())
+                                    .submenu(kids),
+                            )
                         }
-                        None => match self.item(
-                            item.label.clone(),
-                            item.enabled.then(|| Command::Remote(window, path.clone())),
-                            hints.get(path.as_slice()).copied(),
-                        ) {
-                            MenuEntry::Item(i) => MenuEntry::Item(i.mark(mark)),
-                            other => other,
-                        },
+                        None => {
+                            let role = item.role.as_deref().and_then(|r| self.roles.get(r)).cloned();
+                            let label = match &role {
+                                Some((_, _, label, _)) if item.label.is_empty() => label.clone(),
+                                _ => item.label.clone(),
+                            };
+                            let command = match &role {
+                                Some((true, command, _, _)) => command.clone().filter(|_| item.enabled),
+                                _ => item.enabled.then(|| Command::Remote(window, path.clone())),
+                            };
+                            let chord = hints
+                                .get(path.as_slice())
+                                .copied()
+                                .or(role.and_then(|(_, _, _, chord)| chord));
+                            match self.item(label, command, chord) {
+                                MenuEntry::Item(i) => MenuEntry::Item(i.mark(mark).badge(item.badge.clone())),
+                                other => other,
+                            }
+                        }
                     };
                     out.push(entry);
                     path.pop();
@@ -415,6 +437,49 @@ impl State {
     }
 
     /// The front app's titles and their menus, with every item's command.
+    /// The standard items of an app's menus, by role (`p20a-windows.md` choice 27), for the
+    /// app called `name` whose window `focused` is.
+    pub fn menu_roles(&self, name: &str, focused: Option<u64>) -> Roles {
+        let game = self.focus_is_game();
+        let chord = |id: &str| if game { None } else { self.isle.shortcut_chord(id) };
+        let (hide, hide_others, quit, minimise, full, close) = (
+            chord("hide"),
+            chord("hide-others"),
+            chord("quit-app"),
+            chord("minimise"),
+            chord("full-screen"),
+            chord("close-window"),
+        );
+        let mut roles = Roles::new();
+        let win = |c: WindowCommand| focused.map(|id| Command::Window(id, c));
+        for (role, command, label, chord) in [
+            ("about", Some(Command::About), format!("About {name}"), None),
+            ("hide", focused.map(|_| Command::Hide), format!("Hide {name}"), hide),
+            ("hide-others", Some(Command::HideOthers), "Hide Others".into(), hide_others),
+            ("show-all", Some(Command::ShowAll), "Show All".into(), None),
+            ("quit", focused.map(|_| Command::Quit), format!("Quit {name}"), quit),
+            ("minimise", win(WindowCommand::Minimise), "Minimise".into(), minimise),
+            ("zoom", win(WindowCommand::Zoom), "Zoom".into(), None),
+            ("full-screen", win(WindowCommand::FullScreen), "Enter Full Screen".into(), full),
+            ("close-window", win(WindowCommand::Close), "Close Window".into(), close),
+            ("bring-all-to-front", win(WindowCommand::BringAllToFront), "Bring All to Front".into(), None),
+        ] {
+            roles.insert(role, (true, command, label, chord));
+        }
+        for (role, label, chord) in [
+            ("settings", "Settings…", "Cmd+,"),
+            ("undo", "Undo", "Cmd+Z"),
+            ("redo", "Redo", "Shift+Cmd+Z"),
+            ("cut", "Cut", "Cmd+X"),
+            ("copy", "Copy", "Cmd+C"),
+            ("paste", "Paste", "Cmd+V"),
+            ("select-all", "Select All", "Cmd+A"),
+        ] {
+            roles.insert(role, (false, None, label.into(), Chord::parse(chord).filter(|_| !game)));
+        }
+        roles
+    }
+
     pub fn build_bar(&mut self) -> Vec<Title> {
         let (app, name) = self.isle.bar_app();
         let labels = self.labels();
@@ -488,24 +553,41 @@ impl State {
             }
         }
         let strokes = if real.is_some() { Vec::new() } else { strokes };
-        let find_real = |labels: &[&str]| -> Option<Vec<String>> {
-            let tree = real.as_ref()?;
+        // An app that marks roles lays out its own bar; one that marks none has its About,
+        // Settings and Quit moved into Isle's app menu (`p20a-windows.md` choices 26–29).
+        let roled = real.as_ref().is_some_and(|t| {
+            t.menus.iter().any(|m| m.role.is_some()) || t.walk().iter().any(|(_, i)| i.role.is_some())
+        });
+        let find_real = |wanted: fn(&str) -> bool| -> Option<Vec<String>> {
+            let tree = real.as_ref().filter(|_| !roled)?;
             tree.walk()
                 .into_iter()
-                .find(|(_, item)| labels.iter().any(|l| item.label.starts_with(l)) && item.children.is_none())
+                .find(|(_, item)| wanted(&item.label) && item.children.is_none())
                 .map(|(path, _)| path)
         };
-        let real_about = find_real(&["About"]);
-        let real_settings = find_real(&["Settings", "Preferences"]);
+        let real_about = find_real(|l| l.starts_with("About"));
+        let real_settings = find_real(|l| matches!(l.trim_end_matches(['…', '.']), "Settings" | "Preferences"));
+        let real_quit = find_real(|l| l == "Quit" || l == "Exit" || l.starts_with("Quit "));
+        let mut real = real;
+        if let Some(tree) = real.as_mut() {
+            for path in [&real_about, &real_settings, &real_quit].into_iter().flatten() {
+                remove_item(tree, path);
+            }
+        }
+        let has_app_menu =
+            roled && real.as_ref().is_some_and(|t| t.menus.iter().any(|m| m.role.as_deref() == Some("app")));
         if !self.isle.bar.links.contains_key(&app) && !app.is_empty() {
             self.fetch_links(&app);
         }
         let links = self.isle.bar.links.get(&app).cloned().unwrap_or_default();
         let window_entries = focused.map(|id| self.window_entries(id, true));
+        let window_list = focused.map(|id| self.window_list(id));
+        let roles = self.menu_roles(&name, focused);
 
         let bar = &mut self.isle.bar;
         bar.commands.clear();
         let mut b = Builder {
+            roles: &roles,
             commands: &mut bar.commands,
             next: &mut bar.next_id,
             labels,
@@ -575,6 +657,10 @@ impl State {
             (Some(id), Some(path)) => Some(Command::Remote(id, path)),
             _ => settings,
         };
+        let quit_command = match (menus_of, real_quit) {
+            (Some(id), Some(path)) => Some(Command::Remote(id, path)),
+            _ => focused.map(|_| Command::Quit),
+        };
         let mut app_menu = vec![
             b.item(format!("About {name}"), Some(about), None),
             MenuEntry::Separator,
@@ -596,14 +682,16 @@ impl State {
             b.item("Hide Others", Some(Command::HideOthers), hide_others),
             b.item("Show All", Some(Command::ShowAll), None),
             MenuEntry::Separator,
-            b.item(format!("Quit {name}"), focused.map(|_| Command::Quit), quit),
+            b.item(format!("Quit {name}"), quit_command, quit),
         ]);
-        titles.push(Title {
-            label: name.clone(),
-            kind: TitleKind::App,
-            enabled: true,
-            menu: Rc::new(app_menu),
-        });
+        if !has_app_menu {
+            titles.push(Title {
+                label: name.clone(),
+                kind: TitleKind::App,
+                enabled: true,
+                menu: Rc::new(app_menu),
+            });
+        }
 
         // The app's commands, under their menus in the order the tables name them.
         let mut order: Vec<String> = Vec::new();
@@ -642,16 +730,32 @@ impl State {
             });
         }
 
-        // The app's own menus, but Window and Help, which join Isle's.
-        let mut real_window = Vec::new();
-        let mut real_help = Vec::new();
+        // The app's own menus in its order. Window and Help are found by their roles, or by
+        // their labels for an app that marks none.
+        let mut real_window = None;
+        let mut real_help = None;
         if let (Some(tree), Some(id)) = (&real, menus_of) {
             for menu in &tree.menus {
                 let mut path = vec![menu.label.clone()];
                 let entries = b.remote(id, menu.children.as_deref().unwrap_or(&[]), &mut path, &hints);
-                match menu.label.as_str() {
-                    "Window" => real_window = entries,
-                    "Help" => real_help = entries,
+                let role = match (&menu.role, menu.label.as_str()) {
+                    (Some(role), _) => role.as_str(),
+                    (None, "Window") if !roled => "window",
+                    (None, "Help") if !roled => "help",
+                    _ => "",
+                };
+                match role {
+                    "app" => titles.insert(
+                        1,
+                        Title {
+                            label: if menu.label.is_empty() { name.clone() } else { menu.label.clone() },
+                            kind: TitleKind::App,
+                            enabled: true,
+                            menu: Rc::new(entries),
+                        },
+                    ),
+                    "window" => real_window = Some(entries),
+                    "help" => real_help = Some(entries),
                     _ if isle_ui::menu::tidy(&entries).is_empty() => {}
                     _ => titles.push(Title {
                         label: menu.label.clone(),
@@ -663,42 +767,56 @@ impl State {
             }
         }
 
-        let window = match window_entries {
-            Some(rows) => {
-                let mut entries = b.rows(rows);
-                if !real_window.is_empty() {
-                    entries.push(MenuEntry::Separator);
-                    entries.extend(real_window);
+        let window = if roled {
+            real_window.map(|mut entries| {
+                if let Some(rows) = window_list {
+                    entries.extend(b.rows(rows));
                 }
                 entries
-            }
-            None => vec![
-                b.item("Minimise", None, minimise),
-                b.item("Zoom", None, None),
-                b.item("Enter Full Screen", None, full),
-            ],
+            })
+        } else {
+            Some(match window_entries {
+                Some(rows) => {
+                    let mut entries = b.rows(rows);
+                    if let Some(real_window) = real_window.filter(|w| !w.is_empty()) {
+                        entries.push(MenuEntry::Separator);
+                        entries.extend(real_window);
+                    }
+                    entries
+                }
+                None => vec![
+                    b.item("Minimise", None, minimise),
+                    b.item("Zoom", None, None),
+                    b.item("Enter Full Screen", None, full),
+                ],
+            })
         };
-        titles.push(Title {
-            label: "Window".into(),
-            kind: TitleKind::Menu,
-            enabled: true,
-            menu: Rc::new(window),
-        });
+        if let Some(window) = window {
+            titles.push(Title {
+                label: "Window".into(),
+                kind: TitleKind::Menu,
+                enabled: true,
+                menu: Rc::new(window),
+            });
+        }
 
-        let help = if real_help.is_empty() {
-            vec![
+        // Help goes last, where the bar puts its search.
+        let help = match real_help {
+            Some(help) if !help.is_empty() => Some(help),
+            None if roled => None,
+            _ => Some(vec![
                 b.item(format!("{name} Help"), links.help.map(Command::Link), None),
                 b.item(format!("{name} Website"), links.homepage.map(Command::Link), None),
-            ]
-        } else {
-            real_help
+            ]),
         };
-        titles.push(Title {
-            label: "Help".into(),
-            kind: TitleKind::Menu,
-            enabled: true,
-            menu: Rc::new(help),
-        });
+        if let Some(help) = help {
+            titles.push(Title {
+                label: "Help".into(),
+                kind: TitleKind::Menu,
+                enabled: true,
+                menu: Rc::new(help),
+            });
+        }
         titles
     }
 
@@ -826,46 +944,7 @@ impl State {
             }),
         );
         if bar {
-            out.push(Row::separator());
-            out.push(Row::new(
-                "Bring All to Front",
-                w(WindowCommand::BringAllToFront),
-                None,
-            ));
-            let app = self
-                .isle
-                .wm
-                .get(id)
-                .map(|r| r.app.clone())
-                .unwrap_or_default();
-            let windows: Vec<(u64, String, bool)> = self
-                .isle
-                .wm
-                .records
-                .iter()
-                .filter(|r| r.app == app && r.mapped && r.parent.is_none())
-                .map(|r| (r.id, r.names().1, r.minimised))
-                .collect();
-            if !windows.is_empty() {
-                out.push(Row::separator());
-            }
-            for (wid, title, minimised) in windows {
-                let mark = if wid == id {
-                    Mark::Check
-                } else if minimised {
-                    Mark::Diamond
-                } else {
-                    Mark::None
-                };
-                out.push(
-                    Row::new(
-                        title,
-                        Some(Command::Window(wid, WindowCommand::Focus)),
-                        None,
-                    )
-                    .mark(mark),
-                );
-            }
+            out.extend(self.window_list(id));
         } else {
             out.push(Row::separator());
             out.push(Row::new("Move", w(WindowCommand::Move), None));
@@ -875,6 +954,53 @@ impl State {
                 w(WindowCommand::Close),
                 chord(self, "close-window"),
             ));
+        }
+        out
+    }
+
+    /// Bring All to Front and the app's windows, `id`'s checked: what Isle adds to a Window
+    /// menu.
+    fn window_list(&self, id: u64) -> Vec<Row> {
+        let mut out = Vec::new();
+        out.push(Row::separator());
+        out.push(Row::new(
+            "Bring All to Front",
+            Some(Command::Window(id, WindowCommand::BringAllToFront)),
+            None,
+        ));
+        let app = self
+            .isle
+            .wm
+            .get(id)
+            .map(|r| r.app.clone())
+            .unwrap_or_default();
+        let windows: Vec<(u64, String, bool)> = self
+            .isle
+            .wm
+            .records
+            .iter()
+            .filter(|r| r.app == app && r.mapped && r.parent.is_none())
+            .map(|r| (r.id, r.names().1, r.minimised))
+            .collect();
+        if !windows.is_empty() {
+            out.push(Row::separator());
+        }
+        for (wid, title, minimised) in windows {
+            let mark = if wid == id {
+                Mark::Check
+            } else if minimised {
+                Mark::Diamond
+            } else {
+                Mark::None
+            };
+            out.push(
+                Row::new(
+                    title,
+                    Some(Command::Window(wid, WindowCommand::Focus)),
+                    None,
+                )
+                .mark(mark),
+            );
         }
         out
     }
@@ -1346,7 +1472,7 @@ impl State {
             .cloned()
     }
 
-    fn run_command(&mut self, command: Command) {
+    pub fn run_command(&mut self, command: Command) {
         info!(?command, "menu");
         let app = self.isle.bar_app().0;
         match command {
@@ -1488,6 +1614,7 @@ impl State {
         let bar = &mut self.isle.bar;
         bar.window_commands.clear();
         let mut b = Builder {
+            roles: &Roles::new(),
             commands: &mut bar.window_commands,
             next: &mut bar.next_id,
             labels,
@@ -1774,6 +1901,29 @@ fn entries_json(entries: &[MenuEntry]) -> Vec<serde_json::Value> {
 }
 
 /// The item at `path` of labels in `entries`: a title's menu, then submenus.
+/// Takes the item at `path`, labels from the top-level menu down, out of `tree`.
+fn remove_item(tree: &mut isle_menus::Tree, path: &[String]) {
+    let Some((last, parents)) = path.split_last() else {
+        return;
+    };
+    let Some((top, rest)) = parents.split_first() else {
+        return;
+    };
+    let Some(mut nodes) = tree.menus.iter_mut().find(|m| m.label == *top).and_then(|m| m.children.as_mut()) else {
+        return;
+    };
+    for label in rest {
+        let Some(next) = nodes.iter_mut().find_map(|n| match n {
+            isle_menus::Node::Item(i) if i.label == *label => i.children.as_mut(),
+            _ => None,
+        }) else {
+            return;
+        };
+        nodes = next;
+    }
+    nodes.retain(|n| !matches!(n, isle_menus::Node::Item(i) if i.label == *last));
+}
+
 fn find_item(entries: &[MenuEntry], path: &[&str]) -> Option<MenuItem> {
     let (first, rest) = path.split_first()?;
     let item = entries

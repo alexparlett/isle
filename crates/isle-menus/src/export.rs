@@ -15,6 +15,8 @@ use zvariant::{OwnedValue, StructureBuilder, Value};
 pub enum Entry {
     Item(MenuItem),
     Separator,
+    /// A heading row, sent with `isle-section`.
+    Section(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -28,6 +30,12 @@ pub struct MenuItem {
     /// DBusMenu's chord: modifier names (`Super`, `Control`, `Alt`, `Shift`) then the key.
     pub shortcut: Option<Vec<String>>,
     pub children: Vec<Entry>,
+    /// A standard item or menu, sent as `isle-role` (`p20a-windows.md` choice 27).
+    pub role: Option<String>,
+    /// A count in a quiet badge, sent as `isle-badge`.
+    pub badge: Option<String>,
+    /// Marked with a diamond, sent as `isle-mark`.
+    pub diamond: bool,
 }
 
 impl MenuItem {
@@ -39,7 +47,15 @@ impl MenuItem {
             checked: None,
             shortcut: None,
             children: Vec::new(),
+            role: None,
+            badge: None,
+            diamond: false,
         }
+    }
+
+    pub fn role(mut self, role: &str) -> Self {
+        self.role = Some(role.to_owned());
+        self
     }
 }
 
@@ -79,6 +95,15 @@ fn props(item: &MenuItem) -> HashMap<String, OwnedValue> {
     if !item.children.is_empty() {
         props.insert("children-display".into(), owned(Value::from("submenu")));
     }
+    if let Some(role) = &item.role {
+        props.insert("isle-role".into(), owned(Value::from(role.clone())));
+    }
+    if let Some(badge) = &item.badge {
+        props.insert("isle-badge".into(), owned(Value::from(badge.clone())));
+    }
+    if item.diamond {
+        props.insert("isle-mark".into(), owned(Value::from("diamond")));
+    }
     props
 }
 
@@ -90,6 +115,15 @@ fn layout(id: i32, props: HashMap<String, OwnedValue>, children: &[Entry], separ
             Entry::Separator => {
                 *separators -= 1;
                 let props = HashMap::from([("type".to_owned(), owned(Value::from("separator")))]);
+                structure((*separators, props, Vec::new()))
+            }
+            Entry::Section(label) => {
+                *separators -= 1;
+                let props = HashMap::from([
+                    ("label".to_owned(), owned(Value::from(label.clone()))),
+                    ("isle-section".to_owned(), owned(Value::from(true))),
+                    ("enabled".to_owned(), owned(Value::from(false))),
+                ]);
                 structure((*separators, props, Vec::new()))
             }
         })

@@ -304,3 +304,55 @@ async fn an_apps_menu_bar_reads_back_and_its_updates_are_heard() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(*chosen.lock().unwrap(), vec![11]);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn roles_badges_marks_and_sections_read_back_from_an_app_s_menus() {
+    use isle_menus::export::{Entry, MenuBar, MenuItem};
+
+    let bus = Bus::start();
+    let app = bus.connect().await;
+    let top = vec![
+        MenuItem {
+            children: vec![
+                Entry::Item(MenuItem::new(10, "About Files").role("about")),
+                Entry::Section("Recent".into()),
+                Entry::Item(MenuItem {
+                    badge: Some("3".into()),
+                    ..MenuItem::new(11, "Updates")
+                }),
+                Entry::Item(MenuItem {
+                    diamond: true,
+                    ..MenuItem::new(12, "Notes")
+                }),
+            ],
+            ..MenuItem::new(1, "Files").role("app")
+        },
+    ];
+    let menubar = MenuBar::new(top, Arc::new(|_| {}));
+    app.object_server().at("/MenuBar/1", menubar).await.unwrap();
+    let service = app.unique_name().unwrap().to_string();
+    let isle = bus.connect().await;
+
+    let tree = dbusmenu::fetch(&isle, &service, "/MenuBar/1").await.unwrap();
+    assert_eq!(tree.menus[0].role.as_deref(), Some("app"));
+    let items = tree.menus[0].children.as_ref().unwrap();
+    assert!(matches!(&items[1], Node::Section(label) if label == "Recent"));
+    assert_eq!(tree.find(&["Files", "About Files"]).unwrap().role.as_deref(), Some("about"));
+    assert_eq!(tree.find(&["Files", "Updates"]).unwrap().badge.as_deref(), Some("3"));
+    assert!(tree.find(&["Files", "Notes"]).unwrap().diamond);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_empty_menu_an_app_exports_reads_back_with_its_role() {
+    use isle_menus::export::{MenuBar, MenuItem};
+
+    let bus = Bus::start();
+    let app = bus.connect().await;
+    let menubar = MenuBar::new(vec![MenuItem::new(1, "Help").role("help")], Arc::new(|_| {}));
+    app.object_server().at("/MenuBar/1", menubar).await.unwrap();
+    let service = app.unique_name().unwrap().to_string();
+    let isle = bus.connect().await;
+    let tree = dbusmenu::fetch(&isle, &service, "/MenuBar/1").await.unwrap();
+    assert_eq!(tree.menus.len(), 1);
+    assert_eq!(tree.menus[0].role.as_deref(), Some("help"));
+}

@@ -55,6 +55,9 @@ async fn settings_opens_under_isles_lights_and_stays_one_instance() {
         assert!(bar.contains(title), "{title} in {bar}");
     }
     assert!(bar.contains("⌘Q"), "Quit's chord as the Mac's: {bar}");
+    assert_eq!(bar.matches("\"Quit System Settings\"").count(), 1, "the app's own app menu, once: {bar}");
+    assert!(bar.contains("\"Bring All to Front\""), "Isle's window list in the app's Window menu: {bar}");
+    assert!(bar.contains("\"label\":\"Help\""), "Help, for the search: {bar}");
     assert!(menus.activate(&["System Settings", "Quit System Settings"]).await.unwrap());
     common::wait_until(|| async { app.exited() }).await;
 }

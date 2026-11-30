@@ -205,6 +205,9 @@ fn build(
             children,
             activation,
             fill,
+            role: None,
+            badge: None,
+            diamond: false,
         }));
     }
     out

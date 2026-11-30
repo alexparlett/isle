@@ -38,6 +38,18 @@
   `close_surface`. Headless: a press opens it, the keyboard chooses, a
   press outside closes it and reaches nothing, Escape gives the keys back,
   the trailing edge flips it.
+- 20a.2, the rest: `isle-menus` reads and exports `isle-role`,
+  `isle-badge`, `isle-mark` and `isle-section`. The bar lays out an app
+  that marks roles from its own tree (its app menu titled by its own label,
+  Isle's window list added to its Window menu, Help last), and runs
+  Isle's roles itself (`menu_roles`, shared with `menus/surface.rs`); an app
+  that marks none has About, Settings and Quit moved into Isle's app menu.
+  `isle-app` exports its roles and always a Help menu. A window's menu
+  watches `LayoutUpdated` while open. Headless: Settings' bar has one app
+  menu, the window list and Help; the test exporter's About and Quit run
+  from the app menu; Close Window from a window's menu is run by Isle; Paste
+  added while open is chosen. The `isle-settings` binary is
+  `-p isle-system-settings`; an earlier run had tested a stale one.
 
 ## 2026-11-17 (P14e)
 

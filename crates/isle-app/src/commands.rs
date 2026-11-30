@@ -22,6 +22,16 @@ pub enum Menu {
 }
 
 impl Menu {
+    /// The role Isle knows the menu by (`p20a-windows.md` choice 27).
+    fn role(self) -> Option<&'static str> {
+        match self {
+            Menu::App => Some("app"),
+            Menu::Window => Some("window"),
+            Menu::Help => Some("help"),
+            _ => None,
+        }
+    }
+
     fn title(self, app: &str) -> String {
         match self {
             Menu::App => app.to_owned(),
@@ -315,9 +325,32 @@ pub fn standard(app: &str, settings: bool) -> Vec<Command> {
     list
 }
 
+/// The role of a standard command, by its id: Isle runs some and labels the rest.
+fn role(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "about" => "about",
+        "settings" => "settings",
+        "hide" => "hide",
+        "hide-others" => "hide-others",
+        "show-all" => "show-all",
+        "quit" => "quit",
+        "undo" => "undo",
+        "redo" => "redo",
+        "cut" => "cut",
+        "copy" => "copy",
+        "paste" => "paste",
+        "select-all" => "select-all",
+        "minimise" => "minimise",
+        "zoom" => "zoom",
+        "close" => "close-window",
+        _ => return None,
+    })
+}
+
 /// The menu bar for `commands`, with each item's id its index in `commands` plus one.
+/// Help is always there, empty when the app has nothing in it, for Isle's search and links.
 pub fn menus(app: &str, commands: &[Command]) -> Vec<MenuItem> {
-    let mut kinds: Vec<Menu> = commands.iter().map(|c| c.menu).collect();
+    let mut kinds: Vec<Menu> = commands.iter().map(|c| c.menu).chain([Menu::Help]).collect();
     kinds.sort();
     kinds.dedup();
     kinds
@@ -335,6 +368,7 @@ pub fn menus(app: &str, commands: &[Command]) -> Vec<MenuItem> {
                     enabled: command.enabled,
                     checked: command.checked,
                     shortcut: command.chord.map(|c| c.dbusmenu()),
+                    role: role(&command.id).map(str::to_owned),
                     ..MenuItem::new(i as i32 + 1, command.label.clone())
                 });
                 let Some(label) = &command.submenu else {
@@ -360,6 +394,7 @@ pub fn menus(app: &str, commands: &[Command]) -> Vec<MenuItem> {
             }
             MenuItem {
                 children,
+                role: menu.role().map(str::to_owned),
                 ..MenuItem::new(-(n as i32) - 1, menu.title(app))
             }
         })
@@ -384,14 +419,14 @@ mod tests {
             .iter()
             .map(|e| match e {
                 Entry::Item(m) => m.label.as_str(),
-                Entry::Separator => "-",
+                Entry::Separator | Entry::Section(_) => "-",
             })
             .collect();
         assert_eq!(labels, ["A", "New file", "B"]);
         let Entry::Item(submenu) = &file.children[1] else { panic!() };
         let ids: Vec<i32> = submenu.children.iter().filter_map(|e| match e {
             Entry::Item(m) => Some(m.id),
-            Entry::Separator => None,
+            Entry::Separator | Entry::Section(_) => None,
         }).collect();
         assert_eq!(ids, [2, 3], "each item runs its own command");
         assert!(submenu.id > 4);
@@ -413,11 +448,15 @@ mod tests {
         let commands = standard("System Settings", true);
         let bar = menus("System Settings", &commands);
         let titles: Vec<&str> = bar.iter().map(|m| m.label.as_str()).collect();
-        assert_eq!(titles, ["System Settings", "Edit", "Window"]);
+        assert_eq!(titles, ["System Settings", "Edit", "Window", "Help"]);
+        let roles: Vec<Option<&str>> = bar.iter().map(|m| m.role.as_deref()).collect();
+        assert_eq!(roles, [Some("app"), None, Some("window"), Some("help")]);
+        assert!(bar[3].children.is_empty(), "Help is there with nothing in it");
         let app = &bar[0].children;
         assert!(matches!(app[1], Entry::Separator));
         let Entry::Item(quit) = app.last().unwrap() else { panic!() };
         assert_eq!(quit.label, "Quit System Settings");
+        assert_eq!(quit.role.as_deref(), Some("quit"));
         assert_eq!(quit.shortcut.as_deref(), Some(&["Super".to_owned(), "q".to_owned()][..]));
         assert_eq!(
             Chord::cmd(',').dbusmenu(),

@@ -4,6 +4,8 @@
 
 use std::{collections::HashMap, rc::Rc};
 
+use futures_util::StreamExt;
+
 use isle_keys::chord::Chord;
 use isle_menus::{Activation, Node, Toggle};
 use isle_ui::{MenuEntry, MenuEvent, MenuItem, menu::Mark};
@@ -16,7 +18,7 @@ use smithay::{
 use tracing::{debug, warn};
 
 use crate::{
-    menubar::Labels,
+    menubar::{Command, Labels, Roles},
     state::State,
     titlebar_overlay::protocol::isle_menu_v1::{self, IsleMenuV1, Side},
 };
@@ -40,6 +42,18 @@ pub struct AppMenu {
     ids: HashMap<u64, i32>,
     /// Submenus the app fills only on asking, by the drawn id.
     fills: HashMap<u64, i32>,
+    /// Standard items Isle runs itself, by the drawn id.
+    commands: HashMap<u64, Command>,
+    /// Reads the tree again whenever the app says it changed, while the menu is open.
+    watch: Option<tokio::task::JoinHandle<()>>,
+}
+
+impl Drop for AppMenu {
+    fn drop(&mut self) {
+        if let Some(watch) = self.watch.take() {
+            watch.abort();
+        }
+    }
 }
 
 /// Where a menu opens by `anchor` on `screen`: the surface's rectangle (the root menu and
@@ -114,6 +128,8 @@ impl State {
             nodes: None,
             ids: HashMap::new(),
             fills: HashMap::new(),
+            commands: HashMap::new(),
+            watch: None,
         });
         runtime.spawn(async move {
             let nodes = isle_menus::dbusmenu::fetch_submenu(&conn, &service, &path, 0).await;
@@ -139,23 +155,78 @@ impl State {
         }
         if !self.draw_app_menu(true) {
             self.end_app_menu();
+            return;
         }
+        self.watch_app_menu();
+    }
+
+    /// Redraws the open menu whenever the app says its tree changed, a burst at a time.
+    fn watch_app_menu(&mut self) {
+        let (Some(conn), Some(runtime), Some(to_loop)) = (
+            self.isle.menus.conn.clone(),
+            self.isle.worker.clone(),
+            self.isle.to_loop.clone(),
+        ) else {
+            return;
+        };
+        let Some(menu) = self.isle.menus.by_window.as_mut() else {
+            return;
+        };
+        let (service, path, generation) = (menu.service.clone(), menu.path.clone(), menu.generation);
+        menu.watch = Some(runtime.spawn(async move {
+            let Ok(changes) = isle_menus::dbusmenu::changes(&conn, &service, &path).await else {
+                return;
+            };
+            let mut changes = Box::pin(changes);
+            while changes.next().await.is_some() {
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                while futures_util::FutureExt::now_or_never(changes.next()).flatten().is_some() {}
+                let Ok(nodes) = isle_menus::dbusmenu::fetch_submenu(&conn, &service, &path, 0).await else {
+                    continue;
+                };
+                to_loop.post(move |state| state.app_menu_changed(generation, nodes));
+            }
+        }));
+    }
+
+    fn app_menu_changed(&mut self, generation: u64, nodes: Vec<Node>) {
+        let Some(menu) = self.isle.menus.by_window.as_mut().filter(|m| m.generation == generation) else {
+            return;
+        };
+        if nodes.is_empty() {
+            self.end_app_menu();
+            return;
+        }
+        menu.nodes = Some(nodes);
+        self.draw_app_menu(false);
     }
 
     /// Puts the menu's entries in the window menu's surface, opening it by the window when
     /// `open`; false when there is nowhere to put it.
     fn draw_app_menu(&mut self, open: bool) -> bool {
         let labels = self.labels();
+        let Some(window) = self.isle.menus.by_window.as_ref().map(|m| m.window) else {
+            return false;
+        };
+        let roles = self.menu_roles(&self.isle.bar_app().1, Some(window));
         let Some(menu) = self.isle.menus.by_window.as_mut() else {
             return false;
         };
         let Some(nodes) = &menu.nodes else {
             return false;
         };
-        let mut built = Built { labels, ids: HashMap::new(), fills: HashMap::new(), next: 1 };
+        let mut built = Built {
+            labels,
+            roles,
+            ids: HashMap::new(),
+            fills: HashMap::new(),
+            commands: HashMap::new(),
+            next: 1,
+        };
         let entries = built.entries(nodes);
         menu.ids = built.ids;
         menu.fills = built.fills;
+        menu.commands = built.commands;
         let (window, anchor, below, generation) = (menu.window, menu.anchor, menu.below, menu.generation);
         let theme = self.isle.shell.theme().clone();
         let root_w = isle_ui::menu::width(&theme, &entries).ceil() as i32;
@@ -226,6 +297,11 @@ impl State {
         };
         match event {
             MenuEvent::Chosen(drawn) => {
+                if let Some(command) = menu.commands.get(drawn).cloned() {
+                    self.close_surface("window-menu");
+                    self.run_command(command);
+                    return true;
+                }
                 if let (Some(&id), Some(conn), Some(runtime)) =
                     (menu.ids.get(drawn), self.isle.menus.conn.clone(), self.isle.worker.clone())
                 {
@@ -313,8 +389,10 @@ impl State {
 /// The drawn menu's entries, numbered as they are built.
 struct Built {
     labels: Labels,
+    roles: Roles,
     ids: HashMap<u64, i32>,
     fills: HashMap<u64, i32>,
+    commands: HashMap<u64, Command>,
     next: u64,
 }
 
@@ -328,13 +406,26 @@ impl Built {
                 Node::Item(item) => {
                     let drawn = self.next;
                     self.next += 1;
-                    if let Activation::DBusMenu { id } = item.activation {
-                        self.ids.insert(drawn, id);
+                    let role = item.role.as_deref().and_then(|r| self.roles.get(r)).cloned();
+                    let mut enabled = item.enabled;
+                    match &role {
+                        Some((true, command, _, _)) => match command.clone().filter(|_| item.enabled) {
+                            Some(command) => {
+                                self.commands.insert(drawn, command);
+                            }
+                            None => enabled = false,
+                        },
+                        _ => {
+                            if let Activation::DBusMenu { id } = item.activation {
+                                self.ids.insert(drawn, id);
+                            }
+                        }
                     }
                     if let Some(Activation::DBusMenu { id }) = item.fill {
                         self.fills.insert(drawn, id);
                     }
                     let mark = match item.toggle {
+                        _ if item.diamond => Mark::Diamond,
                         Toggle::Check(Some(true)) | Toggle::Radio(true) => Mark::Check,
                         Toggle::Check(None) => Mark::Mixed,
                         _ => Mark::None,
@@ -344,11 +435,17 @@ impl Built {
                         .as_ref()
                         .and_then(crate::menus::stroke_words)
                         .and_then(|words| Chord::parse(&words))
+                        .or(role.as_ref().and_then(|(_, _, _, chord)| *chord))
                         .map(|chord| crate::menubar::hint(&chord, self.labels));
-                    let drawn_item = MenuItem::new(drawn, item.label.clone())
-                        .enabled(item.enabled)
+                    let label = match &role {
+                        Some((_, _, label, _)) if item.label.is_empty() => label.clone(),
+                        _ => item.label.clone(),
+                    };
+                    let drawn_item = MenuItem::new(drawn, label)
+                        .enabled(enabled)
                         .mark(mark)
-                        .hint(hint);
+                        .hint(hint)
+                        .badge(item.badge.clone());
                     MenuEntry::Item(match &item.children {
                         Some(children) => {
                             let kids = self.entries(children);

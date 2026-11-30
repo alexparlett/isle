@@ -870,6 +870,9 @@
   app menu for apps that mark no roles); Electron's empty menus fixed
   (`1985236f`). 20a.2 begun: `isle_menu_v1` (titlebar manager version 6)
   served, a window's menu read, placed, drawn and chosen from, tested
-  headless. Left in 20a.2: the `isle-` properties and roles read, the bar
-  built from the app's tree with its roles and the inferred ones (choices
-  26–29), a tree changed while open redrawn.
+  headless. 20a.2 done: the `isle-` properties (role, badge, diamond,
+  section) read and exported; the bar built from the app's tree with its
+  roles, or with About/Settings/Quit moved into Isle's app menu for apps
+  that mark none; roles in a window's menu; a window's menu redrawn when
+  its tree changes. Isle's apps already mark their roles (from 20a.3).
+  Next: 20a.3, every Isle menu host through `isle_menu_v1`.

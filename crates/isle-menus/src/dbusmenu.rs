@@ -187,6 +187,9 @@ fn node((id, props, kids): Layout) -> Option<Node> {
     if text("type").as_deref() == Some("separator") {
         return Some(Node::Separator);
     }
+    if flag("isle-section", false) {
+        return Some(Node::Section(strip_mnemonic(&text("label").unwrap_or_default())));
+    }
     let state = props.get("toggle-state").and_then(|v| match inner(v) {
         Value::I32(s) => Some(*s),
         _ => None,
@@ -230,5 +233,8 @@ fn node((id, props, kids): Layout) -> Option<Node> {
         children: submenu.then(|| children(&kids)),
         activation: Activation::DBusMenu { id },
         fill: (submenu && kids.is_empty()).then_some(Activation::DBusMenu { id }),
+        role: text("isle-role"),
+        badge: text("isle-badge"),
+        diamond: text("isle-mark").as_deref() == Some("diamond"),
     }))
 }

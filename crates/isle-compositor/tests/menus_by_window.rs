@@ -89,3 +89,44 @@ async fn a_menu_at_the_screen_s_trailing_edge_opens_to_the_left_of_the_press() {
     assert!((1890..1890 + 64).contains(&right), "its trailing edge on the press: {surface:?}");
     assert!(surface.x < 1890 - 200, "opened to the left: {surface:?}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_standard_item_in_a_window_s_menu_is_run_by_isle() {
+    let mut isle = Isle::start("menus-by-window-role").await;
+    let client = isle.client_with(&["--app-id", "isle.test.Menus", "--colour", "3366ff", "--appmenu"]);
+    client.wait_for("menus exported").await;
+    client.wait_for("keyboard-enter").await;
+    isle.wait_for_window("isle.test.Menus").await;
+
+    client.send("context 20 20");
+    wait_until(|| async { menu_surface(&isle).await.is_some() }).await;
+    // Cut, Copy, Close Window.
+    for _ in 0..3 {
+        isle.chord(&[DOWN]).await;
+    }
+    isle.chord(&[ENTER]).await;
+    client.wait_for("menu closed").await;
+    wait_until(|| async { !isle.windows().await.iter().any(|w| w.app_id == "isle.test.Menus") }).await;
+    assert!(!client.printed_part("context chose"), "Isle closed the window; the app was not asked");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_window_s_menu_the_app_changes_while_open_is_drawn_again() {
+    let mut isle = Isle::start("menus-by-window-change").await;
+    let client = isle.client_with(&["--app-id", "isle.test.Menus", "--colour", "3366ff", "--appmenu"]);
+    client.wait_for("menus exported").await;
+    client.wait_for("keyboard-enter").await;
+    isle.wait_for_window("isle.test.Menus").await;
+
+    client.send("context 20 20");
+    wait_until(|| async { menu_surface(&isle).await.is_some() }).await;
+    client.send("context-change");
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    // Cut, Copy, Paste.
+    for _ in 0..3 {
+        isle.chord(&[DOWN]).await;
+    }
+    isle.chord(&[ENTER]).await;
+    client.wait_for("context chose 4").await;
+    assert!(isle.windows().await.iter().any(|w| w.app_id == "isle.test.Menus"));
+}

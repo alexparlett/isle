@@ -741,7 +741,9 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   overwrite it, so a dragged slider sends only as fast as it is answered; a
   burst of change signals is read once.
 - **One command table** declares every command with its menu, group and
-  chord; the menu bar is exported from it as DBusMenu at `/MenuBar/1`, and
+  chord; the menu bar is exported from it as DBusMenu at `/MenuBar/1`, the
+  App, Window and Help menus and the standard commands marked with their
+  `isle-role` (Help always, empty when the app has nothing in it), and
   its chords are matched in the window, Cmd as `Modifiers::META`. Isle's
   own apps are never Cmd-translated, so Super arrives as itself. An app of
   many windows exports each window's menu at `/MenuBar/<n>`, and the focused
@@ -927,8 +929,11 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   `isle_ui::Menu` in the window menu's placed surface, which takes the
   keyboard; `place` flips and slides it onto the screen, and a menu flipped
   at the trailing edge is drawn `leading`, its submenus to the left. The
-  choice goes back as DBusMenu's `clicked`; `closed` is sent whenever the
-  surface closes, a press outside included, which reaches nothing else.
+  choice goes back as DBusMenu's `clicked`, but a standard item Isle runs
+  (`isle-role`, as `close-window`) is run by Isle; `closed` is sent
+  whenever the surface closes, a press outside included, which reaches
+  nothing else. While open, a `LayoutUpdated` reads the tree again and
+  redraws it.
 - **The owner builds rows and acts together.** Files' `menus.rs` makes
   each menu for what was pressed (items, the folder's background, a tab,
   a sidebar row, the path bar, List's header) as `MenuEntry` rows whose ids

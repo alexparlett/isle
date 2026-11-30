@@ -919,7 +919,16 @@ impl Client {
                 self.draw(index, qh);
                 return;
             }
-            ("menu" | "menu-below", _) => {
+            ("context-change", _) => {
+                if let Some((handle, conn, menubar)) = CONTEXT.get() {
+                    let (conn, menubar) = (conn.clone(), menubar.clone());
+                    handle.spawn(async move {
+                        menubar.update(&conn, "/Context/1", context_items(true)).await.unwrap();
+                    });
+                }
+                return;
+            }
+            ("menu" | "menu-below" | "context", _) => {
                 let (Some(manager), Some(service)) = (
                     self.titlebars.as_ref().filter(|m| wayland_client::Proxy::version(*m) >= 6),
                     self.menu_service.clone(),
@@ -928,8 +937,9 @@ impl Client {
                     return;
                 };
                 let side = if verb == "menu" { isle_menu_v1::Side::Trailing } else { isle_menu_v1::Side::Below };
+                let path = if verb == "context" { "/Context/1" } else { "/MenuBar/1" };
                 let menu = manager.get_menu(&self.wins[index].surface, qh, index);
-                menu.show(service, "/MenuBar/1".into(), num(0), num(1), num(2), num(3), side);
+                menu.show(service, path.into(), num(0), num(1), num(2), num(3), side);
                 return;
             }
             ("titlebar-overlay", _) => {
@@ -2464,6 +2474,21 @@ impl Dispatch<xdg_activation_v1::XdgActivationV1, ()> for Client {
     }
 }
 
+/// The context menu `--appmenu` also exports at `/Context/1`: Cut and Copy, and Close Window by
+/// its role; with Paste after Copy once `context-change` asks.
+fn context_items(changed: bool) -> Vec<isle_menus::export::MenuItem> {
+    use isle_menus::export::MenuItem;
+    let mut items = vec![MenuItem::new(1, "Cut"), MenuItem::new(2, "Copy")];
+    if changed {
+        items.push(MenuItem::new(4, "Paste"));
+    }
+    items.push(MenuItem::new(3, "Close Window").role("close-window"));
+    items
+}
+
+static CONTEXT: std::sync::OnceLock<(tokio::runtime::Handle, zbus::Connection, isle_menus::export::MenuBar)> =
+    std::sync::OnceLock::new();
+
 /// Exports menus for `--appmenu` (DBusMenu through the KDE protocol), `--gtk-menu`
 /// (GMenuModel through gtk_shell1) and `--register ID` (DBusMenu through the registrar by
 /// a window id nothing matches; `--gtk-menu-late` leaves the menubar empty for a second
@@ -2493,6 +2518,12 @@ fn menus(args: &[String], client: &Client, qh: &QueueHandle<Client>) -> Option<(
             .at("/MenuBar/1", isle_menus::exporter::DBusMenuExport::new(on_activate.clone()))
             .await
             .unwrap();
+        let context = isle_menus::export::MenuBar::new(
+            context_items(false),
+            std::sync::Arc::new(|id| say(0, format!("context chose {id}"))),
+        );
+        server.at("/Context/1", context.clone()).await.unwrap();
+        let _ = CONTEXT.set((tokio::runtime::Handle::current(), conn.clone(), context));
         let gmenu = if wanted("--gtk-menu-late") {
             isle_menus::exporter::GMenuExport::empty()
         } else {

@@ -85,6 +85,12 @@ pub struct Item {
     /// A submenu an app fills only when asked: its DBusMenu id, or GMenu's
     /// `submenu-action`.
     pub fill: Option<Activation>,
+    /// A standard item or menu Isle knows, from `isle-role` (`p20a-windows.md` choice 27).
+    pub role: Option<String>,
+    /// A count in a quiet badge, from `isle-badge`.
+    pub badge: Option<String>,
+    /// Marked with a diamond, from `isle-mark`: a minimised window in a Window menu.
+    pub diamond: bool,
 }
 
 /// An app's menu bar: its top-level menus with their items.

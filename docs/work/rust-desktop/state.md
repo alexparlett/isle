@@ -864,4 +864,9 @@
   20a.1 done in the VM: route A chosen, about 18 ms press to menu at 75 Hz
   against 22 ms for a reused menu window, 34 ms for a new one and 38 ms for
   today's in-window menu (`docs/research/rust-desktop/p20a-menus.md`); the
-  host run left to 20a.8. Next: 20a.2, `show_menu` in the compositor.
+  host run left to 20a.8. 2026-11-30: the menu model chosen with the
+  user, as muda's (choices 26–30: the app's tree is its bar, standard items
+  by `isle-role`, empty menus not drawn, About/Settings/Quit moved into the
+  app menu for apps that mark no roles); Electron's empty menus fixed
+  (`1985236f`). Next: 20a.2, `show_menu` and the bar's roles in the
+  compositor.

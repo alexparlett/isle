@@ -214,6 +214,34 @@ appears over a full-screen game.
     across two screens; Quick Look full screen; a Save panel from a
     narrow window; a drag cancelled by Escape and carried by ⌘Tab.
 
+### The menu model
+
+Chosen with the user 2026-11-30: an app's menus work as muda's do, and the
+shell draws the same model in the bar and by a window.
+
+26. **The app's tree is its bar.** Its menus show in its order, each item
+    its own or a standard one; Isle adds the System menu before them. An
+    app that exports no menus keeps Isle's fallback (the app menu, the key
+    tables' menus, Window, Help).
+27. **Standard items are marked, as muda's predefined ones are,** with an
+    `isle-role` property: `about` (Isle's About panel), `hide`,
+    `hide-others`, `show-all`, `quit`, `minimise`, `zoom`, `full-screen`,
+    `close-window` and `bring-all-to-front` (Isle runs them on the app or
+    window); `settings`, `undo`, `redo`, `cut`, `copy`, `paste` and
+    `select-all` (the app runs them; the role gives the label and chord
+    when the app gives none). A top-level menu's role is `app` (titled
+    with the app's name), `window` (Isle adds its window list) or `help`
+    (Isle adds the search field).
+28. **An empty menu is not drawn.** Every top-level menu an app fills only
+    on asking is filled as the tree is read (done ahead of 20a.2,
+    `1985236f`).
+29. **Apps that mark no roles** (Electron, Qt, GTK): About, Settings or
+    Preferences, and Quit or Exit, wherever the app put them, move into
+    Isle's app menu in place of its own and are dropped where they were;
+    menus labelled Window and Help take those roles.
+30. **Context menus use the same model** (choice 14): a role item in a
+    context menu (Cut, Copy, Paste) is run as in the bar.
+
 ## The workspace
 
 - `data/protocols/isle-titlebar-v1.xml` (version 6): `show_menu` and
@@ -228,8 +256,10 @@ appears over a full-screen game.
   (PiP left out, the badge, kept windows in every spread), `restore.rs`
   (PiP left out).
 - `isle-state`: the `Pip` domain.
-- `isle-app`: menus exported and opened through `show_menu`.
-- `isle-menus`: the `isle-` properties.
+- `isle-app`: menus exported and opened through `show_menu`; the command
+  table's menus named by the app, the standard commands exported with
+  their roles.
+- `isle-menus`: the `isle-` properties, `isle-role` read and exported.
 - `isle-ui`: `Menu` hosted in a window or in the overlay.
 - `isle-system-settings`: the five shortcuts in Keyboard Shortcuts' list.
 
@@ -255,13 +285,15 @@ run was left to 20a.8.
 
 `show_menu` and `menu_closed`: the tree read, placement with flip and
 slide, stacking, the grab, dismiss, focus back, submenus, glass, the
-left-outs. Tests.
+left-outs. The bar built from the app's tree with its roles, and roles
+inferred for apps that mark none (choices 26–29). Tests.
 
 ### 20a.3 · Menus in the apps
 
 `isle-app`, `isle-menus` and `isle-ui`: every menu host exported and
-opened through the protocol, the `isle-` properties, the fallback. Files' context menus, Settings' pop-up
-buttons, Monitor, Keychain and Cleaner checked. Tests.
+opened through the protocol, the `isle-` properties and roles, the
+fallback. Files' context menus, Settings' pop-up buttons, Monitor,
+Keychain and Cleaner checked. Tests.
 
 ### 20a.4 · Keep on top
 

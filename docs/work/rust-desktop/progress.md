@@ -23,6 +23,12 @@
   the release), route B kept 22.1 ms, route B fresh 34.4 ms, the in-window
   menu 38.3 ms (it draws on its second frame). Route A chosen; the user
   chose not to run the host. The sheet cut to route A.
+- 2026-11-30: Claude's menus drew empty: Chromium fills each top-level
+  menu only on `AboutToShow`, which the bar sent only for Help's search.
+  `dbusmenu::fetch` now fills every empty top-level menu, and the bar
+  leaves out a menu still empty (`1985236f`; isle-menus and the
+  compositor's menus and menubar tests pass). The menu model chosen as
+  muda's: choices 26–30.
 
 ## 2026-11-17 (P14e)
 

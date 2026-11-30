@@ -646,6 +646,7 @@ impl State {
                 match menu.label.as_str() {
                     "Window" => real_window = entries,
                     "Help" => real_help = entries,
+                    _ if isle_ui::menu::tidy(&entries).is_empty() => {}
                     _ => titles.push(Title {
                         label: menu.label.clone(),
                         kind: TitleKind::Menu,

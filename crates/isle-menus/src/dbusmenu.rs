@@ -29,13 +29,30 @@ pub async fn fetch(conn: &zbus::Connection, service: &str, path: &str) -> zbus::
     let _ = limited(proxy.call::<_, _, bool>("AboutToShow", &(0i32,))).await;
     let (_, root): (u32, Layout) =
         limited(proxy.call("GetLayout", &(0i32, -1i32, Vec::<String>::new()))).await?;
-    let menus = children(&root.2)
+    let mut menus: Vec<Item> = children(&root.2)
         .into_iter()
         .filter_map(|n| match n {
             Node::Item(item) => Some(item),
             _ => None,
         })
         .collect();
+    // Chromium leaves each menu empty until asked, so the bar would open on nothing.
+    let fills = menus.iter().map(|menu| {
+        let fill = menu.fill.clone();
+        async move {
+            match fill {
+                Some(Activation::DBusMenu { id }) => fetch_submenu(conn, service, path, id).await.ok(),
+                _ => None,
+            }
+        }
+    });
+    let filled = futures_util::future::join_all(fills).await;
+    for (menu, filled) in menus.iter_mut().zip(filled) {
+        if let Some(children) = filled {
+            menu.children = Some(children);
+            menu.fill = None;
+        }
+    }
     Ok(Tree { menus })
 }
 

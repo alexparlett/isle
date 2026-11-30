@@ -92,7 +92,12 @@ async fn a_dbusmenu_tree_reads_with_its_shortcuts_toggles_and_a_submenu_filled_o
         .await
         .unwrap();
     let titles: Vec<&str> = tree.menus.iter().map(|m| m.label.as_str()).collect();
-    assert_eq!(titles, ["File", "Edit", "Help"]);
+    assert_eq!(titles, ["File", "Edit", "Go", "Help"]);
+    assert_eq!(
+        labels(tree.menus[3].children.as_ref().unwrap()),
+        ["About Test"],
+        "a top-level menu filled only on asking is filled as the tree is read"
+    );
     let file = &tree.menus[0];
     assert_eq!(
         labels(file.children.as_ref().unwrap()),

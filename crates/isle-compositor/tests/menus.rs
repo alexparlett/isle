@@ -75,7 +75,7 @@ async fn menus_set_through_the_kde_protocol_fill_the_bar_with_mac_hints() {
     assert_eq!(
         &labels[2..],
         ["File", "Edit", "Window", "Help"],
-        "{labels:?}"
+        "the empty Go left out: {labels:?}"
     );
     assert_eq!(
         item(&b, "File", "New").unwrap()["hint"],

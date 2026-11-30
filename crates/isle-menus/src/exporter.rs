@@ -40,7 +40,8 @@ fn entry(id: i32, parent: i32, label: &'static str) -> Entry {
 }
 
 /// File (New, Open Recent ▸ filled on asking, Quit), Edit (Copy, Paste disabled, Word Wrap
-/// checked, Light and Dark as a radio pair), Help (About).
+/// checked, Light and Dark as a radio pair), Go with nothing in it, Help (About) filled on
+/// asking.
 fn tree() -> Vec<Entry> {
     vec![
         Entry {
@@ -89,15 +90,21 @@ fn tree() -> Vec<Entry> {
         },
         Entry {
             submenu: true,
+            ..entry(4, 0, "_Go")
+        },
+        Entry {
+            submenu: true,
             ..entry(3, 0, "_Help")
         },
         entry(30, 3, "About Test"),
     ]
 }
 
-/// A DBusMenu exporter whose Open Recent fills only once asked, as Qt's do.
+/// A DBusMenu exporter whose Open Recent fills only once asked, as Qt's do, and whose Help
+/// menu does too, as Chromium's top-level menus do.
 pub struct DBusMenuExport {
     filled: AtomicBool,
+    help: AtomicBool,
     on_activate: OnActivate,
 }
 
@@ -105,6 +112,7 @@ impl DBusMenuExport {
     pub fn new(on_activate: OnActivate) -> Self {
         Self {
             filled: AtomicBool::new(false),
+            help: AtomicBool::new(false),
             on_activate,
         }
     }
@@ -137,7 +145,8 @@ impl DBusMenuExport {
         }
         let filled = self.filled.load(Ordering::Acquire);
         let mut kids: Vec<OwnedValue> = Vec::new();
-        if id != 11 || filled {
+        let help = self.help.load(Ordering::Acquire);
+        if (id != 11 || filled) && (id != 3 || help) {
             for child in entries.iter().filter(|e| e.parent == id) {
                 kids.push(structure(self.layout(child.id, entries)));
             }
@@ -183,6 +192,9 @@ impl DBusMenuExport {
     async fn about_to_show(&self, id: i32) -> bool {
         if id == 11 {
             self.filled.store(true, Ordering::Release);
+        }
+        if id == 3 {
+            self.help.store(true, Ordering::Release);
         }
         false
     }

@@ -10,7 +10,7 @@ publish.workspace = true
 exporter = []
 
 [dependencies]
-futures-util.workspace = true
+futures-util = { workspace = true, features = ["alloc"] }
 tokio.workspace = true
 tracing.workspace = true
 zbus.workspace = true

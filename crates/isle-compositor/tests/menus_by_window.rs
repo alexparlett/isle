@@ -130,3 +130,21 @@ async fn a_window_s_menu_the_app_changes_while_open_is_drawn_again() {
     client.wait_for("context chose 4").await;
     assert!(isle.windows().await.iter().any(|w| w.app_id == "isle.test.Menus"));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_keyboard_opened_menu_selects_its_first_item_and_its_choice_comes_before_closed() {
+    let mut isle = Isle::start("menus-by-window-key").await;
+    let client = isle.client_with(&["--app-id", "isle.test.Menus", "--colour", "3366ff", "--appmenu"]);
+    client.wait_for("menus exported").await;
+    client.wait_for("keyboard-enter").await;
+    isle.wait_for_window("isle.test.Menus").await;
+
+    client.send("context-key 20 20");
+    wait_until(|| async { menu_surface(&isle).await.is_some() }).await;
+    isle.chord(&[ENTER]).await;
+    client.wait_for("context chose 1").await;
+    client.wait_for("menu closed").await;
+    let lines = client.lines_with("");
+    let at = |line: &str| lines.iter().position(|l| l == line).unwrap();
+    assert!(at("context chose 1") < at("menu closed"), "the choice reaches the app before closed: {lines:?}");
+}

@@ -65,9 +65,12 @@ pub(crate) mod isle_titlebar {
 use gtk_shell::{gtk_shell1::GtkShell1, gtk_surface1::{self, GtkSurface1}};
 use isle_titlebar::{
     isle_float_v1::{IsleFloatV1, Keyboard},
+    isle_menu_v1::{self, IsleMenuV1},
     isle_titlebar_manager_v1::IsleTitlebarManagerV1,
     isle_titlebar_v1::IsleTitlebarV1,
 };
+
+pub use isle_menu_v1::{OpenedBy, Side};
 
 pub use gtk_surface1::Gesture;
 
@@ -94,6 +97,15 @@ impl Dispatch<WlRegistry, GlobalListContents> for Globals {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+    }
+}
+
+/// Each `closed` of the window's menu, counted for the UI thread.
+type Closes = futures_channel::mpsc::UnboundedSender<()>;
+
+impl Dispatch<IsleMenuV1, Closes> for Globals {
+    fn event(_: &mut Self, _: &IsleMenuV1, _: isle_menu_v1::Event, closes: &Closes, _: &Connection, _: &QueueHandle<Self>) {
+        let _ = closes.unbounded_send(());
     }
 }
 
@@ -132,6 +144,8 @@ pub struct Extras {
     gestures: Option<(GtkSurface1, WlSeat)>,
     _titlebar: Option<IsleTitlebarV1>,
     _float: Option<IsleFloatV1>,
+    /// The window's menus shown by the compositor, and what tells of each one closing.
+    menu: Option<(IsleMenuV1, std::cell::RefCell<Option<futures_channel::mpsc::UnboundedReceiver<()>>>)>,
     /// Another app's window this one is the modal child of, kept while it is.
     _parent: Option<(ZxdgImportedV2, Option<XdgDialogV1>)>,
     backdrop: Option<(ExtBackgroundEffectSurfaceV1, WlCompositor, QueueHandle<Globals>)>,
@@ -186,7 +200,11 @@ impl Extras {
             .ok()
             .zip(globals.bind::<WlSeat, _, _>(&qh, 1..=9, ()).ok())
             .map(|(shell, seat)| (shell.get_gtk_surface(&surface, &qh, ()), seat));
-        let manager = globals.bind::<IsleTitlebarManagerV1, _, _>(&qh, 1..=3, ()).ok();
+        let manager = globals.bind::<IsleTitlebarManagerV1, _, _>(&qh, 1..=6, ()).ok();
+        let menu = manager.as_ref().filter(|m| m.version() >= 6).map(|manager| {
+            let (closes, closed) = futures_channel::mpsc::unbounded();
+            (manager.get_menu(&surface, &qh, closes), std::cell::RefCell::new(Some(closed)))
+        });
         let titlebar = lights.zip(manager.as_ref()).map(|(inset, manager)| {
             let titlebar = manager.get_titlebar(&surface, &qh, ());
             titlebar.set_overlay(inset.0.round() as i32, inset.1.round() as i32);
@@ -238,6 +256,7 @@ impl Extras {
             gestures,
             _titlebar: titlebar,
             _float: float,
+            menu,
             _parent: parent,
             backdrop: effect,
         };
@@ -327,6 +346,48 @@ impl Extras {
             surface.titlebar_gesture(0, seat, gesture);
             let _ = self.connection.flush();
         }
+    }
+
+    /// Whether the compositor shows the window's menus outside it.
+    pub fn shows_menus(&self) -> bool {
+        self.menu.is_some()
+    }
+
+    /// What tells of each shown menu closing, taken once.
+    pub fn menu_closes(&self) -> Option<futures_channel::mpsc::UnboundedReceiver<()>> {
+        self.menu.as_ref().and_then(|(_, closed)| closed.borrow_mut().take())
+    }
+
+    /// Asks the compositor to show the menu exported at `service` and `path` by `rect`, in the
+    /// window's points; a `closed` follows once it closes.
+    pub fn show_menu(&self, service: &str, path: &str, rect: (f32, f32, f32, f32), side: Side, by: OpenedBy) {
+        if let Some((menu, _)) = &self.menu {
+            let (x, y, w, h) = rect;
+            menu.show(
+                service.to_owned(),
+                path.to_owned(),
+                x.round() as i32,
+                y.round() as i32,
+                w.round() as i32,
+                h.round() as i32,
+                side,
+                by,
+            );
+            let _ = self.connection.flush();
+        }
+    }
+
+    /// Closes the shown menu, as Escape would.
+    pub fn dismiss_menu(&self) {
+        if let Some((menu, _)) = &self.menu {
+            menu.dismiss();
+            let _ = self.connection.flush();
+        }
+    }
+
+    /// Hands what the compositor sent this queue to its objects; nothing reads it otherwise.
+    pub fn dispatch(&self) {
+        let _ = self.queue.borrow_mut().dispatch_pending(&mut Globals::default());
     }
 
     /// Tells the compositor where the window's menu is exported (`apps.md` Conventions 8).

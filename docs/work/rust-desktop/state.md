@@ -875,4 +875,8 @@
   roles, or with About/Settings/Quit moved into Isle's app menu for apps
   that mark none; roles in a window's menu; a window's menu redrawn when
   its tree changes. Isle's apps already mark their roles (from 20a.3).
-  Next: 20a.3, every Isle menu host through `isle_menu_v1`.
+  20a.3 done: Isle's context menus, pop-up buttons and pull-downs show
+  through `isle_menu_v1` (`isle_ui::MenuHost`, `AnchoredMenu`, `isle-app`'s
+  `menus.rs`), the in-window menus kept without it; a choice reaches the
+  app before `closed`; a menu opened from the keyboard selects its first
+  item. Tested headless; not yet seen in the VM. Next: 20a.4, keep on top.

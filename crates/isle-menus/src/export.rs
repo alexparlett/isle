@@ -27,6 +27,8 @@ pub struct MenuItem {
     pub enabled: bool,
     /// A checkmark's state, for an item that toggles.
     pub checked: Option<bool>,
+    /// A checkmark standing for something partly on, sent as DBusMenu's toggle state -1.
+    pub mixed: bool,
     /// DBusMenu's chord: modifier names (`Super`, `Control`, `Alt`, `Shift`) then the key.
     pub shortcut: Option<Vec<String>>,
     pub children: Vec<Entry>,
@@ -45,6 +47,7 @@ impl MenuItem {
             label: label.into(),
             enabled: true,
             checked: None,
+            mixed: false,
             shortcut: None,
             children: Vec::new(),
             role: None,
@@ -64,7 +67,7 @@ pub type OnActivate = Arc<dyn Fn(i32) + Send + Sync>;
 
 struct Menus {
     revision: u32,
-    top: Vec<MenuItem>,
+    top: Vec<Entry>,
 }
 
 /// The served object; `update` replaces what it serves.
@@ -85,7 +88,10 @@ fn props(item: &MenuItem) -> HashMap<String, OwnedValue> {
     if !item.enabled {
         props.insert("enabled".into(), owned(Value::from(false)));
     }
-    if let Some(checked) = item.checked {
+    if item.mixed {
+        props.insert("toggle-type".into(), owned(Value::from("checkmark")));
+        props.insert("toggle-state".into(), owned(Value::from(-1i32)));
+    } else if let Some(checked) = item.checked {
         props.insert("toggle-type".into(), owned(Value::from("checkmark")));
         props.insert("toggle-state".into(), owned(Value::from(i32::from(checked))));
     }
@@ -146,41 +152,47 @@ fn structure((id, props, kids): Layout) -> OwnedValue {
     ))
 }
 
-fn find(items: &[MenuItem], id: i32) -> Option<&MenuItem> {
-    for item in items {
-        if item.id == id {
-            return Some(item);
-        }
-        for entry in &item.children {
-            if let Entry::Item(child) = entry
-                && let Some(found) = find(std::slice::from_ref(child), id)
-            {
-                return Some(found);
-            }
-        }
-    }
-    None
+fn find(entries: &[Entry], id: i32) -> Option<&MenuItem> {
+    entries.iter().find_map(|entry| match entry {
+        Entry::Item(item) if item.id == id => Some(item),
+        Entry::Item(item) => find(&item.children, id),
+        _ => None,
+    })
 }
 
 impl MenuBar {
     pub fn new(top: Vec<MenuItem>, on_activate: OnActivate) -> Self {
         Self {
-            menus: Arc::new(Mutex::new(Menus { revision: 1, top })),
+            menus: Arc::new(Mutex::new(Menus {
+                revision: 1,
+                top: top.into_iter().map(Entry::Item).collect(),
+            })),
             on_activate,
         }
     }
 
     /// Replaces the tree and tells the reader, through the object served at `path`.
     pub async fn update(&self, conn: &zbus::Connection, path: &str, top: Vec<MenuItem>) -> zbus::Result<()> {
-        let revision = {
-            let mut menus = self.menus.lock().unwrap();
-            if menus.top == top {
-                return Ok(());
-            }
-            menus.top = top;
-            menus.revision += 1;
-            menus.revision
-        };
+        match self.replace(top.into_iter().map(Entry::Item).collect()) {
+            Some(revision) => Self::announce(conn, path, revision).await,
+            None => Ok(()),
+        }
+    }
+
+    /// Replaces the tree, entries at the root as a context menu has them, without telling
+    /// the reader; the new revision, or `None` when nothing changed.
+    pub fn replace(&self, top: Vec<Entry>) -> Option<u32> {
+        let mut menus = self.menus.lock().unwrap();
+        if menus.top == top {
+            return None;
+        }
+        menus.top = top;
+        menus.revision += 1;
+        Some(menus.revision)
+    }
+
+    /// Tells the reader of the object served at `path` that its tree is at `revision`.
+    pub async fn announce(conn: &zbus::Connection, path: &str, revision: u32) -> zbus::Result<()> {
         let emitter = SignalEmitter::new(conn, path)?;
         Self::layout_updated(&emitter, revision, 0).await
     }
@@ -188,9 +200,8 @@ impl MenuBar {
     fn layout_of(&self, parent: i32) -> (u32, Layout) {
         let menus = self.menus.lock().unwrap();
         let mut separators = -1_000_000;
-        let root: Vec<Entry> = menus.top.iter().cloned().map(Entry::Item).collect();
         let layout = if parent == 0 {
-            layout(0, HashMap::new(), &root, &mut separators)
+            layout(0, HashMap::new(), &menus.top, &mut separators)
         } else {
             match find(&menus.top, parent) {
                 Some(item) => layout(item.id, props(item), &item.children, &mut separators),

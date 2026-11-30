@@ -8,7 +8,7 @@ use freya::prelude::*;
 use isle_app::ToolbarExt;
 use isle_fs::SortBy;
 use isle_ui::{
-    Glyph, Menu, MenuEntry, MenuEvent, MenuItem, Popover, Slider, colour, field::CheckRow, menu::Mark, text,
+    AnchoredMenu, Glyph, MenuEntry, MenuEvent, MenuItem, Popover, Slider, colour, field::CheckRow, menu::Mark, text,
     use_theme,
 };
 
@@ -211,7 +211,7 @@ impl Component for Toolbar {
             ];
             entries.extend(group_sort_entries(&shown).iter().cloned());
             let entries = Rc::new(entries);
-            Attached::new(
+            AnchoredMenu::new(
                 rect()
                     .width(Size::px(t.size_control_large))
                     .height(Size::px(t.size_control_large))
@@ -226,11 +226,9 @@ impl Component for Toolbar {
                         sorting.toggle();
                     })
                     .child(Glyph::new("caret-double-right", t.size_glyph_large, colour(t.colour_text_2))),
-            )
-            .bottom()
-            .offset(t.space_xs)
-            .maybe_child((*sorting.read() && centre_folded).then(|| {
-                Menu::new(entries, move |event| match event {
+                entries,
+                *sorting.read() && centre_folded,
+                move |event| match event {
                     MenuEvent::Chosen(id @ 2..=4) => {
                         sorting.set(false);
                         let view = [View::Icons, View::List, View::Columns][(id - 2) as usize];
@@ -242,9 +240,9 @@ impl Component for Toolbar {
                     }
                     MenuEvent::Back => sorting.set(false),
                     _ => {}
-                })
-                .material(isle_ui::menu::Material::Window)
-            }))
+                },
+            )
+            .offset(t.space_xs)
             .into_element()
         };
         let segment = |glyph: &'static str, alt: &'static str, view: View| {
@@ -385,7 +383,7 @@ impl Component for Toolbar {
 
         let group_sort = {
             let send = send.clone();
-            Attached::new(
+            AnchoredMenu::new(
                 rect()
                     .width(Size::px(48.))
                     .height(Size::px(t.size_control_large))
@@ -403,20 +401,18 @@ impl Component for Toolbar {
                     })
                     .child(Glyph::new("rows", t.size_glyph_large, colour(t.colour_text_2)))
                     .child(Glyph::new("caret-down", t.size_glyph_small, colour(t.colour_text_2))),
-            )
-            .bottom()
-            .offset(t.space_xs)
-            .maybe_child((*sorting.read()).then(|| {
-                Menu::new(group_sort_entries(&shown), move |event| match event {
+                group_sort_entries(&shown),
+                *sorting.read(),
+                move |event| match event {
                     MenuEvent::Chosen(id) => {
                         sorting.set(false);
                         send(Act::Shown(chosen(&shown, id)));
                     }
                     MenuEvent::Back => sorting.set(false),
                     _ => {}
-                })
-                .material(isle_ui::menu::Material::Window)
-            }))
+                },
+            )
+            .offset(t.space_xs)
         };
 
         let (back_send, forward_send, sidebar_send, preview_send) = (send.clone(), send.clone(), send.clone(), send.clone());

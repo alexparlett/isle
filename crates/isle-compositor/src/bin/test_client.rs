@@ -928,7 +928,7 @@ impl Client {
                 }
                 return;
             }
-            ("menu" | "menu-below" | "context", _) => {
+            ("menu" | "menu-below" | "context" | "context-key", _) => {
                 let (Some(manager), Some(service)) = (
                     self.titlebars.as_ref().filter(|m| wayland_client::Proxy::version(*m) >= 6),
                     self.menu_service.clone(),
@@ -937,9 +937,10 @@ impl Client {
                     return;
                 };
                 let side = if verb == "menu" { isle_menu_v1::Side::Trailing } else { isle_menu_v1::Side::Below };
-                let path = if verb == "context" { "/Context/1" } else { "/MenuBar/1" };
+                let path = if verb.starts_with("context") { "/Context/1" } else { "/MenuBar/1" };
+                let by = if verb == "context-key" { isle_menu_v1::OpenedBy::Keyboard } else { isle_menu_v1::OpenedBy::Pointer };
                 let menu = manager.get_menu(&self.wins[index].surface, qh, index);
-                menu.show(service, path.into(), num(0), num(1), num(2), num(3), side);
+                menu.show(service, path.into(), num(0), num(1), num(2), num(3), side, by);
                 return;
             }
             ("titlebar-overlay", _) => {
@@ -2520,7 +2521,11 @@ fn menus(args: &[String], client: &Client, qh: &QueueHandle<Client>) -> Option<(
             .unwrap();
         let context = isle_menus::export::MenuBar::new(
             context_items(false),
-            std::sync::Arc::new(|id| say(0, format!("context chose {id}"))),
+            // Slow to take a choice, so a `closed` sent before the answer shows first.
+            std::sync::Arc::new(|id| {
+                std::thread::sleep(std::time::Duration::from_millis(150));
+                say(0, format!("context chose {id}"))
+            }),
         );
         server.at("/Context/1", context.clone()).await.unwrap();
         let _ = CONTEXT.set((tokio::runtime::Handle::current(), conn.clone(), context));

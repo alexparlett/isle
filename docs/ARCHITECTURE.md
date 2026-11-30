@@ -921,7 +921,8 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   top-leading corner on the point and flips it to whichever side fits.
   A press on the overlay, or Escape, ends it with `MenuEvent::Back`. It
   cannot pass the window's edge. It stays as the fallback without the
-  protocol below.
+  protocol below, as does `AnchoredMenu`'s menu under its anchor, which
+  pop-up buttons and the toolbars' pull-downs use.
 - **Outside the window, drawn by the shell** (P20a). The app exports the
   menu over DBusMenu and asks for it through `isle_menu_v1`
   (`isle_titlebar_v1` version 6) with a rectangle and a side.
@@ -932,8 +933,19 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   choice goes back as DBusMenu's `clicked`, but a standard item Isle runs
   (`isle-role`, as `close-window`) is run by Isle; `closed` is sent
   whenever the surface closes, a press outside included, which reaches
-  nothing else. While open, a `LayoutUpdated` reads the tree again and
-  redraws it.
+  nothing else, and after a choice only once the app has answered the
+  `clicked`, so an app takes a `closed` with no choice before it for a
+  dismissal. A menu opened from the keyboard opens with its first item
+  selected. While open, a `LayoutUpdated` reads the tree again and redraws
+  it.
+- **Isle's apps show theirs through it.** A window of `isle-app` provides
+  an `isle_ui::MenuHost` when the compositor offers version 6;
+  `ContextMenu` and `AnchoredMenu` then draw nothing in the window and show
+  through it. `isle-app`'s `menus.rs` exports the entries at the window's
+  `/Menus/<n>`, numbering them afresh each show so a choice from a menu
+  since replaced finds nothing, and hands the owner its own ids back. Its
+  Wayland queue is read only when dispatched, so it is polled each frame
+  while a menu is open, for the `closed` that becomes `MenuEvent::Back`.
 - **The owner builds rows and acts together.** Files' `menus.rs` makes
   each menu for what was pressed (items, the folder's background, a tab,
   a sidebar row, the path bar, List's header) as `MenuEntry` rows whose ids

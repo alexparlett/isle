@@ -1454,6 +1454,18 @@ async fn secondary(isle: &Isle, at: (f64, f64)) {
     tokio::time::sleep(std::time::Duration::from_millis(400)).await;
 }
 
+/// Whether the shell's menu by a window is open.
+async fn window_menu_open(isle: &Isle) -> bool {
+    let shell = isle_ipc::shell::ShellProxy::new(&isle.bus).await.unwrap();
+    shell.list().await.unwrap().into_iter().any(|s| s.name == "window-menu" && s.open)
+}
+
+/// A secondary click whose menu the compositor draws outside the window.
+async fn context_menu(isle: &Isle, at: (f64, f64)) {
+    secondary(isle, at).await;
+    wait_until(|| async { window_menu_open(isle).await }).await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn context_menus_act_on_what_was_clicked() {
     let Some(bin) = files_bin() else {
@@ -1469,7 +1481,7 @@ async fn context_menus_act_on_what_was_clicked() {
     let files = || async { isle.windows().await.into_iter().filter(|x| x.app_id == APP).count() };
 
     // An item's menu: typing a row's name selects it, Return chooses. Get Info opens its window.
-    secondary(&isle, list_row(&w, 4.)).await;
+    context_menu(&isle, list_row(&w, 4.)).await;
     isle.keep_shot("files-context-item").await;
     type_text(&isle, "get").await;
     isle.chord(&[ENTER]).await;
@@ -1481,7 +1493,7 @@ async fn context_menus_act_on_what_was_clicked() {
 
     // With notes.md selected, todo.txt's menu acts on todo.txt alone, and the selection stays.
     click(&isle, list_row(&w, 4.), &[], 1).await;
-    secondary(&isle, list_row(&w, 5.)).await;
+    context_menu(&isle, list_row(&w, 5.)).await;
     isle.keep_shot("files-context-ring").await;
     type_text(&isle, "copy").await;
     isle.chord(&[ENTER]).await;
@@ -1493,7 +1505,7 @@ async fn context_menus_act_on_what_was_clicked() {
     assert!(!home.join("Documents/notes.md").exists(), "only the item clicked was copied");
 
     // The background's menu: New Folder.
-    secondary(&isle, (w.x as f64 + 500., w.y as f64 + 500.)).await;
+    context_menu(&isle, (w.x as f64 + 500., w.y as f64 + 500.)).await;
     isle.keep_shot("files-context-background").await;
     type_text(&isle, "new").await;
     isle.chord(&[ENTER]).await;
@@ -1502,7 +1514,7 @@ async fn context_menus_act_on_what_was_clicked() {
 
     // A sidebar row's menu: Open in New Tab on Pictures, where New Folder then lands.
     let pictures = (w.x as f64 + 60., w.y as f64 + 52. + 8. + 28. + 12. + 24. + 28. * 3. + 14.);
-    secondary(&isle, pictures).await;
+    context_menu(&isle, pictures).await;
     type_text(&isle, "open").await;
     isle.chord(&[ENTER]).await;
     pause(500).await;
@@ -1511,12 +1523,12 @@ async fn context_menus_act_on_what_was_clicked() {
     isle.chord(&[ESC]).await;
 
     // Escape closes a menu without choosing.
-    secondary(&isle, (w.x as f64 + 500., w.y as f64 + 500.)).await;
+    context_menu(&isle, (w.x as f64 + 500., w.y as f64 + 500.)).await;
     isle.chord(&[ESC]).await;
     pause(200).await;
 
     // A tab's menu: Close Other Tabs leaves one, which ⌘W then closes with the window.
-    secondary(&isle, (w.x as f64 + 300., w.y as f64 + 52. + 15.)).await;
+    context_menu(&isle, (w.x as f64 + 300., w.y as f64 + 52. + 15.)).await;
     isle.keep_shot("files-context-tab").await;
     for _ in 0..3 {
         isle.chord(&[DOWN]).await;
@@ -1529,7 +1541,7 @@ async fn context_menus_act_on_what_was_clicked() {
     pause(500).await;
     click(&isle, list_row(&w, 4.), &[], 1).await;
     isle.chord(&[MENU_KEY]).await;
-    pause(400).await;
+    wait_until(|| async { window_menu_open(&isle).await }).await;
     isle.keep_shot("files-context-key").await;
     type_text(&isle, "dup").await;
     isle.chord(&[ENTER]).await;
@@ -1540,6 +1552,49 @@ async fn context_menus_act_on_what_was_clicked() {
 
     isle.chord(&[SUPER, KEY_W]).await;
     wait_until(|| async { files().await == 0 }).await;
+    assert!(!app.printed_part("panicked"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pull_down_opens_under_its_button_drawn_by_the_shell() {
+    let Some(bin) = files_bin() else {
+        eprintln!("skipped: build isle-files first");
+        return;
+    };
+    let mut isle = Isle::start("files-pull-down").await;
+    let (app, _home) = start_files(&mut isle, &bin, &[]);
+    let w = isle.wait_for_window(APP).await;
+    app.wait_for_part("serving FileManager1").await;
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    let kept = isle.dir.join("files-state/isle/files.json");
+    let flat = || std::fs::read_to_string(&kept).unwrap_or_default().split_whitespace().collect::<String>();
+    let menu = || async {
+        let shell = isle_ipc::shell::ShellProxy::new(&isle.bus).await.unwrap();
+        shell.list().await.unwrap().into_iter().find(|s| s.name == "window-menu" && s.open)
+    };
+
+    // Group and Sort, in the toolbar's centre.
+    let button = (w.x as f64 + 776., w.y as f64 + 26.);
+    click(&isle, button, &[], 1).await;
+    wait_until(|| async { menu().await.is_some() }).await;
+    isle.keep_shot("files-pull-down").await;
+    let surface = menu().await.unwrap();
+    // The surface reaches past the menu by the shadow's room.
+    assert!((w.y + 40 - 64..w.y + 40 + 16).contains(&surface.y), "under the button: {surface:?} {w:?}");
+    assert!((w.x + 760 - 64..w.x + 776).contains(&surface.x), "by its leading edge: {surface:?} {w:?}");
+
+    // Escape closes it, and the button opens it again once Files has heard.
+    isle.chord(&[ESC]).await;
+    wait_until(|| async { menu().await.is_none() }).await;
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    click(&isle, button, &[], 1).await;
+    wait_until(|| async { menu().await.is_some() }).await;
+
+    // Use Groups, its first row, reaches Files.
+    isle.chord(&[DOWN]).await;
+    isle.chord(&[ENTER]).await;
+    wait_until(|| async { menu().await.is_none() }).await;
+    wait_until(|| async { flat().contains("\"group\":\"Kind\"") }).await;
     assert!(!app.printed_part("panicked"));
 }
 

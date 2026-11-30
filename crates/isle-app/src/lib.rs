@@ -6,6 +6,7 @@ pub mod data;
 mod desktop;
 mod hub;
 mod instance;
+mod menus;
 pub mod portal;
 mod toolbar;
 mod wayland;

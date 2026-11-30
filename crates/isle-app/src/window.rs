@@ -371,6 +371,12 @@ impl<A: App + 'static> App for Frame<A> {
             ended: State::create(0),
         });
         use_provide_context(|| ThisSurface(self.extras.borrow().as_ref().map(|e| e.surface_id())));
+        let menus = use_hook(|| {
+            crate::menus::Host::start(self.extras.clone(), app.bus(), app.worker(), format!("/Menus/{}", key.0))
+        });
+        if let Some(menus) = menus {
+            use_provide_context(|| menus.menu_host());
+        }
         let shown = use_provide_context(|| Shown(State::create(true))).0;
         use_hook(|| {
             let (window, platform) = (run.window, run.platform.clone());

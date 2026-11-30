@@ -1,7 +1,7 @@
 //! Menus: rows, marks, shortcut hints and submenus, as `p1/surfaces/menus.md` draws them,
 //! for the menu bar, a window's menu and context menus.
 
-use std::{rc::Rc, time::Duration};
+use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use freya::prelude::*;
 
@@ -833,6 +833,20 @@ impl ContextMenu {
 
 impl Component for ContextMenu {
     fn render(&self) -> impl IntoElement {
+        let host = use_try_consume::<MenuHost>();
+        use_hosted(
+            host.as_ref(),
+            Some(HostRequest {
+                entries: self.entries.clone(),
+                rect: (self.at.0, self.at.1, 0., 0.),
+                side: Side::Trailing,
+                first_selected: self.first_selected,
+                on_event: self.on_event.clone(),
+            }),
+        );
+        if host.is_some() {
+            return rect().into_element();
+        }
         let theme = use_theme();
         let t = &theme.tokens;
         let mut room = use_state(|| (0f32, 0f32));
@@ -859,6 +873,148 @@ impl Component for ContextMenu {
                             .first_selected(self.first_selected),
                     )
             }))
+            .into_element()
+    }
+}
+
+/// Which side of its rectangle a menu outside the window opens on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    /// Under it, leading edges aligned: a pop-up button's or a pull-down's.
+    Below,
+    /// Beside its trailing edge, tops aligned: a press point's.
+    Trailing,
+}
+
+/// A menu to show outside the window, by a rectangle in the window's points.
+#[derive(Clone)]
+pub struct HostRequest {
+    pub entries: Rc<Vec<MenuEntry>>,
+    pub rect: (f32, f32, f32, f32),
+    pub side: Side,
+    /// Opened from the keyboard: its first item selected.
+    pub first_selected: bool,
+    pub on_event: EventHandler<MenuEvent>,
+}
+
+/// A menu shown outside the window; dropping it closes it.
+pub trait Hosted {
+    /// The owner drew it again, its entries or handler perhaps changed; false once it has
+    /// closed.
+    fn update(&self, entries: Rc<Vec<MenuEntry>>, on_event: EventHandler<MenuEvent>) -> bool;
+}
+
+/// Shows menus outside the window, drawn by the compositor (`isle_menu_v1`). A window
+/// provides it where the compositor offers that; without it menus are drawn in the window.
+/// The menu's events reach `on_event` as a menu in the window sends them: a choice, or
+/// [`MenuEvent::Back`] once when it closes without one.
+#[derive(Clone)]
+pub struct MenuHost(pub Rc<dyn Fn(HostRequest) -> Box<dyn Hosted>>);
+
+/// Keeps `request` shown through `host` while there is one, closing it when it goes or the
+/// element unmounts. One that closed and is asked for again somewhere else opens there.
+fn use_hosted(host: Option<&MenuHost>, request: Option<HostRequest>) {
+    let slot = use_hook(|| Rc::new(RefCell::new(None::<Box<dyn Hosted>>)));
+    let at = use_hook(|| Rc::new(RefCell::new(None::<(f32, f32, f32, f32)>)));
+    use_drop({
+        let slot = slot.clone();
+        move || drop(slot.borrow_mut().take())
+    });
+    let (Some(host), Some(request)) = (host, request) else {
+        let gone = slot.borrow_mut().take();
+        drop(gone);
+        return;
+    };
+    let open = match slot.borrow().as_ref() {
+        Some(menu) => menu.update(request.entries.clone(), request.on_event.clone()),
+        None => false,
+    };
+    if open || (slot.borrow().is_some() && *at.borrow() == Some(request.rect)) {
+        return;
+    }
+    let gone = slot.borrow_mut().take();
+    drop(gone);
+    *at.borrow_mut() = Some(request.rect);
+    let menu = (host.0)(request);
+    *slot.borrow_mut() = Some(menu);
+}
+
+/// A menu that opens under `anchor` while `open`: a pop-up button's or a toolbar's pull-down.
+/// Drawn by the compositor outside the window where it can be, in the window under the anchor
+/// otherwise.
+#[derive(PartialEq)]
+pub struct AnchoredMenu {
+    anchor: Element,
+    entries: Rc<Vec<MenuEntry>>,
+    open: bool,
+    on_event: EventHandler<MenuEvent>,
+    offset: f32,
+    first_selected: bool,
+}
+
+impl AnchoredMenu {
+    pub fn new(
+        anchor: impl IntoElement,
+        entries: Rc<Vec<MenuEntry>>,
+        open: bool,
+        on_event: impl Into<EventHandler<MenuEvent>>,
+    ) -> Self {
+        Self {
+            anchor: anchor.into_element(),
+            entries,
+            open,
+            on_event: on_event.into(),
+            offset: 0.,
+            first_selected: false,
+        }
+    }
+
+    /// The gap between the anchor and the menu.
+    pub fn offset(mut self, offset: f32) -> Self {
+        self.offset = offset;
+        self
+    }
+
+    /// Opens with its first row selected, as a pop-up button's does.
+    pub fn first_selected(mut self, first: bool) -> Self {
+        self.first_selected = first;
+        self
+    }
+}
+
+impl Component for AnchoredMenu {
+    fn render(&self) -> impl IntoElement {
+        let host = use_try_consume::<MenuHost>();
+        let mut area = use_state(|| None::<(f32, f32, f32, f32)>);
+        let at = *area.read();
+        use_hosted(
+            host.as_ref(),
+            at.filter(|_| self.open).map(|(x, y, w, h)| HostRequest {
+                entries: self.entries.clone(),
+                rect: (x, y, w, h + self.offset),
+                side: Side::Below,
+                first_selected: self.first_selected,
+                on_event: self.on_event.clone(),
+            }),
+        );
+        let anchor = rect()
+            .on_sized(move |e: Event<SizedEventData>| {
+                let a = e.area;
+                area.set_if_modified(Some((a.min_x(), a.min_y(), a.width(), a.height())));
+            })
+            .child(self.anchor.clone());
+        if host.is_some() {
+            return anchor.into_element();
+        }
+        Attached::new(anchor)
+            .bottom()
+            .offset(self.offset)
+            .maybe_child(self.open.then(|| {
+                Menu::new(self.entries.clone(), self.on_event.clone())
+                    .material(Material::Window)
+                    .first_selected(self.first_selected)
+            }))
+            .into_element()
     }
 }
 

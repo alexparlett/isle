@@ -135,15 +135,17 @@ appears over a full-screen game.
     and shows it through `isle_menu_v1`, which the titlebar manager's
     `get_menu` gives for a surface (version 6, after version 5's
     `get_drag`): `show` with the bus name, the path, a rectangle in the
-    window's points (a press point has no size) and the side, below or
-    trailing; `dismiss`; and `closed` once for each show. The compositor
+    window's points (a press point has no size), the side, below or
+    trailing, and whether the keyboard opened it, which selects its first
+    item; `dismiss`; and `closed` once for each show. The compositor
     reads the tree as it reads the menu bar's and draws it with
     `isle_ui::Menu` in the window menu's placed surface, flipping and
     sliding it to fit the screen, its submenus opening to the left when it
     flipped at the trailing edge, with no bar, no places and no entry in
     the switcher, Mission Control or restore. It shows only for a window
     with the keyboard or under the pointer. The choice goes back as
-    DBusMenu's `clicked` event, which may arrive before or after `closed`.
+    DBusMenu's `clicked` event, answered before `closed` is sent, so a
+    `closed` with no choice before it is a dismissal.
     A submenu the app fills only on asking is asked for as it opens. Every `MenuItem`
     field maps to DBusMenu's properties except the badge, the diamond mark
     and section headings, which go as `isle-` properties.
@@ -162,9 +164,11 @@ appears over a full-screen game.
     menu outside its window blurs what is under it, as the in-window menu
     blurs the window.
 17. **Every `isle_ui::Menu` host moves:** context menus, pop-up buttons'
-    menus, the toolbar's pull-downs and their submenus, in every Isle app.
-    Without the protocol (another compositor, the headless tests) the
-    in-window overlay is kept.
+    menus, the toolbar's pull-downs and their submenus, in every Isle app,
+    through `ContextMenu` and `AnchoredMenu`, which show through the
+    window's `MenuHost` when it has one. Without the protocol (another
+    compositor, `isle-ui`'s own tests) the in-window overlay is kept. A
+    form row's Reset to Default opens at the press, as a context menu.
 18. **The spike chose route A.** 20a.1 measured a press to the menu's
     first frame on screen in the VM at 75 Hz: about 18 ms for route A,
     22 ms for an app-drawn menu window kept and reused, 34 ms for a new

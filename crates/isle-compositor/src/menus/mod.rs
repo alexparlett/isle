@@ -52,6 +52,8 @@ pub struct MenuState {
     next_lookup: u64,
     /// The menu a window asked to be shown by it.
     pub by_window: Option<surface::AppMenu>,
+    /// A window's menu whose choice is on its way to the app, told `closed` once it arrives.
+    pub chosen: Option<(crate::titlebar_overlay::protocol::isle_menu_v1::IsleMenuV1, u64)>,
 }
 
 /// A shortcut as a stroke's words, for the tables' inverse: `[["Control","c"]]` or Qt's

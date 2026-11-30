@@ -872,7 +872,7 @@ pub struct MoreMenu {
 
 impl Component for MoreMenu {
     fn render(&self) -> impl IntoElement {
-        use isle_ui::menu::{Mark, Material, Menu, MenuEntry, MenuEvent, MenuItem};
+        use isle_ui::menu::{Mark, MenuEntry, MenuEvent, MenuItem};
         let theme = use_theme();
         let t = &theme.tokens;
         let mut open = use_state(|| false);
@@ -904,19 +904,14 @@ impl Component for MoreMenu {
                 open.toggle();
             })
             .child(Glyph::new("dots-three", 14., colour(t.colour_text)));
-        Attached::new(button)
-            .bottom()
-            .maybe_child((*open.read()).then(|| {
-                Menu::new(entries, move |event| match event {
-                    MenuEvent::Chosen(i) => {
-                        open.set(false);
-                        on_choose.call(i as usize);
-                    }
-                    MenuEvent::Back => open.set(false),
-                    _ => {}
-                })
-                .material(Material::Window)
-            }))
+        isle_ui::AnchoredMenu::new(button, entries, *open.read(), move |event| match event {
+            MenuEvent::Chosen(i) => {
+                open.set(false);
+                on_choose.call(i as usize);
+            }
+            MenuEvent::Back => open.set(false),
+            _ => {}
+        })
     }
 }
 

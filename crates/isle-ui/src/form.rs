@@ -7,7 +7,7 @@ use freya::prelude::*;
 
 use crate::{
     Glyph, colour, focus_ring,
-    menu::{Material, Menu, MenuEntry, MenuEvent, MenuItem},
+    menu::{AnchoredMenu, ContextMenu, MenuEntry, MenuEvent, MenuItem},
     shadows, text, use_theme,
 };
 
@@ -251,7 +251,7 @@ impl Component for Row {
         let theme = use_theme();
         let t = &theme.tokens;
         let mut pressed = use_state(|| false);
-        let mut menu = use_state(|| false);
+        let mut menu = use_state(|| None::<(f32, f32)>);
         let reveal = use_try_consume::<RevealFound>();
         let mut revealed = use_state(|| false);
         if !self.found && *revealed.peek() {
@@ -344,7 +344,8 @@ impl Component for Row {
             .map(reset.clone(), |el, _| {
                 el.on_pointer_down(move |e: Event<PointerEventData>| {
                     if e.data().button() == Some(MouseButton::Right) {
-                        menu.set(true);
+                        let at = e.data().global_location();
+                        menu.set(Some((at.x as f32, at.y as f32)));
                     }
                 })
             })
@@ -362,23 +363,18 @@ impl Component for Row {
             .child(body)
             .map(trailing, |el, trailing| el.child(trailing));
         let entries: Rc<Vec<MenuEntry>> = Rc::new(vec![MenuEntry::Item(MenuItem::new(0, "Reset to Default"))]);
-        row.maybe_child((*menu.read() && reset.is_some()).then(|| {
-            rect()
-                .position(Position::new_absolute().left(t.space_m).top(t.size_row_large - t.space_xs))
-                .layer(Layer::Overlay)
-                .child(
-                    Menu::new(entries, move |event| match event {
-                        MenuEvent::Chosen(_) => {
-                            menu.set(false);
-                            if let Some(reset) = &reset {
-                                reset.call(());
-                            }
-                        }
-                        MenuEvent::Back => menu.set(false),
-                        _ => {}
-                    })
-                    .material(Material::Window),
-                )
+        let at = *menu.read();
+        row.maybe_child(at.filter(|_| reset.is_some()).map(|at| {
+            ContextMenu::new(entries, at, move |event| match event {
+                MenuEvent::Chosen(_) => {
+                    menu.set(None);
+                    if let Some(reset) = &reset {
+                        reset.call(());
+                    }
+                }
+                MenuEvent::Back => menu.set(None),
+                _ => {}
+            })
         }))
     }
 }
@@ -584,23 +580,15 @@ impl Component for PopUp {
                     .center()
                     .child(Glyph::new("caret-up-down", 10., colour(t.colour_on_accent)).fill(true)),
             );
-        Attached::new(button)
-            .bottom()
-            .maybe_child((*open.read()).then(|| {
-                Menu::new(
-                    entries,
-                    move |event| match event {
-                        MenuEvent::Chosen(i) => {
-                            open.set(false);
-                            on_select.call(i as usize);
-                        }
-                        MenuEvent::Back => open.set(false),
-                        _ => {}
-                    },
-                )
-                .material(Material::Window)
-                .first_selected(true)
-            }))
+        AnchoredMenu::new(button, entries, *open.read(), move |event| match event {
+            MenuEvent::Chosen(i) => {
+                open.set(false);
+                on_select.call(i as usize);
+            }
+            MenuEvent::Back => open.set(false),
+            _ => {}
+        })
+        .first_selected(true)
     }
 }
 

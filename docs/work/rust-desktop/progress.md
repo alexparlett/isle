@@ -50,6 +50,21 @@
   from the app menu; Close Window from a window's menu is run by Isle; Paste
   added while open is chosen. The `isle-settings` binary is
   `-p isle-system-settings`; an earlier run had tested a stale one.
+- 20a.3: `isle-ui` gains `MenuHost`, which a window provides, and
+  `AnchoredMenu`; `ContextMenu` and `AnchoredMenu` show through the host
+  when there is one and draw in the window otherwise. Pop-up buttons,
+  Settings' More menu and Files' two pull-downs moved to `AnchoredMenu`; a
+  form row's Reset to Default opens at the press. `isle-app`'s `menus.rs`
+  exports the entries at `/Menus/<n>` (marks, hints, badges, sections,
+  submenus), numbers them afresh each show, and polls its Wayland queue
+  while a menu is open, since nothing else reads it. The exporter takes
+  entries at its root and a mixed mark. `show` gains `opened_by`, and the
+  compositor sends `closed` after a choice only once the app has answered
+  it. Headless: Files' context menus (item, background, sidebar, tab, the
+  Menu key) open in the shell's surface; Group and Sort opens under its
+  button, Escape closes it, its choice reaches Files; a keyboard-opened
+  menu selects its first item and its choice arrives before `closed`
+  (fails with `closed` sent at once).
 
 ## 2026-11-17 (P14e)
 

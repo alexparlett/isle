@@ -162,7 +162,8 @@
       compositor to show it. The compositor reads the tree, draws it by the window, past the
       window's edges where it needs to, and holds the pointer and keyboard while it is open:
       a press outside it closes it and reaches nothing else. A chosen item is sent to the
-      client as DBusMenu's clicked event, which may arrive before or after closed.
+      client as DBusMenu's clicked event, answered before closed is sent, so a closed with no
+      clicked before it is a dismissal.
     </description>
 
     <request name="destroy" type="destructor">
@@ -174,6 +175,11 @@
              summary="under the rectangle, leading edges aligned: a pop-up button's or a pull-down's"/>
       <entry name="trailing" value="1"
              summary="beside the rectangle's trailing edge, tops aligned: a press point's"/>
+    </enum>
+
+    <enum name="opened_by">
+      <entry name="pointer" value="0" summary="by a press: nothing selected"/>
+      <entry name="keyboard" value="1" summary="from the keyboard: its first item selected"/>
     </enum>
 
     <request name="show">
@@ -191,6 +197,7 @@
       <arg name="width" type="int"/>
       <arg name="height" type="int"/>
       <arg name="side" type="uint" enum="side"/>
+      <arg name="by" type="uint" enum="opened_by"/>
     </request>
 
     <request name="dismiss">

@@ -20,7 +20,7 @@ use tracing::{debug, warn};
 use crate::{
     menubar::{Command, Labels, Roles},
     state::State,
-    titlebar_overlay::protocol::isle_menu_v1::{self, IsleMenuV1, Side},
+    titlebar_overlay::protocol::isle_menu_v1::{self, IsleMenuV1, OpenedBy, Side},
 };
 
 type Rect = Rectangle<i32, Logical>;
@@ -34,6 +34,8 @@ pub struct AppMenu {
     /// The rectangle it opens by, in the global space.
     anchor: Rect,
     below: bool,
+    /// Opened from the keyboard: its first item selected.
+    by_key: bool,
     /// Which show this is, so a tree read for an earlier one is dropped.
     generation: u64,
     /// The tree once read; the surface is open from then on.
@@ -87,8 +89,9 @@ pub fn place(anchor: Rect, below: bool, root: Size<i32, Logical>, extent: Size<i
 }
 
 impl State {
-    fn show_app_menu(&mut self, resource: &IsleMenuV1, surface: &WlSurface, service: String, path: String, rect: Rect, side: Side) {
+    fn show_app_menu(&mut self, resource: &IsleMenuV1, surface: &WlSurface, service: String, path: String, rect: Rect, side: Side, by_key: bool) {
         self.end_app_menu();
+        self.app_menu_chose(None);
         let Some(id) = self.isle.wm.for_surface(surface).map(|r| r.id) else {
             resource.closed();
             return;
@@ -124,6 +127,7 @@ impl State {
             path: path.clone(),
             anchor: Rectangle::new(origin + rect.loc, rect.size),
             below: side == Side::Below,
+            by_key,
             generation,
             nodes: None,
             ids: HashMap::new(),
@@ -227,7 +231,7 @@ impl State {
         menu.ids = built.ids;
         menu.fills = built.fills;
         menu.commands = built.commands;
-        let (window, anchor, below, generation) = (menu.window, menu.anchor, menu.below, menu.generation);
+        let (window, anchor, below, by_key, generation) = (menu.window, menu.anchor, menu.below, menu.by_key, menu.generation);
         let theme = self.isle.shell.theme().clone();
         let root_w = isle_ui::menu::width(&theme, &entries).ceil() as i32;
         let root_h = isle_ui::menu::height(&theme, &entries).ceil() as i32;
@@ -263,7 +267,7 @@ impl State {
         );
         let model = isle_shell::placed_menu::MenuModel {
             entries: Rc::new(entries),
-            by_key: false,
+            by_key,
             generation,
             leading,
         };
@@ -302,15 +306,26 @@ impl State {
                     self.run_command(command);
                     return true;
                 }
-                if let (Some(&id), Some(conn), Some(runtime)) =
-                    (menu.ids.get(drawn), self.isle.menus.conn.clone(), self.isle.worker.clone())
-                {
-                    let (service, path) = (menu.service.clone(), menu.path.clone());
+                if let (Some(&id), Some(conn), Some(runtime), Some(to_loop)) = (
+                    menu.ids.get(drawn),
+                    self.isle.menus.conn.clone(),
+                    self.isle.worker.clone(),
+                    self.isle.to_loop.clone(),
+                ) {
+                    // The app hears the choice before `closed`, so it never takes the close for
+                    // a dismissal.
+                    let (service, path, generation) = (menu.service.clone(), menu.path.clone(), menu.generation);
+                    let resource = menu.resource.clone();
+                    self.app_menu_chose(None);
+                    self.isle.menus.chosen = Some((resource, generation));
                     runtime.spawn(async move {
                         if let Err(err) = isle_menus::dbusmenu::activate(&conn, &service, &path, id).await {
                             warn!("the app did not take the item: {err}");
                         }
+                        to_loop.post(move |state| state.app_menu_chose(Some(generation)));
                     });
+                    self.forget_app_menu();
+                    return true;
                 }
                 self.close_surface("window-menu");
             }
@@ -373,6 +388,17 @@ impl State {
         let open = self.isle.menus.by_window.take().is_some_and(|m| m.nodes.is_some());
         if open && self.isle.shell.is_open("window-menu") {
             self.close_surface("window-menu");
+        }
+    }
+
+    /// Tells the window whose choice was sent, the one of `generation` or any, that its menu
+    /// closed.
+    fn app_menu_chose(&mut self, generation: Option<u64>) {
+        if self.isle.menus.chosen.as_ref().is_some_and(|(_, g)| generation.is_none_or(|want| want == *g))
+            && let Some((resource, _)) = self.isle.menus.chosen.take()
+            && resource.is_alive()
+        {
+            resource.closed();
         }
     }
 
@@ -485,10 +511,11 @@ impl Dispatch<IsleMenuV1, WlSurface> for State {
     ) {
         let ours = |state: &Self| state.isle.menus.by_window.as_ref().is_some_and(|m| m.resource == *resource);
         match request {
-            isle_menu_v1::Request::Show { service, path, x, y, width, height, side } => {
+            isle_menu_v1::Request::Show { service, path, x, y, width, height, side, by } => {
                 let side = side.into_result().unwrap_or(Side::Trailing);
+                let by_key = matches!(by.into_result(), Ok(OpenedBy::Keyboard));
                 let rect = Rectangle::new((x, y).into(), (width.max(0), height.max(0)).into());
-                state.show_app_menu(resource, surface, service, path, rect, side);
+                state.show_app_menu(resource, surface, service, path, rect, side, by_key);
             }
             isle_menu_v1::Request::Dismiss => {
                 if ours(state) {

@@ -1,0 +1,18 @@
+[package]
+name = "menu-latency"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+freya = { git = "https://github.com/alexparlett/freya", rev = "178d9fd1547d073af5209354f0ec45a4ab6736ee", default-features = false, features = ["winit"] }
+isle-ui = { path = "../../crates/isle-ui" }
+isle-tokens = { path = "../../crates/isle-tokens" }
+isle-menus = { path = "../../crates/isle-menus", features = ["exporter"] }
+libc = "0.2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+
+[workspace]

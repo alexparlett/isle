@@ -128,55 +128,48 @@ appears over a full-screen game.
 
 ### Menus
 
-14. **A menu leaves its window, by one of two routes that 20a.1 measures.**
-    Both are marked by Isle's protocol: the titlebar manager is at version
-    5 (`get_drag`), so the new request is version 6. The press point or the
-    control's rectangle is given in the parent's points with the side the
-    menu prefers; the compositor places the menu there, flipping and sliding
-    it to fit the screen as an `xdg_positioner` would, draws it above its
-    parent and below the top layer, and gives it no bar, no places and no
-    entry in the switcher, Mission Control or restore.
-    - **A. Drawn by the shell** (B41's own words: menus by windows are
-      shell surfaces). The app exports the menu over DBusMenu at a path, as
-      `isle-app` already exports each window's menu bar
-      (`isle_menus::export::MenuBar`), and calls
-      `isle_titlebar_v1.show_menu` (version 6) with the path. The compositor
-      reads the tree as it reads the menu bar's and opens it as a placed
-      shell surface with `isle_ui::Menu`; the choice goes back as DBusMenu's
-      `Event`, and `menu_closed` tells the app the chain ended. A menu filled
-      in later (Open With) is a `LayoutUpdated`. Every `MenuItem` field maps
-      to DBusMenu's properties except the badge, the diamond mark and
-      section headings, which go as `isle-` properties.
-    - **B. Drawn by the app.** The titlebar manager gains `get_menu`:
-      `isle_menu_v1` on a new toplevel the app opens with Freya's
-      `launch_window`, with the parent window. Freya draws the menu and gets
-      its input through winit, as for any window.
-    Rejected: real `xdg_popup` surfaces, which winit cannot make and which
+14. **A menu leaves its window, drawn by the shell** (B41's own words:
+    menus by windows are shell surfaces; 20a.1 chose this route, choice
+    18). The app exports the menu over DBusMenu at a path, as `isle-app`
+    already exports each window's menu bar (`isle_menus::export::MenuBar`),
+    and calls `isle_titlebar_v1.show_menu` with the path. The titlebar
+    manager is at version 5 (`get_drag`), so `show_menu` and its
+    `menu_closed` event are version 6. The press point or the control's
+    rectangle is given in the parent's points with the side the menu
+    prefers; the compositor reads the tree as it reads the menu bar's and
+    opens it as a placed shell surface with `isle_ui::Menu`, flipping and
+    sliding it to fit the screen as an `xdg_positioner` would, above its
+    parent and below the top layer, with no bar, no places and no entry in
+    the switcher, Mission Control or restore. The choice goes back as
+    DBusMenu's `Event`, and `menu_closed` tells the app the chain ended. A
+    menu filled in later (Open With) is a `LayoutUpdated`. Every `MenuItem`
+    field maps to DBusMenu's properties except the badge, the diamond mark
+    and section headings, which go as `isle-` properties.
+    Rejected: menus drawn by the app in toplevels of their own
+    (`isle_menu_v1`), slower in 20a.1 and needing a parked window to come
+    close; real `xdg_popup` surfaces, which winit cannot make and which
     would need a winit fork beside the Freya one; drawing menus into
     surfaces `isle-app` makes on its own connection, which would need Freya
     rendering off a window and input routed by hand.
-15. **The compositor holds the menu's grab** on either route. While a chain
-    of menus is open, the keyboard is the newest menu's; the pointer goes
-    to whichever menu it is over; a press anywhere else ends the chain with
-    `dismissed` and is not delivered. A submenu is a menu whose parent is a
-    menu. When the chain ends, focus returns to the parent window in the
-    same frame (Shell surface hosting 3).
-16. **Glass.** Route A draws the menu's material as every shell menu does.
-    Route B uses the background-effect protocol the compositor already
-    serves. Either way a menu outside its window blurs what is under it, as
-    the in-window menu blurs the window.
+15. **The compositor holds the menu's grab.** While a chain of menus is
+    open, the keyboard is the newest menu's; the pointer goes to whichever
+    menu it is over; a press anywhere else ends the chain with `dismissed`
+    and is not delivered. A submenu is a menu whose parent is a menu, drawn
+    by the shell from the same tree. When the chain ends, focus returns to
+    the parent window in the same frame (Shell surface hosting 3).
+16. **Glass.** The menu's material is drawn as every shell menu's is, so a
+    menu outside its window blurs what is under it, as the in-window menu
+    blurs the window.
 17. **Every `isle_ui::Menu` host moves:** context menus, pop-up buttons'
     menus, the toolbar's pull-downs and their submenus, in every Isle app.
     Without the protocol (another compositor, the headless tests) the
     in-window overlay is kept.
-18. **The spike decides the route.** 20a.1 measures a press to the menu's
-    first frame on screen for the in-window menu (the baseline), route A,
-    route B with a new software window each time, and route B with one
-    window kept and parked. The fastest that meets choice 24's bar wins;
-    route A on a tie, since it opens no windows and needs no glass of its
-    own. If route B with a parked window wins, `isle_menu_v1` gains `park`,
-    with which the compositor neither draws it nor gives it input until it
-    is placed again.
+18. **The spike chose route A.** 20a.1 measured a press to the menu's
+    first frame on screen in the VM at 75 Hz: about 18 ms for route A,
+    22 ms for an app-drawn menu window kept and reused, 34 ms for a new
+    one each time, 38 ms for today's in-window menu
+    (`docs/research/rust-desktop/p20a-menus.md`). The host was not run;
+    20a.8 holds the built route to choice 24 there.
 
 ### P15b's compositor cuts
 
@@ -224,10 +217,10 @@ appears over a full-screen game.
 ## The workspace
 
 - `data/protocols/isle-titlebar-v1.xml` (version 6): `show_menu` and
-  `menu_closed` for route A, or `get_menu` and `isle_menu_v1` for route B.
+  `menu_closed`.
 - `isle-compositor`: `wm/pip.rs` (recognition, corners, snapping, the
   domain), `menus/surface.rs` (the protocol, placement, the grab;
-  for route A the tree read as `menus/mod.rs` reads the menu bar's),
+  the tree read as `menus/mod.rs` reads the menu bar's),
   changes in `wm/mod.rs` and `wm/desktops.rs` (keep on top), `wm/direction.rs`
   (focus by direction; `focus.rs` is the seat's focus target), `binds.rs` (the five shortcuts), `handlers/xdg_shell.rs`
   (full screen for floats, the clamp), `portal.rs` (`x11:` handles),
@@ -235,9 +228,8 @@ appears over a full-screen game.
   (PiP left out, the badge, kept windows in every spread), `restore.rs`
   (PiP left out).
 - `isle-state`: the `Pip` domain.
-- `isle-app`: menus exported and opened through `show_menu` (route A), or
-  menu windows through `isle_menu_v1` and parking (route B).
-- `isle-menus`: the `isle-` properties for route A.
+- `isle-app`: menus exported and opened through `show_menu`.
+- `isle-menus`: the `isle-` properties.
 - `isle-ui`: `Menu` hosted in a window or in the overlay.
 - `isle-system-settings`: the five shortcuts in Keyboard Shortcuts' list.
 
@@ -253,21 +245,22 @@ P1's sheet marked declined, the Desktop row dropped from
 
 ### 20a.1 · The menu spike
 
-In the VM and on the host, a press to the menu's first frame on screen
-for: the in-window menu (the baseline); route A, a DBusMenu tree opened by
-the shell; route B, a software Freya window marked as a menu, made fresh
-and kept parked. Throwaway, in `spikes/`. Decides choice 18's route; the
-sheet's choices 14–17 and the workspace list are cut to the winner.
+A press to the menu's first frame on screen for the in-window menu (the
+baseline), route A (a DBusMenu tree opened by the shell) and route B (a
+software Freya window marked as a menu, made fresh and kept), in the VM.
+Throwaway, in `spikes/menu-latency/`. Chose route A (choice 18); the host
+run was left to 20a.8.
 
 ### 20a.2 · Menus in the compositor
 
-The chosen route's protocol: placement with flip and slide, stacking, the
-grab, dismiss, focus back, submenus, glass, the left-outs. Tests.
+`show_menu` and `menu_closed`: the tree read, placement with flip and
+slide, stacking, the grab, dismiss, focus back, submenus, glass, the
+left-outs. Tests.
 
 ### 20a.3 · Menus in the apps
 
-`isle-app` and `isle-ui`: every menu host through the protocol, the
-fallback, parking if route B. Files' context menus, Settings' pop-up
+`isle-app`, `isle-menus` and `isle-ui`: every menu host exported and
+opened through the protocol, the `isle-` properties, the fallback. Files' context menus, Settings' pop-up
 buttons, Monitor, Keychain and Cleaner checked. Tests.
 
 ### 20a.4 · Keep on top
@@ -292,7 +285,8 @@ Quick Look's full screen, the clamp, `x11:` parents, the drag's Escape and
 
 ### 20a.8 · The bars and the walk
 
-Choice 24's bars; choice 25's walk in the VM, the journal read after each
+Choice 24's bars, on the host's 144 Hz screen as well as in the VM;
+choice 25's walk in the VM, the journal read after each
 step.
 
 ### 20a.9 · The host and close
@@ -330,11 +324,7 @@ top or focus by direction. P15b's Files cuts (P20g).
 - Chromium may set its PiP title after the first commit, so the window
   maps as an ordinary one and is moved; choice 6's fade covers it, and
   the walk says how often.
-- Route A waits on a bus round trip for the tree before its first frame;
-  the spike measures it, and the app can export the menu before the press
-  is answered if that is the slow part.
-- Route B: a new window per menu may miss a frame on the host's GPU path
-  (`FREYA_RENDERER`), answered by parking; and it depends on winit giving a
-  new window the keyboard at once, answered by the grab giving it focus
-  from the compositor.
+- At 144 Hz the compositor's frame and a half leaves route A about 3 ms
+  for the request, the bus and the shell's first frame; the VM measured
+  0.5 ms and 3.1 ms, and 20a.8 checks the host.
 - A browser's Document PiP has the page's title and is not recognised.

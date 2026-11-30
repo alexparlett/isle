@@ -1,0 +1,74 @@
+diff --git a/crates/isle-compositor/src/handlers/compositor.rs b/crates/isle-compositor/src/handlers/compositor.rs
+index 80ba8cef..be93d696 100644
+--- a/crates/isle-compositor/src/handlers/compositor.rs
++++ b/crates/isle-compositor/src/handlers/compositor.rs
+@@ -45,6 +45,9 @@ impl CompositorHandler for State {
+             while let Some(parent) = get_parent(&root) {
+                 root = parent;
+             }
++            if let Some(r) = self.isle.wm.for_surface(&root) {
++                crate::spike_latency::note("commit", format_args!("{} mapped={} {:?}", r.id, r.mapped, r.names().1));
++            }
+             match self.isle.wm.for_surface(&root).map(|r| (r.id, r.mapped)) {
+                 Some((id, false)) => self.commit_unmapped(id, &root),
+                 Some((id, true))
+@@ -124,6 +127,7 @@ impl State {
+         if !has_buffer {
+             return;
+         }
++        crate::spike_latency::note("map", id);
+         self.map_window(id);
+     }
+ }
+diff --git a/crates/isle-compositor/src/input.rs b/crates/isle-compositor/src/input.rs
+index 56c724df..6ac5fb5c 100644
+--- a/crates/isle-compositor/src/input.rs
++++ b/crates/isle-compositor/src/input.rs
+@@ -204,6 +204,7 @@ impl State {
+             ButtonState::Released => self.isle.buttons_down.remove(&button),
+         };
+         if button_state == ButtonState::Pressed {
++            crate::spike_latency::press(button);
+             self.mark_click();
+         }
+         // The pick's presses and their releases are its own, even once it has closed.
+diff --git a/crates/isle-compositor/src/lib.rs b/crates/isle-compositor/src/lib.rs
+index 271c579c..6fedc608 100644
+--- a/crates/isle-compositor/src/lib.rs
++++ b/crates/isle-compositor/src/lib.rs
+@@ -1,6 +1,7 @@
+ //! The compositor: one calloop loop, its backends, outputs, input and shells (B9).
+ 
+ mod autostart;
++pub mod spike_latency;
+ pub mod backend;
+ mod background_effect;
+ mod badges;
+diff --git a/crates/isle-compositor/src/redraw.rs b/crates/isle-compositor/src/redraw.rs
+index 9602e31a..b560e9e6 100644
+--- a/crates/isle-compositor/src/redraw.rs
++++ b/crates/isle-compositor/src/redraw.rs
+@@ -267,6 +267,7 @@ impl State {
+             refresh_interval(output),
+         );
+         let started = std::time::Instant::now();
++        crate::spike_latency::note("render_start", output.name());
+         self.pass_commit_timers(target);
+         self.isle.step_windows(std::time::Instant::now());
+         self.step_mission(std::time::Instant::now());
+@@ -287,6 +288,7 @@ impl State {
+         let rendered = self.backend.render(&mut self.isle, output);
+         self.isle.frame_lower.borrow_mut().take();
+         let total = started.elapsed();
++        crate::spike_latency::note("render_end", format_args!("{} shell_us={} ok={}", output.name(), (shell_drawn - stepped).as_micros(), rendered.is_ok()));
+         let drawing = shell_drawn - dispatched;
+         let phases = [stepped, dispatched - stepped, drawing.saturating_sub(glass), glass, total - shell_drawn];
+         self.isle.frame_phases.note(output, total, phases);
+@@ -509,6 +511,7 @@ impl State {
+     /// The backend's vblank for `output`: the submitted frame is on screen, at the
+     /// display's own time when the backend knows it.
+     pub fn on_vblank(&mut self, output: &Output, presented: Option<Presented>) {
++        crate::spike_latency::note("vblank", output.name());
+         let presented = presented.unwrap_or_else(|| Presented {
+             time: self.isle.clock.now().into(),
+             sequence: 0,

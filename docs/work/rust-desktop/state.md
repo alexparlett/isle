@@ -861,3 +861,7 @@
   in every desktop's spread; the menu bar is today's in-window menu and
   two frames at 144 Hz. 20a.0 done: the dropdown terminal retired from the
   intent docs, DESIGN, P1's sheets, the tokens and the shortcut tables.
+  20a.1 done in the VM: route A chosen, about 18 ms press to menu at 75 Hz
+  against 22 ms for a reused menu window, 34 ms for a new one and 38 ms for
+  today's in-window menu (`docs/research/rust-desktop/p20a-menus.md`); the
+  host run left to 20a.8. Next: 20a.2, `show_menu` in the compositor.

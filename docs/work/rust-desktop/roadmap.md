@@ -323,7 +323,7 @@ The dropdown terminal declined (the user, 2026-11-04). Keep on top on
 every desktop with its shortcut; picture-in-picture by title or tag,
 placed at map in its corner, kept in aspect, snapping; focus by direction;
 Isle's menus outside their window, drawn by the shell from the app's
-DBusMenu tree or as windows of their own (a spike decides), with the
+DBusMenu tree (20a.1's spike chose it over windows of their own), with the
 compositor's grab, so they pass the window's edge; P15b's compositor cuts
 (Quick Look full screen over its caller, a panel clamped to a narrower
 parent, `x11:` parents, Escape and ⌘Tab during a drag). Intent:

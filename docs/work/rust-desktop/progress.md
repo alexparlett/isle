@@ -17,6 +17,12 @@
   `dropdown-min-*` tokens, `isle-keys`' and `isle-settings`' shortcut
   tables. `isle-keys`, `isle-settings`, `isle-tokens` tests pass; the
   compositor and Settings build.
+- 20a.1: the menu spike (`spikes/menu-latency/`) in the VM at 75 Hz, a
+  compositor probe timing press, commit, render and vblank. Press to menu
+  on screen: route A about 18 ms (bus 0.1 ms, the shell's menu 17.3 ms from
+  the release), route B kept 22.1 ms, route B fresh 34.4 ms, the in-window
+  menu 38.3 ms (it draws on its second frame). Route A chosen; the user
+  chose not to run the host. The sheet cut to route A.
 
 ## 2026-11-17 (P14e)
 

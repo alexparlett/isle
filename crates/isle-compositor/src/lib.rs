@@ -252,6 +252,7 @@ pub fn run(kind: backend::Kind, greeter: bool) -> Result<(), Box<dyn std::error:
         return run_loop(event_loop, state, None);
     }
     isle.load_places(&runtime);
+    isle.load_pip(&runtime);
     isle.load_usage(&runtime);
     isle.load_widgets(&runtime);
     isle.load_capture_state(&runtime);

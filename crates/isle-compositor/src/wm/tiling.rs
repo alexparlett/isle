@@ -139,6 +139,14 @@ impl State {
     }
 
     pub fn tile_on(&mut self, id: u64, zone: Zone, output: &Output) -> bool {
+        // Picture-in-picture never tiles: a quarter is a corner to it.
+        if self.isle.wm.get(id).is_some_and(|r| r.pip.is_some()) {
+            let Some(corner) = super::pip::Corner::of_zone(zone) else {
+                return false;
+            };
+            self.pip_to(id, super::pip::Spot::Corner(corner), Default::default());
+            return true;
+        }
         let Some(rect) = self.isle.zone_rect(id, zone, output) else {
             return false;
         };

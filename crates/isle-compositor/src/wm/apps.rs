@@ -150,7 +150,7 @@ impl Isle {
             .wm
             .records
             .iter()
-            .filter(|r| r.mapped && r.app == app && r.parent.is_none() && !r.parked)
+            .filter(|r| r.mapped && r.app == app && r.parent.is_none() && !r.parked && r.pip.is_none())
             .map(|r| r.id)
             .collect();
         ids.sort_unstable();

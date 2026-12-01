@@ -192,7 +192,7 @@ impl Isle {
         self.wm
             .records
             .iter()
-            .filter(|r| r.mapped && r.parent.is_none() && !r.game && !r.parked)
+            .filter(|r| r.mapped && r.parent.is_none() && !r.game && !r.parked && r.pip.is_none())
             .filter(|r| !r.names().1.is_empty() && self.apps.get(&r.app).is_some())
             .filter_map(|r| {
                 let desktop = match &r.mode {

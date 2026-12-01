@@ -202,13 +202,13 @@ impl Isle {
     }
 
     /// A kept window back from a Space of its own goes on every desktop again, with its
-    /// dialogs (P20a choice 2).
+    /// dialogs (P20a choice 2), as a picture-in-picture window always is.
     pub(crate) fn keep_kept_on_every_desktop(&mut self) {
         let back: Vec<u64> = self
             .wm
             .records
             .iter()
-            .filter(|r| r.keep_on_top && r.parent.is_none() && r.desktop != 0)
+            .filter(|r| (r.keep_on_top || r.pip.is_some()) && r.parent.is_none() && r.desktop != 0)
             .filter(|r| {
                 self.desktops.locate(r.desktop).is_some_and(|(row, index)| {
                     self.desktops.rows[row].desktops[index].kind == Kind::Normal
@@ -327,7 +327,9 @@ impl State {
             .records
             .iter()
             .filter(|r| {
-                self.isle.wm.is_shown(r.id) && self.isle.output_of(r.id).as_ref() == Some(output)
+                r.pip.is_none()
+                    && self.isle.wm.is_shown(r.id)
+                    && self.isle.output_of(r.id).as_ref() == Some(output)
             })
             .map(|r| r.id)
             .collect();
@@ -614,7 +616,7 @@ impl State {
         let Some(record) = self.isle.wm.get(id) else {
             return false;
         };
-        if matches!(record.mode, Mode::FullScreen { .. }) || record.parent.is_some() {
+        if matches!(record.mode, Mode::FullScreen { .. }) || record.parent.is_some() || record.pip.is_some() {
             return false;
         }
         let identity = Isle::output_identity(&output);

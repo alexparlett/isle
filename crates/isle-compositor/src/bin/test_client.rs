@@ -72,6 +72,7 @@ use wayland_protocols::xdg::{
     activation::v1::client::xdg_activation_v1,
     decoration::zv1::client::{zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1},
     dialog::v1::client::{xdg_dialog_v1, xdg_wm_dialog_v1},
+    toplevel_tag::v1::client::xdg_toplevel_tag_manager_v1,
     shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base},
 };
 use wayland_protocols::xdg::foreign::zv2::client::{zxdg_exported_v2, zxdg_exporter_v2};
@@ -166,6 +167,7 @@ struct Client {
     layer_shell: Option<zwlr_layer_shell_v1::ZwlrLayerShellV1>,
     decorations: Option<zxdg_decoration_manager_v1::ZxdgDecorationManagerV1>,
     dialogs: Option<xdg_wm_dialog_v1::XdgWmDialogV1>,
+    tags: Option<xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1>,
     inhibits: Option<zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1>,
     idle_inhibits: Option<zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1>,
     idle_inhibitor: Option<zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1>,
@@ -731,6 +733,11 @@ impl Client {
         let toplevel = self.wins[index].xdg.as_ref().map(|(_, t)| t.clone());
         match (verb, toplevel) {
             ("title", Some(t)) => t.set_title(rest.join(" ")),
+            ("tag", Some(t)) => {
+                if let Some(tags) = &self.tags {
+                    tags.set_toplevel_tag(&t, rest.join(" "));
+                }
+            }
             ("app-id", Some(t)) => t.set_app_id(rest.join(" ")),
             ("fullscreen", Some(t)) => t.set_fullscreen(None),
             ("unfullscreen", Some(t)) => t.unset_fullscreen(),
@@ -1403,6 +1410,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
                     state.decorations = Some(registry.bind(name, 1, qh, ()))
                 }
                 "xdg_wm_dialog_v1" => state.dialogs = Some(registry.bind(name, 1, qh, ())),
+                "xdg_toplevel_tag_manager_v1" => state.tags = Some(registry.bind(name, 1, qh, ())),
                 "zwp_keyboard_shortcuts_inhibit_manager_v1" => {
                     state.inhibits = Some(registry.bind(name, 1, qh, ()))
                 }
@@ -2219,6 +2227,7 @@ impl Dispatch<zxdg_exported_v2::ZxdgExportedV2, usize> for Client {
 }
 
 ignore!(
+    xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1,
     zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1,
     zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1,
     zxdg_exporter_v2::ZxdgExporterV2,
@@ -2271,6 +2280,7 @@ fn main() {
         layer_shell: None,
         decorations: None,
         dialogs: None,
+        tags: None,
         inhibits: None,
         idle_inhibits: None,
         keep_open: false,
@@ -2376,7 +2386,12 @@ fn main() {
         });
     } else {
         // The commands given as arguments come before the first commit.
-        client.add_toplevel(&qh, &app_id, &title, size, colour, None);
+        let index = client.add_toplevel(&qh, &app_id, &title, size, colour, None);
+        if let (Some(tag), Some(tags), Some((_, t))) =
+            (args.iter().position(|a| a == "--tag").and_then(|i| args.get(i + 1)), &client.tags, &client.wins[index].xdg)
+        {
+            tags.set_toplevel_tag(t, tag.clone());
+        }
         for command in args
             .iter()
             .enumerate()

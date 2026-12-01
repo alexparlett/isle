@@ -884,5 +884,15 @@
   screen, hidden on a screen whose Space is a full-screen game, listed in
   every desktop of Mission Control with no badge, let go by a move to one
   desktop; the `pin` shortcut (no chord by default) toggles it (choices
-  31–33). Tested headless; not yet seen in the VM. Next: 20a.5,
-  picture-in-picture.
+  31–33). Tested headless; not yet seen in the VM. 20a.5 done:
+  picture-in-picture recognised by title or `xdg_toplevel_tag`, placed in
+  its corner from its first frame without focus, kept in aspect within the
+  floor and ceiling, snapped or thrown to a corner or dropped free with
+  Cmd, over kept windows on every desktop, hidden under a full-screen
+  game, out of the lists and restore, its corners by the quarter chords
+  and its window menu, the `pip` domain (choices 34–36). Not built from
+  P1's sheet: the corner target's fade and spring between corners and its
+  radius (it is the zone preview as drawn today), the aspect change's
+  morph and crossfade, and the keyboard focus ring (no window has one
+  yet). Tested headless; not yet seen in the VM or with Chromium. Next:
+  20a.6, focus by direction.

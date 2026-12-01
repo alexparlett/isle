@@ -21,6 +21,7 @@ impl Isle {
     pub fn wants_bar(&self, id: u64) -> bool {
         self.wm.get(id).is_some_and(|r| {
             r.server_side
+                && r.pip.is_none()
                 && self.settings.windows.title_bars
                 && !matches!(r.mode, Mode::FullScreen { .. })
         })

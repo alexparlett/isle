@@ -43,7 +43,7 @@ impl Isle {
             .wm
             .records
             .iter()
-            .filter(|r| r.mapped)
+            .filter(|r| r.mapped && r.pip.is_none())
             .filter(|r| match self.desktops.locate(r.desktop) {
                 Some((row, _)) => row == identity,
                 None => self.output_of(r.id).as_ref() == Some(output),
@@ -83,8 +83,10 @@ impl Isle {
             let offset = frame.loc - area.loc;
             self.wm.get_mut(id).unwrap().home = Some((identity.clone(), desktop, offset));
             if let Some(target) = self.nearest_output(frame) {
-                let current = self.current_desktop(&target);
-                self.wm.get_mut(id).unwrap().desktop = current;
+                if desktop != 0 {
+                    let current = self.current_desktop(&target);
+                    self.wm.get_mut(id).unwrap().desktop = current;
+                }
                 self.place_whole(id, frame, &target, offset);
             }
         }
@@ -94,6 +96,7 @@ impl Isle {
     fn output_set_changed(&mut self) {
         self.update_frame_budget();
         self.sync_shell_outputs();
+        self.place_all_pip();
         self.sync_space();
         self.queue_redraw_all();
         self.notify(Event::DisplaysChanged);

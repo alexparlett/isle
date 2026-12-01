@@ -82,6 +82,26 @@
   Control and let go by a move; over a full-screen app, hidden under a
   full-screen game even when focused; full screen on its own Space and
   back on every desktop.
+- 20a.5: `wm::pip` (corners, limits, the next free corner, the throw, unit
+  tested) and the `pip` state domain. Isle serves `xdg_toplevel_tag`; the
+  test client sets a tag. `plan_window` marks a window by title or tag
+  before its first configure and `map_window` places it in its corner,
+  unfocused, then asks for the remembered width at its aspect; a commit of
+  a new size keeps its spot; a late title or tag moves it once. `Wm::layer`
+  replaces the kept layer's test with three layers. Left out of the
+  switcher (`app_windows`), Mission Control, Show Desktop, places, hide and
+  restore; never full screen. The move grab tracks the pointer's speed and
+  hands a PiP drop to `pip_dropped`; the resize grab keeps aspect; the
+  quarter chords and the window menu's Move to corner use `tile_on`;
+  keyboard resize steps the width. Windows on every desktop keep it when
+  their screen goes, and PiP takes its corner on the screen with focus.
+  Headless: the corner from the first frame at 480 wide, no focus, over
+  the browser, not in Mission Control; the tag and the next corner; a late
+  title; the saved place; over a kept window on every desktop and gone
+  under a full-screen game; left out of restore; a screen going; the
+  nearest corner and a throw; a Cmd drop reopened there; the chord, the
+  menu and keyboard resize; a resize to the ceiling with its corner
+  fixed.
 
 ## 2026-11-17 (P14e)
 

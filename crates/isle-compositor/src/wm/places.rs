@@ -148,7 +148,7 @@ impl Isle {
         let Some(record) = self.wm.get(id) else {
             return;
         };
-        if record.game {
+        if record.game || record.pip.is_some() {
             return;
         }
         let (rect, zone) = match &record.mode {
@@ -188,6 +188,9 @@ impl State {
     /// Before a toplevel's first configure: a main window with a place is asked for its size.
     pub fn plan_window(&mut self, id: u64) {
         self.isle.refresh_identity(id);
+        if self.plan_pip(id) {
+            return;
+        }
         self.take_restore_slot(id);
         if matches!(
             self.isle.wm.get(id).map(|r| &r.mode),
@@ -314,6 +317,10 @@ impl State {
         if let Some(parent) = record.parent.and_then(|p| self.isle.wm.get(p)) {
             let desktop = parent.desktop;
             self.isle.wm.get_mut(id).unwrap().desktop = desktop;
+            return;
+        }
+        if record.pip.is_some() {
+            self.isle.wm.get_mut(id).unwrap().desktop = 0;
             return;
         }
         let Some(output) = self.isle.output_of(id) else {
@@ -498,8 +505,11 @@ impl State {
         let size = window.geometry().size;
         self.isle.refresh_identity(id);
         self.isle.refresh_game(id);
-        self.take_restore_slot(id);
-        let Some(location) = self.place_new_window(id) else {
+        let pip = self.map_pip(id);
+        if pip.is_none() {
+            self.take_restore_slot(id);
+        }
+        let Some(location) = pip.or_else(|| self.place_new_window(id)) else {
             return;
         };
         let record = self.isle.wm.get_mut(id).unwrap();
@@ -528,7 +538,8 @@ impl State {
         self.isle.sync_space();
         self.session_window_mapped(id);
         // A float leaves the keyboard with its caller unless it asked for it.
-        let focus = restored.unwrap_or(!behind);
+        let pip = self.isle.wm.get(id).is_some_and(|r| r.pip.is_some());
+        let focus = restored.unwrap_or(!behind) && !pip;
         if focus && self.isle.float_of(id).is_none_or(|f| f.normal) {
             self.set_focus(Some(&window));
         }

@@ -825,6 +825,28 @@ impl State {
     fn window_entries(&mut self, id: u64, bar: bool) -> Vec<Row> {
         let chord = |s: &Self, n: &str| s.isle.shortcut_chord(n);
         let w = |c: WindowCommand| Some(Command::Window(id, c));
+        if self.isle.wm.get(id).is_some_and(|r| r.pip.is_some()) {
+            let corners = [
+                ("Top left", Zone::TopLeft, "tile-top-left"),
+                ("Top right", Zone::TopRight, "tile-top-right"),
+                ("Bottom left", Zone::BottomLeft, "tile-bottom-left"),
+                ("Bottom right", Zone::BottomRight, "tile-bottom-right"),
+            ];
+            let sub = corners
+                .iter()
+                .map(|(l, z, n)| Row::new(*l, w(WindowCommand::Tile(*z)), chord(self, n)))
+                .collect();
+            let mut out = vec![
+                Row::sub("Move to corner", sub),
+                Row::new("Resize", w(WindowCommand::Resize), None),
+                Row::separator(),
+                Row::new("Close", w(WindowCommand::Close), chord(self, "close-window")),
+            ];
+            if bar {
+                out.extend(self.window_list(id));
+            }
+            return out;
+        }
         let full_screen = matches!(
             self.isle.wm.get(id).map(|r| &r.mode),
             Some(Mode::FullScreen { .. })
@@ -1824,15 +1846,26 @@ impl State {
             108 => (0, step),
             28 | 96 => {
                 self.isle.bar.keyboard_move = None;
+                self.isle.save_pip(id);
                 return true;
             }
             1 => {
                 self.isle.bar.keyboard_move = None;
-                self.set_frame(id, start);
+                if let Some(record) = self.isle.wm.get(id).filter(|r| r.pip.is_some()) {
+                    record.configure_size(start.size);
+                } else {
+                    self.set_frame(id, start);
+                }
                 return true;
             }
             _ => return true,
         };
+        if self.isle.wm.get(id).is_some_and(|r| r.pip.is_some()) {
+            if resize {
+                self.pip_step_size(id, if dx > 0 || dy < 0 { step } else { -step });
+            }
+            return true;
+        }
         if let Some(mut frame) = self.isle.frame(id) {
             if resize {
                 frame.size.w = (frame.size.w + dx).max(120);

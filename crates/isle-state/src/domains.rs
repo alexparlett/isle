@@ -71,6 +71,31 @@ pub struct Place {
     pub at: u64,
 }
 
+/// Where picture-in-picture windows open on each screen, by the output's identity.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pip {
+    pub screens: BTreeMap<String, PipPlace>,
+}
+
+/// The corner last used and the size there, or a free place (`corner` is `free`), its top
+/// left relative to the work area's.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PipPlace {
+    /// `top-left`, `top-right`, `bottom-left`, `bottom-right` or `free`.
+    pub corner: String,
+    #[serde(default)]
+    pub x: i32,
+    #[serde(default)]
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+impl Domain for Pip {
+    const NAME: &'static str = "pip";
+    const VERSION: u32 = 1;
+}
+
 /// How many desktops each output's row has, by the output's identity.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Desktops {

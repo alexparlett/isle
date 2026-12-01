@@ -125,6 +125,8 @@ pub struct MoveGrab {
     pub initial: Point<i32, Logical>,
     /// The box a tiled or filled window returns to once the drag gets going.
     pub unsnap: Option<Rectangle<i32, Logical>>,
+    /// The pointer's recent places, for the speed a picture-in-picture window is thrown at.
+    samples: std::collections::VecDeque<(std::time::Instant, Point<f64, Logical>)>,
 }
 
 impl MoveGrab {
@@ -143,7 +145,30 @@ impl MoveGrab {
             window,
             initial,
             unsnap,
+            samples: Default::default(),
         })
+    }
+}
+
+/// How long the pointer's movement counts toward a throw.
+const THROW_WINDOW: std::time::Duration = std::time::Duration::from_millis(80);
+
+impl MoveGrab {
+    /// The pointer's speed over the last moments, in points per second: none once it has
+    /// been still that long.
+    fn velocity(&self) -> Point<f64, Logical> {
+        let now = std::time::Instant::now();
+        let (Some(first), Some(last)) = (self.samples.front(), self.samples.back()) else {
+            return Point::default();
+        };
+        if now.duration_since(last.0) > THROW_WINDOW {
+            return Point::default();
+        }
+        let dt = last.0.duration_since(first.0).as_secs_f64();
+        if dt <= 0.0 {
+            return Point::default();
+        }
+        (last.1 - first.1).downscale(dt)
     }
 }
 
@@ -161,6 +186,18 @@ impl PointerGrab<State> for MoveGrab {
         handle.motion(data, None, event);
         let id = crate::wm::window_id(&self.window);
         let delta = event.location - self.start_data.location;
+        let now = std::time::Instant::now();
+        self.samples.push_back((now, event.location));
+        while self.samples.front().is_some_and(|(at, _)| now.duration_since(*at) > THROW_WINDOW) {
+            self.samples.pop_front();
+        }
+        // Picture-in-picture follows the pointer and settles in a corner on release.
+        if data.isle.wm.get(id).is_some_and(|r| r.pip.is_some()) {
+            data.move_window(id, self.initial + delta.to_i32_round());
+            let velocity = (!data.held_mods().cmd).then(|| self.velocity());
+            data.isle.pip_preview(id, velocity);
+            return;
+        }
         if let Some(restore) = self.unsnap
             && (delta.x.abs() > UNSNAP_DISTANCE || delta.y.abs() > UNSNAP_DISTANCE)
         {
@@ -203,6 +240,11 @@ impl PointerGrab<State> for MoveGrab {
         }
         handle.unset_grab(self, data, event.serial, event.time, true);
         let id = crate::wm::window_id(&self.window);
+        if data.isle.wm.get(id).is_some_and(|r| r.pip.is_some()) {
+            let free = data.held_mods().cmd;
+            data.pip_dropped(id, self.velocity(), free);
+            return;
+        }
         data.close_zone_panel();
         match data.isle.zone_preview.take() {
             Some(preview) => {
@@ -298,6 +340,12 @@ impl PointerGrab<State> for ResizeGrab {
                 delta.y = -delta.y;
             }
             size.h = (self.initial.size.h as f64 + delta.y) as i32;
+        }
+        let id = crate::wm::window_id(&self.window);
+        let horizontal = self.edges.has(Edges::LEFT | Edges::RIGHT);
+        let vertical = self.edges.has(Edges::TOP | Edges::BOTTOM);
+        if let Some(kept) = data.pip_resized(id, self.initial.size, size, horizontal, vertical) {
+            size = kept;
         }
         // An X11 window is resized by configuring its box, the opposite edge held here.
         if let Some(x11) = self.window.x11_surface() {
@@ -455,6 +503,7 @@ impl State {
         self.move_window(id, location);
         if done {
             self.isle.record_place(id);
+            self.isle.save_pip(id);
         }
     }
 }

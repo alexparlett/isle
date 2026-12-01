@@ -74,6 +74,7 @@ impl State {
             .iter()
             .filter(|r| {
                 r.parent.is_none()
+                    && r.pip.is_none()
                     && self.isle.wm.is_shown(r.id)
                     && self.isle.output_of(r.id).as_ref() == Some(output)
             })

@@ -37,6 +37,11 @@ impl Motion {
         }
     }
 
+    /// At `value`, moving at `velocity` units per second.
+    pub fn moving(value: f64, velocity: f64) -> Self {
+        Self { velocity, ..Self::at(value) }
+    }
+
     /// Moves toward `target` on `spring` from where it is, keeping its velocity.
     pub fn spring_to(&mut self, target: f64, spring: Spring) {
         self.target = target;

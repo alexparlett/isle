@@ -95,6 +95,7 @@ impl CompositorHandler for State {
         }
         self.commit_popup(surface);
         self.handle_resize_commit(surface);
+        self.pip_committed(surface);
         if let smithay::input::pointer::CursorImageStatus::Surface(cursor) =
             &self.isle.cursor_status
             && cursor == surface

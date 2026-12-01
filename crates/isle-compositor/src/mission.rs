@@ -158,6 +158,7 @@ impl Isle {
             let on = |r: &crate::wm::Record| {
                 r.mapped
                     && r.parent.is_none()
+                    && r.pip.is_none()
                     && (ids.contains(&r.desktop)
                         || (r.desktop == 0 && self.output_of(r.id).as_ref() == Some(&output)))
             };

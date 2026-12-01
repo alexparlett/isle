@@ -192,6 +192,20 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   every desktop when it comes back; on a screen whose current Space is a
   full-screen game it is out of the `Space` (`Wm::under_game`), focused or
   not (B30). Moving it to one desktop lets it go.
+- **Picture-in-picture.** `wm::pip` marks a window by its title or its
+  `xdg_toplevel_tag` before its first configure, or once when either
+  arrives later, and gives the record a spot: a corner or a free place on
+  its screen's area less the strip (not the desktop's arrangement). It is
+  placed there from its first frame, asked for its screen's remembered
+  width at its own aspect, and every commit of a new size keeps the spot,
+  so the corner stays fixed through a resize or a new aspect. It is the
+  top of the window layers, on every desktop, out of the switcher, Mission
+  Control, Show Desktop, places, hide and restore, and out of the `Space`
+  under a full-screen game as a kept window is. A drag follows the pointer
+  with the zone preview at the corner it would settle in, and on release
+  glides there from the release's velocity (`Motion::moving`); with Cmd
+  held it stays. The `pip` state domain keeps each screen's spot and
+  size.
 - **A desktop's layout.** Each desktop carries an arrangement behind
   `wm::layout::Layout` (B8): its work area, which of its windows are parked
   and which set each is in. Stacking is every desktop's by default; Stage

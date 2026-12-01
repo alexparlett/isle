@@ -350,6 +350,29 @@ impl State {
         self.isle.queue_redraw_for_window(&window);
     }
 
+    /// Draws `id` at `offset` from its box, moving at `velocity` points per second, and
+    /// springs it home on `motion-move`; under Reduce Motion it fades in at its box.
+    pub fn glide(
+        &mut self,
+        id: u64,
+        offset: smithay::utils::Point<i32, Logical>,
+        velocity: smithay::utils::Point<f64, Logical>,
+    ) {
+        let style = Style::of(&self.isle);
+        if !style.animated || offset == (0, 0).into() {
+            return;
+        }
+        let mut motion = WindowMotion::rest();
+        match style.fade {
+            Some(_) => motion.opacity = Motion::at(0.0),
+            None => {
+                motion.dx = Motion::moving(offset.x as f64, velocity.x);
+                motion.dy = Motion::moving(offset.y as f64, velocity.y);
+            }
+        }
+        self.start_motion(id, motion, style.moving, &style);
+    }
+
     fn start_motion(
         &mut self,
         id: u64,

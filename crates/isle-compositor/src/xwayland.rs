@@ -631,7 +631,7 @@ impl crate::state::Isle {
         let in_space: Vec<&Window> = self.space.elements().collect();
         let mut records: Vec<&crate::wm::Record> =
             self.wm.records.iter().filter(|r| r.x11().is_some()).collect();
-        records.sort_by_key(|r| (in_space.contains(&&r.window), self.wm.in_kept_layer(r.id)));
+        records.sort_by_key(|r| (in_space.contains(&&r.window), self.wm.layer(r.id)));
         let order: Vec<u64> = records.iter().map(|r| r.id).collect();
         if order == self.x11_order {
             return;

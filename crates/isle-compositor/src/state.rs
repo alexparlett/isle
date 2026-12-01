@@ -183,6 +183,9 @@ pub struct Isle {
     /// Presses the desktop took to close a menu, whose releases it takes too.
     pub taken_buttons: std::collections::HashSet<u32>,
     pub places: isle_state::domains::Places,
+    /// Where picture-in-picture windows open, by screen.
+    pub pip: isle_state::domains::Pip,
+    pub pip_saver: Option<crate::state_writer::Saver<isle_state::domains::Pip>>,
     pub desktops: crate::wm::desktops::Desktops,
     pub wallpapers: crate::wallpaper::Wallpapers,
     pub island: crate::island::IslandState,
@@ -435,6 +438,7 @@ impl Isle {
             smithay::wayland::xwayland_shell::XWaylandShellState::new::<State>(&dh);
         let xdg_dialog_state =
             smithay::wayland::shell::xdg::dialog::XdgDialogState::new::<State>(&dh);
+        smithay::wayland::xdg_toplevel_tag::XdgToplevelTagManager::new::<State>(&dh);
         let kde_decoration_state = KdeDecorationState::new::<State>(&dh, KdeMode::Server);
         let xdg_activation_state = XdgActivationState::new::<State>(&dh);
         let xdg_foreign_state = XdgForeignState::new::<State>(&dh);
@@ -620,6 +624,8 @@ impl Isle {
             buttons_down: Default::default(),
             taken_buttons: Default::default(),
             places: Default::default(),
+            pip: Default::default(),
+            pip_saver: None,
             desktops: Default::default(),
             wallpapers: Default::default(),
             island,

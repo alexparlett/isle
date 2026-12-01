@@ -268,6 +268,20 @@ Chosen with the user 2026-12-01 for 20a.4.
     desktop only when it has none. Windows on every desktop stay still
     through the slide.
 
+### Picture-in-picture, settled
+
+Choice 34 chosen with the user 2026-12-01; 35 and 36 made while building
+20a.5, for the walk to confirm.
+
+34. **It opens without focus,** as on macOS: the keyboard stays with the
+    window it was opened from; a click or focus by direction reaches it.
+35. **Cmd at the release decides a free drop,** whatever started the
+    drag; a modifier drag (Ctrl+Cmd) whose keys are still held at release
+    stays where dropped.
+36. **A screen's ceiling holds there:** a window moved to a smaller screen
+    keeps its size until it is resized; a new window there opens within
+    that screen's limits.
+
 ## The workspace
 
 - `data/protocols/isle-titlebar-v1.xml` (version 6): `get_menu` and

@@ -154,7 +154,8 @@ impl XdgShellHandler for State {
     }
 
     fn title_changed(&mut self, surface: ToplevelSurface) {
-        if self.isle.wm.for_surface(surface.wl_surface()).is_some() {
+        if let Some(id) = self.isle.wm.for_surface(surface.wl_surface()).map(|r| r.id) {
+            self.pip_recheck(id);
             self.isle.sync_bars();
             self.isle.notify(crate::worker::Event::WindowsChanged);
         }
@@ -265,6 +266,19 @@ impl XdgShellHandler for State {
                 return;
             }
             pointer.set_grab(self, PopupPointerGrab::new(&grab), serial, Focus::Keep);
+        }
+    }
+}
+
+impl smithay::wayland::xdg_toplevel_tag::XdgToplevelTagHandler for State {
+    fn set_tag(
+        &mut self,
+        toplevel: smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::XdgToplevel,
+        _tag: String,
+    ) {
+        let surface = self.isle.xdg_shell_state.get_toplevel(&toplevel);
+        if let Some(id) = surface.and_then(|s| self.isle.wm.for_surface(s.wl_surface()).map(|r| r.id)) {
+            self.pip_recheck(id);
         }
     }
 }

@@ -46,7 +46,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     Shortcut { id: "window-menu", packet: Some("P6"), escape: false, locked: false, repeats: false, holds: false, media: false },
     Shortcut { id: "next-window", packet: None, escape: false, locked: false, repeats: false, holds: false, media: false },
     Shortcut { id: "previous-window", packet: None, escape: false, locked: false, repeats: false, holds: false, media: false },
-    Shortcut { id: "pin", packet: Some("P20"), escape: false, locked: false, repeats: false, holds: false, media: false },
+    Shortcut { id: "pin", packet: None, escape: false, locked: false, repeats: false, holds: false, media: false },
     Shortcut { id: "focus-left", packet: Some("P20"), escape: false, locked: false, repeats: false, holds: false, media: false },
     Shortcut { id: "focus-right", packet: Some("P20"), escape: false, locked: false, repeats: false, holds: false, media: false },
     Shortcut { id: "focus-up", packet: Some("P20"), escape: false, locked: false, repeats: false, holds: false, media: false },

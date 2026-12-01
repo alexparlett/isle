@@ -70,13 +70,15 @@ appears over a full-screen game.
    hidden while a full-screen game is in front (B30). A kept window that
    goes full screen itself leaves the kept layer while it is on its own
    Space and returns to it when it leaves.
-4. **Mission Control shows it** in the spread of every desktop, with the
-   pin badge P1 draws for windows on every desktop. This changes today's
-   rule, which lists a window with `desktop` 0 only on the desktop in view
-   (`mission.rs`). Show Desktop moves it aside with the rest.
-5. **A `keep-on-top` shortcut,** with no chord by default (P5), toggling
-   the focused window. The flag is not saved: a window opens unkept, as
-   v1's pin.
+4. **Mission Control shows it** in the spread of every desktop, with no
+   badge, as macOS shows a window assigned to all desktops (the user,
+   2026-12-01). This changes today's rule, which listed a window with
+   `desktop` 0 only on the desktop in view (`mission.rs`); every window on
+   every desktop is now on each desktop and the Space in view. Show Desktop
+   moves it aside with the rest.
+5. **A shortcut,** `pin` (the id P5 reserved), with no chord by default
+   (P5), toggling the focused window; the Window menu's item shows its
+   chord. The flag is not saved: a window opens unkept, as v1's pin.
 
 ### Picture-in-picture
 
@@ -251,6 +253,21 @@ shell draws the same model in the bar and by a window.
 30. **Context menus use the same model** (choice 14): a role item in a
     context menu (Cut, Copy, Paste) is run as in the bar.
 
+### Keep on top, settled
+
+Chosen with the user 2026-12-01 for 20a.4.
+
+31. **The game rule is the screen's.** A kept window is hidden on any
+    screen whose current Space is a full-screen game, whether or not the
+    game has focus; other screens still show it.
+32. **Moving lets it go.** Move to Desktop ▸, a Mission Control drop or a
+    carry on a kept window turns Keep on top off and puts it on that
+    desktop.
+33. **A switch lands on the desktop's own work.** After a desktop switch
+    focus goes to the most recent window of that desktop, a window on every
+    desktop only when it has none. Windows on every desktop stay still
+    through the slide.
+
 ## The workspace
 
 - `data/protocols/isle-titlebar-v1.xml` (version 6): `get_menu` and
@@ -262,7 +279,7 @@ shell draws the same model in the bar and by a window.
   (focus by direction; `focus.rs` is the seat's focus target), `binds.rs` (the five shortcuts), `handlers/xdg_shell.rs`
   (full screen for floats, the clamp), `portal.rs` (`x11:` handles),
   `grabs.rs` (the drag's Escape and ⌘Tab), `mission.rs` and `switcher.rs`
-  (PiP left out, the badge, kept windows in every spread), `restore.rs`
+  (PiP left out, kept windows in every spread), `restore.rs`
   (PiP left out).
 - `isle-state`: the `Pip` domain.
 - `isle-app`: menus exported and opened through `isle_menu_v1`; the command

@@ -937,7 +937,7 @@ impl State {
             }
         }
         out.push(
-            Row::new("Keep on top", w(WindowCommand::KeepOnTop), None).mark(if keep {
+            Row::new("Keep on top", w(WindowCommand::KeepOnTop), chord(self, "pin")).mark(if keep {
                 Mark::Check
             } else {
                 Mark::None
@@ -1566,10 +1566,8 @@ impl State {
                 self.move_to_display(step);
             }
             WindowCommand::KeepOnTop => {
-                if let Some(record) = self.isle.wm.get_mut(id) {
-                    record.keep_on_top = !record.keep_on_top;
-                }
-                self.isle.sync_space();
+                let on = self.isle.wm.get(id).is_some_and(|r| !r.keep_on_top);
+                self.set_keep_on_top(id, on);
             }
             WindowCommand::BringAllToFront => {
                 if let Some(app) = self.isle.wm.get(id).map(|r| r.app.clone()) {

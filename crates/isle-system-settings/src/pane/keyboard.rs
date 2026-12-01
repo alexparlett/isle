@@ -35,6 +35,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("hide-others", "Hide others"),
             ("quit-app", "Quit"),
             ("full-screen", "Enter or leave full screen"),
+            ("pin", "Keep on top"),
             ("next-window", "Next window of the app"),
             ("previous-window", "Previous window of the app"),
             ("window-menu", "Window menu"),

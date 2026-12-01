@@ -201,6 +201,33 @@ impl Isle {
         row.desktops[row.current].id
     }
 
+    /// A kept window back from a Space of its own goes on every desktop again, with its
+    /// dialogs (P20a choice 2).
+    pub(crate) fn keep_kept_on_every_desktop(&mut self) {
+        let back: Vec<u64> = self
+            .wm
+            .records
+            .iter()
+            .filter(|r| r.keep_on_top && r.parent.is_none() && r.desktop != 0)
+            .filter(|r| {
+                self.desktops.locate(r.desktop).is_some_and(|(row, index)| {
+                    self.desktops.rows[row].desktops[index].kind == Kind::Normal
+                })
+            })
+            .map(|r| r.id)
+            .collect();
+        let mut take = back;
+        while let Some(id) = take.pop() {
+            for record in &mut self.wm.records {
+                if record.id == id {
+                    record.desktop = 0;
+                } else if record.parent == Some(id) {
+                    take.push(record.id);
+                }
+            }
+        }
+    }
+
     /// Puts `id` on the current desktop of the output it is now on, if its desktop is on
     /// another output.
     pub fn follow_output(&mut self, id: u64) {
@@ -211,7 +238,7 @@ impl Isle {
         let Some(record) = self.wm.get(id) else {
             return;
         };
-        if matches!(record.mode, Mode::FullScreen { .. }) {
+        if matches!(record.mode, Mode::FullScreen { .. }) || record.desktop == 0 {
             return;
         }
         let here = self
@@ -304,13 +331,17 @@ impl State {
             })
             .map(|r| r.id)
             .collect();
+        // The desktop's own windows before those on every desktop.
+        let own = |id: &u64| self.isle.wm.get(*id).is_some_and(|r| r.desktop != 0);
         let next = self
             .isle
             .wm
             .recent
             .iter()
             .copied()
-            .find(|id| on_output.contains(id))
+            .find(|id| on_output.contains(id) && own(id))
+            .or_else(|| on_output.iter().rev().copied().find(|id| own(id)))
+            .or_else(|| self.isle.wm.recent.iter().copied().find(|id| on_output.contains(id)))
             .or_else(|| on_output.last().copied());
         match next {
             Some(id) => {
@@ -404,6 +435,36 @@ impl State {
         true
     }
 
+    /// Keeps `id` on top and on every desktop, or puts it back on the desktop in view.
+    pub fn set_keep_on_top(&mut self, id: u64, on: bool) {
+        let Some(record) = self.isle.wm.get(id) else {
+            return;
+        };
+        if record.parent.is_some() || record.keep_on_top == on {
+            return;
+        }
+        let on_space = record.desktop != 0
+            && self.isle.desktops.locate(record.desktop).is_some_and(|(row, index)| {
+                self.isle.desktops.rows[row].desktops[index].kind != Kind::Normal
+            });
+        let all = self.isle.assignment(self.isle.owner_app(record)).as_deref() == Some("all");
+        let desktop = match (on, on_space) {
+            (_, true) => None,
+            (true, false) => Some(0),
+            (false, false) if all => None,
+            (false, false) => self.isle.output_of(id).map(|o| self.isle.current_desktop(&o)),
+        };
+        self.isle.wm.get_mut(id).unwrap().keep_on_top = on;
+        if let Some(desktop) = desktop {
+            self.isle.wm.get_mut(id).unwrap().desktop = desktop;
+            for child in self.dialogs_of(id) {
+                self.isle.wm.get_mut(child).unwrap().desktop = desktop;
+            }
+        }
+        info!(id, on, "keep on top");
+        self.isle.sync_space();
+    }
+
     /// Moves `id` to desktop `index` of its output's row and shows it there.
     pub fn move_to_desktop(&mut self, id: u64, index: usize) -> bool {
         let Some(output) = self.isle.output_of(id) else {
@@ -421,7 +482,10 @@ impl State {
             return false;
         };
         let target = target.id;
-        self.isle.wm.get_mut(id).unwrap().desktop = target;
+        let record = self.isle.wm.get_mut(id).unwrap();
+        // Moved to one desktop, it is no longer on every one.
+        record.keep_on_top = false;
+        record.desktop = target;
         for child in self.dialogs_of(id) {
             self.isle.wm.get_mut(child).unwrap().desktop = target;
         }
@@ -461,7 +525,10 @@ impl State {
             let y = rel.y.clamp(0, (now.size.h - size.h).max(0));
             self.isle.move_window(id, now.loc + Point::from((x, y)));
         }
-        self.isle.wm.get_mut(id).unwrap().desktop = target;
+        let record = self.isle.wm.get_mut(id).unwrap();
+        // Moved to one desktop, it is no longer on every one.
+        record.keep_on_top = false;
+        record.desktop = target;
         for child in self.dialogs_of(id) {
             self.isle.wm.get_mut(child).unwrap().desktop = target;
         }

@@ -118,6 +118,10 @@ impl Screen {
     }
 
     fn desk_of(&self, id: u64) -> Option<usize> {
+        // A window on every desktop is on the one in view.
+        if self.desks.get(self.current).is_some_and(|d| d.windows.contains(&id)) {
+            return Some(self.current);
+        }
         self.desks.iter().position(|d| d.windows.contains(&id))
     }
 }

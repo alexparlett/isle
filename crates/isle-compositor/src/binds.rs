@@ -39,6 +39,8 @@ pub enum Action {
     /// Cmd+Tab's switcher, from the end with Shift.
     Switcher(bool),
     FullScreen,
+    /// Keep on top for the focused window, on or off.
+    KeepOnTop,
     ZoomMenu,
     /// Along the row of desktops by a step.
     Desktop(i32),
@@ -113,6 +115,7 @@ fn action_for(id: &'static str) -> Action {
         "hide-others" => Action::HideOthers,
         "quit-app" => Action::QuitApp,
         "full-screen" => Action::FullScreen,
+        "pin" => Action::KeepOnTop,
         "tile-left" => Action::Tile(Zone::LeftHalf),
         "tile-right" => Action::Tile(Zone::RightHalf),
         "tile-centre" => Action::Tile(Zone::Centre),
@@ -411,6 +414,12 @@ impl State {
             Action::FullScreen => {
                 if let Some(id) = self.focused_window() {
                     self.toggle_full_screen(id);
+                }
+            }
+            Action::KeepOnTop => {
+                if let Some(id) = self.focused_window() {
+                    let on = self.isle.wm.get(id).is_some_and(|r| !r.keep_on_top);
+                    self.set_keep_on_top(id, on);
                 }
             }
             Action::ZoomMenu => self.zoom_menu_by_key(),

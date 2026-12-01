@@ -135,6 +135,11 @@ pub struct Record {
 }
 
 impl Record {
+    /// In the kept layer: kept on top and on every desktop, not on a Space of its own.
+    pub fn kept(&self) -> bool {
+        self.keep_on_top && self.desktop == 0
+    }
+
     pub fn shown(&self) -> bool {
         self.mapped && !self.minimised && !self.hidden && !self.staged_out
     }
@@ -244,6 +249,8 @@ pub struct Wm {
     next_id: u64,
     /// The desktops shown now, one per output.
     pub current: std::collections::HashSet<u64>,
+    /// Kept windows on a screen whose full-screen game is in view, not shown (B30).
+    pub under_game: std::collections::HashSet<u64>,
 }
 
 impl Wm {
@@ -304,8 +311,17 @@ impl Wm {
             return false;
         };
         record.shown()
+            && !self.under_game.contains(&id)
             && (record.desktop == 0 || self.current.contains(&record.desktop))
             && record.parent.is_none_or(|p| self.is_shown(p))
+    }
+
+    /// In the kept layer itself or as a dialog of a window in it.
+    pub fn in_kept_layer(&self, id: u64) -> bool {
+        self.get(id).is_some_and(|r| match r.parent {
+            Some(parent) => self.in_kept_layer(parent),
+            None => r.kept(),
+        })
     }
 
     /// The most recently focused window still shown.
@@ -410,6 +426,20 @@ impl Isle {
             .filter(|(identity, _)| present.contains(identity))
             .filter_map(|(_, row)| row.desktops.get(row.current).map(|d| d.id))
             .collect();
+        self.keep_kept_on_every_desktop();
+        let games: Vec<smithay::output::Output> = self
+            .space
+            .outputs()
+            .filter(|o| self.full_screen_shown(o).and_then(|id| self.wm.get(id)).is_some_and(|r| r.game))
+            .cloned()
+            .collect();
+        self.wm.under_game = self
+            .wm
+            .records
+            .iter()
+            .filter(|r| self.wm.in_kept_layer(r.id) && self.output_of(r.id).is_some_and(|o| games.contains(&o)))
+            .map(|r| r.id)
+            .collect();
         for record in &mut self.wm.records {
             if let Some(loc) = self.space.element_location(&record.window) {
                 record.rect = Rectangle::new(loc, record.window.geometry().size);
@@ -444,7 +474,7 @@ impl Isle {
             .iter()
             .filter(|r| in_space.contains(&r.window))
             .collect();
-        records.sort_by_key(|r| r.keep_on_top);
+        records.sort_by_key(|r| self.wm.in_kept_layer(r.id));
         let order: Vec<Window> = records.into_iter().map(|r| r.window.clone()).collect();
         if order != in_space {
             for window in &order {
@@ -514,11 +544,12 @@ impl Isle {
     pub fn window_infos(&self) -> Vec<WindowInfo> {
         let focus = self.seat.get_keyboard().and_then(|k| k.current_focus());
         let focused = focus.as_ref().and_then(|f| f.surface());
-        self.wm
-            .records
-            .iter()
+        let mut records: Vec<&Record> = self.wm.records.iter().filter(|r| r.mapped).collect();
+        // As drawn: the kept layer over the rest.
+        records.sort_by_key(|r| self.wm.in_kept_layer(r.id));
+        records
+            .into_iter()
             .rev()
-            .filter(|r| r.mapped)
             .map(|record| {
                 let (app_id, title) = record.names();
                 let rect = self

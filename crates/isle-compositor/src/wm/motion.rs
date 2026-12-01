@@ -406,8 +406,8 @@ impl State {
         self.isle.queue_redraw_for_window(&window);
     }
 
-    /// Before the view on `output` moves along its row by `step`: the windows shown now slide
-    /// out and fade, drawn from their last frames. `except` is a window going full screen,
+    /// Before the view on `output` moves along its row by `step`: the desktop's windows slide
+    /// out and fade, drawn from their last frames; those on every desktop stay. `except` is a window going full screen,
     /// which grows in place instead.
     pub fn slide_out(&mut self, output: &Output, step: i32, except: Option<u64>) {
         let style = Style::of(&self.isle);
@@ -421,6 +421,7 @@ impl State {
             .iter()
             .filter(|r| {
                 Some(r.id) != except
+                    && r.desktop != 0
                     && self.isle.wm.is_shown(r.id)
                     && self.isle.output_of(r.id).as_ref() == Some(output)
             })
@@ -458,6 +459,7 @@ impl State {
             .iter()
             .filter(|r| {
                 Some(r.id) != except
+                    && r.desktop != 0
                     && self.isle.wm.is_shown(r.id)
                     && self.isle.output_of(r.id).as_ref() == Some(output)
             })

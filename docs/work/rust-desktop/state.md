@@ -879,4 +879,10 @@
   through `isle_menu_v1` (`isle_ui::MenuHost`, `AnchoredMenu`, `isle-app`'s
   `menus.rs`), the in-window menus kept without it; a choice reaches the
   app before `closed`; a menu opened from the keyboard selects its first
-  item. Tested headless; not yet seen in the VM. Next: 20a.4, keep on top.
+  item. Tested headless; not yet seen in the VM. 20a.4 done: Keep on top
+  puts a window in the kept layer on every desktop and Space of its
+  screen, hidden on a screen whose Space is a full-screen game, listed in
+  every desktop of Mission Control with no badge, let go by a move to one
+  desktop; the `pin` shortcut (no chord by default) toggles it (choices
+  31–33). Tested headless; not yet seen in the VM. Next: 20a.5,
+  picture-in-picture.

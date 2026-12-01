@@ -56,8 +56,9 @@ recent use" is off by default (Answers).
   cards do; the window's title shows under the hovered or selected tile
   only (brief P1). A game's tile shows the cover as its icon.
 - A dialog is drawn on its parent's tile, not as a tile of its own.
-- Windows kept on top are in the spread of every desktop, with the pin
-  badge (P20a choice 4). Picture-in-picture is not (`pip.md`).
+- Windows kept on top are in the spread of every desktop, with no badge, as
+  macOS shows a window on all desktops (P20a choice 4). Picture-in-picture
+  is not (`pip.md`).
 - "Group windows by application" (`shell.md` Mission Control 2), off by
   default as on macOS: each app's windows gather in one cluster with the
   app's icon and name under it.

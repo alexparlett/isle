@@ -182,7 +182,16 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   Windows on an output that goes join the current desktop of the one they
   move to and return to their own. The switch slides the windows
   `motion-switch-distance` with a crossfade; a window going full screen or
-  leaving it grows or shrinks in place while the rest of its desktop slides.
+  leaving it grows or shrinks in place while the rest of its desktop slides,
+  and those on every desktop (`desktop` 0) stay still.
+- **Keep on top.** A flag on the record that also puts the window on
+  `desktop` 0, every desktop and Space of its output. Stacking is the
+  registry's order with the kept layer (kept windows and their dialogs)
+  sorted after the rest, in the `Space`, X11's order and the window list
+  alike. A kept window on a Space of its own leaves the layer and returns to
+  every desktop when it comes back; on a screen whose current Space is a
+  full-screen game it is out of the `Space` (`Wm::under_game`), focused or
+  not (B30). Moving it to one desktop lets it go.
 - **A desktop's layout.** Each desktop carries an arrangement behind
   `wm::layout::Layout` (B8): its work area, which of its windows are parked
   and which set each is in. Stacking is every desktop's by default; Stage

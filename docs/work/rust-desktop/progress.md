@@ -65,6 +65,23 @@
   button, Escape closes it, its choice reaches Files; a keyboard-opened
   menu selects its first item and its choice arrives before `closed`
   (fails with `closed` sent at once).
+- 20a.4: `Record::kept` (kept on top and on `desktop` 0) and
+  `Wm::in_kept_layer` (a dialog follows its parent) order the `Space`,
+  X11's stacking and the window list. `set_keep_on_top` moves the window
+  and its dialogs to every desktop, or back to the desktop in view; a kept
+  window back from a Space returns to every desktop in `sync_space`, which
+  also leaves out of the `Space` every kept window on a screen showing a
+  full-screen game. Move to a desktop clears the flag. Windows on every
+  desktop stay still through a switch's slide and take focus only when the
+  desktop has none of its own; Mission Control lists them on every desk,
+  `desk_of` taking the one in view. `pin` bound to the focused window and
+  listed in Keyboard Shortcuts. Moving a window no longer raises it in the
+  `Space` (`relocate_element`), which let a moved window cover a kept one
+  until the next restack. Headless: over a focused window and across a new
+  desktop, let go onto the desktop in view; on every desk in Mission
+  Control and let go by a move; over a full-screen app, hidden under a
+  full-screen game even when focused; full screen on its own Space and
+  back on every desktop.
 
 ## 2026-11-17 (P14e)
 

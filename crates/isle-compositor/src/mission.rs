@@ -196,13 +196,17 @@ impl Isle {
                         DesktopKind::Split { left, right, .. } => DeskKind::Split(left, right),
                     },
                     // Back to front, as the registry stacks them; one on every desktop is on
-                    // the one in view.
+                    // each desktop and on the Space in view.
                     windows: self
                         .wm
                         .records
                         .iter()
                         .filter(|r| on(r))
-                        .filter(|r| r.desktop == d.id || (r.desktop == 0 && Some(d.id) == current))
+                        .filter(|r| {
+                            r.desktop == d.id
+                                || (r.desktop == 0
+                                    && (d.kind == DesktopKind::Normal || Some(d.id) == current))
+                        })
                         .map(|r| r.id)
                         .collect(),
                     stage: d.layout.is_stage(),

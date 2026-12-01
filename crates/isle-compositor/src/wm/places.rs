@@ -461,7 +461,7 @@ impl Isle {
         let window = record.window.clone();
         if self.space.element_location(&window).is_some() {
             self.queue_redraw_for_window(&window);
-            self.space.map_element(window.clone(), loc, false);
+            self.space.relocate_element(&window, loc);
             self.queue_redraw_for_window(&window);
         }
         // An X11 client knows where it is on the root window.

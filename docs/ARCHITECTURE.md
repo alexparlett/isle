@@ -956,15 +956,7 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
 
 ## How a context menu opens
 
-- **In the window, as a layer over it.** `isle_ui::ContextMenu` draws an
-  `isle_ui::Menu` on the window's material at a point in the window's
-  coordinates, in an overlay the window's size; `menu::place` puts its
-  top-leading corner on the point and flips it to whichever side fits.
-  A press on the overlay, or Escape, ends it with `MenuEvent::Back`. It
-  cannot pass the window's edge. It stays as the fallback without the
-  protocol below, as does `AnchoredMenu`'s menu under its anchor, which
-  pop-up buttons and the toolbars' pull-downs use.
-- **Outside the window, drawn by the shell** (P20a). The app exports the
+- **Outside the window, drawn by the shell** (B154). The app exports the
   menu over DBusMenu and asks for it through `isle_menu_v1`
   (`isle_titlebar_v1` version 6) with a rectangle and a side.
   `menus/surface.rs` reads the tree on the worker and draws it with
@@ -1001,6 +993,13 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
 - **From the keyboard** the Menu key and ⇧F10 open the selection's menu
   under the cursor's item with its first row selected; while a menu is
   open the window's own keys stand aside.
+- **In the window, without the protocol.** Under another compositor, and
+  in `isle-ui`'s own tests, `isle_ui::ContextMenu` draws the menu on the
+  window's material in an overlay the window's size; `menu::place` puts its
+  top-leading corner on the point and flips it to whichever side fits, and
+  a press on the overlay or Escape ends it with `MenuEvent::Back`. It
+  cannot pass the window's edge. `AnchoredMenu` draws pop-up buttons' and
+  pull-downs' menus under their anchor the same way.
 
 ## How widgets and providers run
 

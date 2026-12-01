@@ -1721,3 +1721,82 @@ Automatic follows its Mac/Windows switch. Rejected: setting DPI and rate
 from Isle (the receivers' set commands are not decoded, and the mouse keeps
 its own), and a Control Centre module for them (Batteries already carries
 the battery, and the rest is set up once, not glanced at).
+
+**B154 · A window's menus are drawn by the shell, outside the window.**
+Built in P20a, route A of the 20a.1 spike (`p20a-menus.md`). An app
+exports a context or pop-up menu over DBusMenu at a path and shows it
+through `isle_menu_v1` (`isle_titlebar_v1` version 6) with a rectangle in
+its own points, a side and whether the keyboard opened it; the compositor
+reads the tree and draws it with `isle_ui::Menu` in the window menu's
+placed surface, flipped and slid onto the screen, its submenus from the
+same tree. The compositor holds the grab: the keyboard is the newest
+menu's, a press anywhere else ends the chain and reaches nothing, focus
+returns to the window in the same frame. The choice goes back as
+DBusMenu's `clicked` before `closed`, so a `closed` alone is a dismissal.
+`isle-app` shows every `isle_ui` menu host through it when the compositor
+offers it and keeps the in-window overlay otherwise. In the VM it put a
+Files context menu on screen 24.4 ms after the press at the median, where
+the in-window menu took 38.3. Rejected: app-drawn menu windows (slower, and
+a kept one needs parking), real `xdg_popup` surfaces (winit cannot make
+them), and drawing into surfaces `isle-app` makes on its own connection
+(Freya off a window, input routed by hand).
+
+**B155 · Menus follow muda's model, in the bar and by a window.** Chosen
+2026-11-30. An app's DBusMenu tree is its menu bar in its order, with
+Isle's System menu before it; standard items carry an `isle-role` that Isle
+runs (About, Hide, Quit, Minimise, Zoom, Close and the like) or labels
+for the app (Settings, the edit items); top-level `app`, `window` and
+`help` roles get Isle's title, window list and search field. A menu filled
+only on asking is filled as the tree is read, and an empty one is not
+drawn. An app that marks no roles (Electron, Qt, GTK) has its About,
+Settings and Quit moved into Isle's app menu and its Window and Help menus
+taken as those roles. A context menu's role items run as the bar's do.
+Rejected: drawing an app's menus only as it gives them (an Electron app's
+About and Quit would sit in File and Help, unlike every other app's).
+
+**B156 · Keep on top is a window on every desktop, over the rest.** Built
+in P20a. Keeping a window sets its record to desktop 0 (every desktop of
+its output); unkeeping puts it on the desktop in view, or back on 0 for an
+app assigned to all. Its layer is over windows and under picture in
+picture, on full-screen and split Spaces too, and it is hidden on any
+screen whose full-screen game is in view, whether or not the game has
+focus (B30). Mission Control shows it on every desktop with no badge, as
+macOS shows a window assigned to all desktops. Moving it to a desktop lets
+it go; a switch focuses the desktop's own window first. `pin` toggles it
+with no chord by default, and the flag is not saved. Rejected: a badge in
+Mission Control, keeping the flag across launches.
+
+**B157 · Picture in picture is placed and kept by the compositor.** Built
+in P20a. A window titled "Picture in picture" (any case, hyphens as
+spaces, as Firefox and Chromium write it) or tagged `picture-in-picture`
+through `xdg_toplevel_tag` opens without focus in the corner it last used
+on that screen at its last size, first in the bottom trailing corner at
+480 points; a second takes the next free corner. It keeps its aspect
+between 240 points and a third of the screen's width, the corner fixed
+through any resize; a drag snaps to the nearest corner or the one it was
+thrown toward, and a release with Cmd leaves it where dropped. It is over
+kept windows on every desktop and full-screen app, hidden under a
+full-screen game, and out of the switcher, Mission Control, Show Desktop,
+places and restore; the `pip` domain keeps each screen's corner or place
+and size. Rejected: recognising Document PiP windows (their title is the
+page's), PiP for players without a PiP window (Keep on top serves them).
+
+**B158 · Focus moves by direction to the nearest window in a 45° cone.**
+Built in P20a. `focus-left`, `-right`, `-up` and `-down`, with no chord by
+default, focus and raise the window whose centre is nearest the focused
+window's (the screen's middle with none) within 45° of the direction,
+among windows seen on every screen's current desktop, kept and PiP
+included, dialogs, hidden and minimised ones not. Nothing found, nothing
+moves. Rejected: a stacking-order walk (it ignores where windows are),
+default chords (P5 leaves these unbound).
+
+**B159 · Quick Look goes full screen in place, and panels follow any
+parent.** Built in P20a for P15b's compositor cuts. A window over its
+caller (`isle_float_v1`) may go full screen over its caller and every
+window on its screen, not on a Space of its own, and back over its caller;
+Files puts Quick Look there by ⌥⌘Y or its zoom. A dialog that resizes
+itself keeps its middle and top and stays whole on its screen. The
+portal's `x11:` parent handles resolve to the Xwayland window, so an Open
+or Save panel from an X11 game floats over it. Escape cancels a drag at its
+source; ⌘Tab carries one into the app brought forward. Rejected: a
+full-screen Space for Quick Look (macOS keeps it over Finder).

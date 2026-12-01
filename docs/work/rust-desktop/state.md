@@ -907,7 +907,7 @@
   in-window 38.3; PiP's first frame in its corner; nothing kept or PiP
   over a game. Fixed from the walk: a playing PiP could not be dragged,
   Chromium's "Picture-in-picture" title, a free PiP's resize, and the
-  Window menu's missing chords. Open and not P20a's: Stage Manager's strip
-  outliving its desktop (P16), a self-growing Files panel not redrawn at
-  its new size (the Freya fork). The two-screen steps and the 144 Hz bar
-  go to the host. Next: 20a.9, the host and close.
+  Window menu's missing chords. Stage Manager's strip outliving its
+  desktop and parked windows moved off it (P16) are fixed. Open and not
+  P20a's: a self-growing Files panel not redrawn at its new size (the
+  Freya fork). The two-screen steps and the 144 Hz bar go to the host. Next: 20a.9, the host and close.

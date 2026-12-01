@@ -430,6 +430,7 @@ impl Isle {
 
     /// Makes the `Space` show what the registry says is shown, in its stacking order.
     pub fn sync_space(&mut self) {
+        self.stage_release();
         let present: Vec<String> = self.space.outputs().map(Self::output_identity).collect();
         self.wm.current = self
             .desktops
@@ -666,6 +667,7 @@ impl State {
         }
         self.isle.sync_space();
         if let Some((output, step)) = slide {
+            self.apply_stage(&output);
             self.slide_in(&output, step, None);
         }
         self.stage_activated(id);

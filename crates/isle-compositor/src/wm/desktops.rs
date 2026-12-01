@@ -321,6 +321,7 @@ impl State {
 
     pub(crate) fn after_switch(&mut self, output: &Output) {
         self.isle.sync_space();
+        self.apply_stage(output);
         let on_output: Vec<u64> = self
             .isle
             .wm
@@ -787,6 +788,10 @@ impl State {
             self.set_frame(id, restore);
         }
         if let Some(output) = output {
+            // Back on a Stage Manager desktop it is not parked in the column.
+            if viewing {
+                self.isle.stage_front(id);
+            }
             self.after_switch(&output);
             if viewing {
                 self.slide_in(&output, -1, Some(id));

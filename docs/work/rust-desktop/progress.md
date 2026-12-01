@@ -2,6 +2,14 @@
 
 ## 2026-12-01 (P20a)
 
+- Stage Manager from the 20a.8 walk (P16's): `after_switch` and a
+  switch by activation re-apply the stage, so the column closes on a
+  plain desktop, a full-screen Space or a game and comes back with its
+  desktop; `sync_space` unparks a window off a Stage Manager desktop and
+  takes it out of that desktop's sets (a full-screen one stays in its
+  origin's, and its set comes forward when it leaves full screen). Tests:
+  `stage.rs` gains the column across a switch and a full-screen Space,
+  and a parked window moved to desktop 2 (both fail without the fix).
 - 20a.8, the VM walk by QMP input on the release compositor, the spike's
   probe applied for the run only. Bars: press to a Files context menu on
   screen p50 24.4 ms, p90 29.0, max 34.5 at 75 Hz (in-window baseline

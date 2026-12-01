@@ -93,6 +93,51 @@ impl Isle {
         }
     }
 
+    /// A window off a Stage Manager desktop is not parked and leaves its sets; a full-screen
+    /// one stays in its origin's.
+    pub(crate) fn stage_release(&mut self) {
+        let stages: Vec<u64> = self
+            .desktops
+            .rows
+            .values()
+            .flat_map(|r| &r.desktops)
+            .filter(|d| d.layout.is_stage())
+            .map(|d| d.id)
+            .collect();
+        let mut home = std::collections::HashMap::new();
+        for record in &mut self.wm.records {
+            if !stages.contains(&record.desktop) {
+                record.staged_out = false;
+            }
+            let desktop = match record.mode {
+                super::Mode::FullScreen { origin, .. } => origin,
+                _ => record.desktop,
+            };
+            home.insert(record.id, desktop);
+        }
+        for desktop in self.desktops.rows.values_mut().flat_map(|r| &mut r.desktops) {
+            if let Arrangement::Stage(stage) = &mut desktop.layout {
+                for set in &mut stage.sets {
+                    set.windows.retain(|w| home.get(w).is_none_or(|d| *d == desktop.id));
+                }
+                stage.sets.retain(|s| !s.windows.is_empty());
+            }
+        }
+    }
+
+    /// Puts `id` and its set in front on its desktop's Stage Manager; that desktop, if it has
+    /// one and `id` is in a set.
+    pub(crate) fn stage_front(&mut self, id: u64) -> Option<u64> {
+        let desk = self.wm.get(id)?.desktop;
+        let stage = self.stage_mut(desk)?;
+        let i = stage.sets.iter().position(|s| s.windows.contains(&id))?;
+        let mut set = stage.sets.remove(i);
+        set.windows.retain(|w| *w != id);
+        set.windows.insert(0, id);
+        stage.sets.insert(0, set);
+        Some(desk)
+    }
+
     /// The set window `id` is in, on its desktop's Stage Manager.
     pub fn stage_set_of(&self, id: u64) -> Option<u64> {
         let desk = self.wm.get(id)?.desktop;
@@ -337,20 +382,9 @@ impl State {
 
     /// Activating a window on a Stage Manager desktop swaps its set onto the stage.
     pub fn stage_activated(&mut self, id: u64) {
-        let Some(desk) = self.isle.wm.get(id).map(|r| r.desktop) else {
-            return;
-        };
-        let Some(stage) = self.isle.stage_mut(desk) else {
-            return;
-        };
-        let Some(i) = stage.sets.iter().position(|s| s.windows.contains(&id)) else {
-            return;
-        };
-        let mut set = stage.sets.remove(i);
-        set.windows.retain(|w| *w != id);
-        set.windows.insert(0, id);
-        stage.sets.insert(0, set);
-        if let Some(output) = self.isle.output_of_desktop(desk) {
+        if let Some(desk) = self.isle.stage_front(id)
+            && let Some(output) = self.isle.output_of_desktop(desk)
+        {
             self.apply_stage(&output);
         }
     }

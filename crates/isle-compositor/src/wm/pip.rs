@@ -9,8 +9,9 @@ use smithay::{
 use super::geometry::{self, Rect};
 use crate::state::{Isle, State};
 
-/// The titles players give their picture-in-picture window.
-const TITLES: &[&str] = &["Picture-in-Picture", "Picture in picture"];
+/// The title players give their picture-in-picture window, matched without case and with
+/// hyphens read as spaces.
+const TITLE: &str = "picture in picture";
 /// The `xdg_toplevel_tag` that marks one.
 pub const TAG: &str = "picture-in-picture";
 /// How far ahead, in seconds, a throw is followed to find the corner it heads for.
@@ -83,7 +84,7 @@ fn centre(rect: Rect) -> Point<f64, Logical> {
 }
 
 pub fn recognised(title: &str, tag: Option<&str>) -> bool {
-    TITLES.contains(&title) || tag == Some(TAG)
+    title.replace('-', " ").eq_ignore_ascii_case(TITLE) || tag == Some(TAG)
 }
 
 /// The sizes a picture-in-picture window may take on one screen, in points.
@@ -447,6 +448,19 @@ impl State {
         Some(self.isle.pip_limits(&output).sized(aspect, width))
     }
 
+    /// A resize from a leading or top edge put `id` at `loc`: a free one's spot follows, a
+    /// corner keeps its corner.
+    pub fn pip_resized_to(&mut self, id: u64, loc: Point<i32, Logical>) {
+        let Some(Spot::Free(_)) = self.isle.wm.get(id).and_then(|r| r.pip) else {
+            return;
+        };
+        let Some(output) = self.isle.output_of(id) else {
+            return;
+        };
+        let area = self.isle.pip_area(&output);
+        self.isle.wm.get_mut(id).unwrap().pip = Some(Spot::Free(loc - area.loc));
+    }
+
     /// Grows (`step` above 0) or shrinks `id` by `step` points of width, its aspect and spot
     /// kept.
     pub fn pip_step_size(&mut self, id: u64, step: i32) {
@@ -464,6 +478,17 @@ impl State {
         let Some(id) = self.isle.wm.for_surface(surface).filter(|r| r.pip.is_some() && r.mapped).map(|r| r.id) else {
             return;
         };
+        // A video commits every frame; while it is dragged the pointer places it.
+        let moving = self.isle.seat.get_pointer().and_then(|p| {
+            p.with_grab(|_, grab| {
+                grab.as_any()
+                    .downcast_ref::<crate::grabs::MoveGrab>()
+                    .is_some_and(|g| crate::wm::window_id(&g.window) == id)
+            })
+        });
+        if moving == Some(true) {
+            return;
+        }
         let Some(rect) = self.isle.pip_rect(id) else {
             return;
         };
@@ -526,6 +551,7 @@ mod tests {
     fn titles_and_the_tag_mark_a_window() {
         assert!(recognised("Picture in picture", None));
         assert!(recognised("Picture-in-Picture", None));
+        assert!(recognised("Picture-in-picture", None));
         assert!(recognised("", Some("picture-in-picture")));
         assert!(!recognised("Picture in picture - YouTube", None));
     }

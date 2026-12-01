@@ -197,8 +197,10 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   arrives later, and gives the record a spot: a corner or a free place on
   its screen's area less the strip (not the desktop's arrangement). It is
   placed there from its first frame, asked for its screen's remembered
-  width at its own aspect, and every commit of a new size keeps the spot,
-  so the corner stays fixed through a resize or a new aspect. It is the
+  width at its own aspect, and every commit keeps the spot, except while
+  its own move grab holds it, so the corner stays fixed through a resize
+  or a new aspect; a free spot follows a resize from its top or leading
+  edge. It is the
   top of the window layers, on every desktop, out of the switcher, Mission
   Control, Show Desktop, places, hide and restore, and out of the `Space`
   under a full-screen game as a kept window is. A drag follows the pointer

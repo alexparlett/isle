@@ -218,6 +218,8 @@ async fn press_and_move(isle: &Isle, client: &common::Client, id: u64, to: (f64,
     let test = isle.test().await;
     let from = centre(&isle.window(id).await);
     client.send("move-on-press");
+    // The client does not answer it; a client drawing every frame reads it a moment later.
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     test.pointer_to(from.0, from.1).await.unwrap();
     test.button(LEFT_BUTTON, true).await.unwrap();
     client.wait_for("button 272 pressed").await;
@@ -256,6 +258,23 @@ async fn a_drag_settles_in_the_nearest_corner_and_a_throw_in_the_one_it_heads_fo
     wait_until(|| async {
         let w = isle.window(id).await;
         w.x == 16 && w.y + w.height == BOTTOM
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_playing_video_follows_the_pointer_while_dragged() {
+    let mut isle = Isle::start("pip-playing").await;
+    let (client, id) = settled_pip(&mut isle).await;
+    client.send("animate");
+    press_and_move(&isle, &client, id, (900.0, 500.0), 8, 20).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let w = isle.window(id).await;
+    assert_eq!(centre(&w), (900.0, 500.0), "under the pointer, not back in its corner: {w:?}");
+    isle.test().await.button(LEFT_BUTTON, false).await.unwrap();
+    wait_until(|| async {
+        let w = isle.window(id).await;
+        (w.x, w.y) == (16, 48 + 16)
     })
     .await;
 }
@@ -353,6 +372,41 @@ async fn a_resize_keeps_its_aspect_and_corner_between_floor_and_ceiling() {
     wait_until(|| async {
         let w = isle.window(id).await;
         w.width == 634 && w.height == 357 && corner_of(&w) == (RIGHT, BOTTOM)
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_free_one_resized_from_its_top_leading_corner_keeps_its_bottom_trailing_one() {
+    let mut isle = Isle::start("pip-free-resize").await;
+    let (client, id) = settled_pip(&mut isle).await;
+    let test = isle.test().await;
+    press_and_move(&isle, &client, id, (900.0, 500.0), 8, 20).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    test.key(CMD, true).await.unwrap();
+    test.button(LEFT_BUTTON, false).await.unwrap();
+    test.key(CMD, false).await.unwrap();
+    wait_until(|| async { centre(&isle.window(id).await) == (900.0, 500.0) }).await;
+
+    let w = isle.window(id).await;
+    let (right, bottom) = corner_of(&w);
+    client.send("resize-on-press top-left");
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    test.pointer_to(w.x as f64 + 4.0, w.y as f64 + 4.0).await.unwrap();
+    test.button(LEFT_BUTTON, true).await.unwrap();
+    client.wait_for("button 272 pressed").await;
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    for step in 1..=4 {
+        test.pointer_to(w.x as f64 + 4.0 - 20.0 * step as f64, w.y as f64 + 4.0).await.unwrap();
+    }
+    test.button(LEFT_BUTTON, false).await.unwrap();
+    wait_until(|| async {
+        let w = isle.window(id).await;
+        w.width == 560 && corner_of(&w) == (right, bottom)
+    })
+    .await;
+    wait_until(|| async {
+        fs::read_to_string(isle.dir.join("state/isle/pip.json")).is_ok_and(|t| t.contains("\"width\": 560"))
     })
     .await;
 }

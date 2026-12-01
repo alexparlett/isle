@@ -501,6 +501,7 @@ impl State {
         }
         let id = crate::wm::window_id(&window);
         self.move_window(id, location);
+        self.pip_resized_to(id, location);
         if done {
             self.isle.record_place(id);
             self.isle.save_pip(id);

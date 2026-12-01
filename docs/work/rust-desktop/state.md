@@ -902,4 +902,12 @@
   screen in place by ⌥⌘Y or its zoom; a self-growing dialog stays on its
   screen centred on its parent; a panel for an X11 window floats over it;
   Escape cancels a drag (⌘Tab already carried one). Tested headless
-  (choices 38–39). Next: 20a.8, the bars and the walk.
+  (choices 38–39). 20a.8 done in the VM (the sheet's The walk, 20a.8): a
+  Files context menu on screen 24.4 ms after the press against the
+  in-window 38.3; PiP's first frame in its corner; nothing kept or PiP
+  over a game. Fixed from the walk: a playing PiP could not be dragged,
+  Chromium's "Picture-in-picture" title, a free PiP's resize, and the
+  Window menu's missing chords. Open and not P20a's: Stage Manager's strip
+  outliving its desktop (P16), a self-growing Files panel not redrawn at
+  its new size (the Freya fork). The two-screen steps and the 144 Hz bar
+  go to the host. Next: 20a.9, the host and close.

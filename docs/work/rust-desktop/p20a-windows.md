@@ -82,9 +82,10 @@ appears over a full-screen game.
 
 ### Picture-in-picture
 
-6. **Recognised by title or tag.** "Picture-in-Picture" (Firefox) and
-   "Picture in picture" (Chromium and its browsers) as the window's title
-   when its first commit is answered, or an `xdg_toplevel_tag` of
+6. **Recognised by title or tag.** "Picture in picture" in any case, a
+   hyphen read as a space ("Picture-in-Picture" from Firefox, both
+   "Picture in picture" and "Picture-in-picture" from Chromium), as the
+   window's title when its first commit is answered, or an `xdg_toplevel_tag` of
    `picture-in-picture`. A title that arrives after the window is mapped
    moves it once into its corner with a fade. mpv and VLC have no PiP
    window; Keep on top serves them (the open point, answered).
@@ -292,12 +293,57 @@ Choice 34 chosen with the user 2026-12-01; 35 and 36 made while building
 
 38. **A panel wider than its parent** was already centred on it and kept
     on its screen at map; what hung off was a panel growing itself (Save
-    expanding), which now keeps its middle and top. A Files panel for an
+    expanding), which now keeps its middle and top (the panel's own
+    redraw at the new size is the Freya fork's: The walk, 20a.8). A Files panel for an
     `x11:` parent is a float over it with the normal keyboard; such a float
     is not taken full screen by its zoom.
 39. **Quick Look in Full Screen** is a File menu command on ⌥⌘Y in Files'
     window (which holds the keyboard while Quick Look shows), toggling the
     open one or opening it full screen; its zoom does the same.
+
+### The walk, 20a.8
+
+Run 2026-12-01 in the test guest (one 2560×1080 screen at 75 Hz) with QMP
+input, the journal read after each step; no panics, no coredumps.
+
+- **Bars.** A Files context menu is on screen 24.4 ms after the press at
+  the median (p90 29.0, max 34.5) against the in-window menu's 38.3
+  (`docs/research/rust-desktop/p20a-menus.md`); the 144 Hz half waits for
+  the host. Chromium's PiP had its first frame in its corner both times.
+  A probe checking every frame while a full-screen game was in front
+  found nothing kept or PiP drawn.
+- **Passed.** Context menus at the four edges, flipped and slid; the Open
+  With submenu opening leading at the trailing edge; a press outside on
+  kitty closing the menu without reaching kitty; a Settings pop-up at the
+  screen's bottom opening above; Keep on top from the Window menu and the
+  chord, through a desktop switch and Mission Control; PiP recognised,
+  opened without focus, dragged, thrown, Cmd-dropped and reopened where
+  left, over a full-screen app and hidden under a full-screen game; focus
+  by direction right, down, left and none up; Quick Look full screen in
+  place and back by ⌥⌘Y; a Save panel from a window against the screen's
+  edge clamped on screen; Escape cancelling a drag onto a folder (the
+  same drag without it moved the file); ⌘Tab carrying a drag into kitty.
+- **Found and fixed.** A playing video's commits put a dragged PiP back
+  in its corner every frame, so it could not be moved; it now follows the
+  pointer. Chromium titled one PiP window "Picture-in-picture", which was
+  not recognised; titles now match without case, a hyphen read as a
+  space (choice 6). A free PiP resized from its top or leading edge grew
+  from its old top-left; its place now follows the resize. The Window
+  menu showed no chord for Keep on top, nor PiP's corner rows nor Split
+  View's: the bar's chord lookup now reads every shortcut.
+- **Not P20a's, open.** Stage Manager's strip stays up after a switch
+  away from its desktop, over normal desktops, full-screen apps and a
+  full-screen game; a window moved off a Stage Manager desktop stays
+  parked (P16). A Files panel that grows itself (Save's disclosure) lays
+  out at the new size but draws into the old surface until the next
+  configure: winit sends no `Resized` for `request_inner_size` on
+  Wayland and the Freya fork resizes its surface only on `Resized`.
+  After Files was restarted, its first panel took the main window's
+  restored place and size.
+- **Not run.** The two-screen steps (a menu across screens, focus by
+  direction across screens): QEMU lights a second virtio head only with
+  a display UI attached. They go to the host in 20a.9 with the 144 Hz
+  bar.
 
 ## The workspace
 

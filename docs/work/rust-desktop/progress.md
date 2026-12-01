@@ -1,5 +1,31 @@
 # Progress
 
+## 2026-12-01 (P20a)
+
+- 20a.8, the VM walk by QMP input on the release compositor, the spike's
+  probe applied for the run only. Bars: press to a Files context menu on
+  screen p50 24.4 ms, p90 29.0, max 34.5 at 75 Hz (in-window baseline
+  38.3); Chromium's PiP first frame in its corner; a per-frame check
+  found nothing kept or PiP drawn over a full-screen game. Walked: menus
+  at four edges, a submenu at the trailing edge, a press outside, a
+  pop-up at the bottom, Keep on top by menu and chord through a switch
+  and Mission Control, PiP drag, throw, Cmd drop, resize, over a
+  full-screen app and under a game, focus by direction, Quick Look full
+  screen, a Save panel at the screen's edge, Escape and ⌘Tab on a drag.
+  Fixed: `pip_committed` skips a PiP being dragged (a video's commits put
+  it back each frame); titles match without case with hyphens as spaces
+  (Chromium sent "Picture-in-picture"); a free PiP's spot follows a
+  resize from its top or leading edge; `shortcut_chord` reads
+  `Shortcuts::chords()`, so Keep on top, PiP's corners and Split View
+  show their chords. Tests: `pip.rs` gains a playing video dragged and a
+  free one resized (both fail without their fix), `keep_on_top.rs`
+  checks the row's chord. Open, not P20a's: Stage Manager's strip and
+  parked windows outlive a switch away from its desktop; a self-growing
+  Files panel draws into its old surface until a configure (the Freya
+  fork); a restarted Files gave its first panel the main window's
+  restored place. Not run: the two-screen steps (QEMU's second head
+  stays dark headless) and the 144 Hz bar, both for 20a.9.
+
 ## 2026-11-29 (P20a)
 
 - P20a reviewed against the code and tightened: the titlebar manager is

@@ -174,7 +174,7 @@ later than the rest of this document and is off by default (B25).
 A video's picture-in-picture window floats above everything, on every Space,
 in a corner, as on macOS.
 
-1. A PiP window is recognised by title ("Picture-in-Picture", "Picture in picture") or by an `xdg-toplevel-tag`, and is kept on top and on every Space, including full-screen Spaces. While a full-screen game is in front it is hidden, still playing, and comes back in its corner when the game leaves the front.
+1. A PiP window is recognised by title ("Picture in picture" in any case, a hyphen read as a space, as Firefox and Chromium write it) or by an `xdg-toplevel-tag`, and is kept on top and on every Space, including full-screen Spaces. While a full-screen game is in front it is hidden, still playing, and comes back in its corner when the game leaves the front.
 2. It keeps its aspect ratio when resized, snaps to the nearest corner of the work area when dropped, and opens in the corner it last used.
 3. It is not listed in the switcher or in Mission Control's spread.
 4. It has no title bar or lights: the compositor gives it the system radius, a shadow and a resize band, and the player draws its own controls.

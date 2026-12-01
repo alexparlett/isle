@@ -55,6 +55,35 @@ Not run: the user chose to decide from the VM (2026-11-29). The host's
 144 Hz output, where two frames are 13.9 ms, is checked against choice 24
 in 20a.8 with the built route.
 
+## The built route (20a.8)
+
+Run 2026-12-01 in the test guest at 75 Hz on the release compositor, with
+the spike's probe applied for the run and two more notes: the
+`isle_menu_v1.show` request and the menu opened once its tree is read. 21
+Files context menus by right-click on a row, each dismissed by a press on
+the desktop. "On screen" is the vblank after the first render that starts
+after the menu opened.
+
+| Leg | p50 | p90 | max |
+|---|---|---|---|
+| `show` reaches the compositor | 3.8 | 4.0 | 6.1 |
+| Tree read, menu opened | 6.5 | 6.8 | 10.6 |
+| Render starts | 10.7 | 15.2 | 16.3 |
+| On screen | 24.4 | 29.0 | 34.5 |
+
+All times in ms from the press.
+
+- Against the in-window menu's 38.3 ms (the 20a.1 baseline) it is
+  14 ms sooner at the median and sooner at the max: choice 24's first
+  half holds.
+- Two frames at 75 Hz are 26.7 ms; the median is inside, the p90 and max
+  are not. Choice 24's second half is set at 144 Hz on the host and was
+  not run here.
+- Files takes 3.8 ms from the press to the request, against the menu
+  bar's 0.5 ms: its own press handling and the tree export. The bus and
+  the read are 2.7 ms in the guest. The rest is the pipeline's frame and
+  a half.
+
 ## The route
 
 Route A. It is the fastest of the four and meets choice 24's bar in the

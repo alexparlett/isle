@@ -35,11 +35,15 @@ async fn shows(isle: &Isle, at: (usize, usize), colour: [u8; 3]) -> bool {
     isle.shot("HEADLESS-1", "kept").await.at(at.0, at.1) == colour
 }
 
-async fn kept_mark(isle: &Isle) -> Value {
+async fn kept_row(isle: &Isle) -> Value {
     let text = MenusProxy::new(&isle.bus).await.unwrap().bar().await.unwrap();
     let bar: Value = serde_json::from_str(&text).unwrap();
     let window = bar["titles"].as_array().unwrap().iter().find(|t| t["label"] == "Window").unwrap().clone();
-    window["items"].as_array().unwrap().iter().find(|i| i["label"] == "Keep on top").unwrap()["mark"].clone()
+    window["items"].as_array().unwrap().iter().find(|i| i["label"] == "Keep on top").unwrap().clone()
+}
+
+async fn kept_mark(isle: &Isle) -> Value {
+    kept_row(isle).await["mark"].clone()
 }
 
 async fn mission(isle: &Isle) -> Value {
@@ -52,6 +56,7 @@ async fn a_kept_window_stays_over_the_others_on_every_desktop_until_let_go() {
     let (_red_client, red) = window(&mut isle, "isle.test.Kept", "ff0000", (100, 100, 400, 300)).await;
     isle.chord(&[CTRL, CMD, P]).await;
     wait_until(|| async { kept_mark(&isle).await == "check" }).await;
+    assert!(kept_row(&isle).await["hint"].as_str().is_some_and(|h| h.ends_with('P')), "the row shows its chord");
 
     // A window opened over it, and focused, stays under it.
     let (_green_client, green) = window(&mut isle, "isle.test.Other", "00ff00", (50, 50, 800, 600)).await;

@@ -360,21 +360,8 @@ impl Builder<'_> {
 impl Isle {
     /// The desktop chord of a shortcut, for a hint.
     fn shortcut_chord(&self, id: &str) -> Option<Chord> {
-        let s = &self.settings.shortcuts;
-        let chords = match id {
-            "hide" => &s.hide,
-            "hide-others" => &s.hide_others,
-            "quit-app" => &s.quit_app,
-            "minimise" => &s.minimise,
-            "full-screen" => &s.full_screen,
-            "close-window" => &s.close_window,
-            "tile-left" => &s.tile_left,
-            "tile-right" => &s.tile_right,
-            "tile-centre" => &s.tile_centre,
-            "fill" => &s.fill,
-            "restore" => &s.restore,
-            _ => return None,
-        };
+        let chords = self.settings.shortcuts.chords();
+        let (_, chords) = chords.iter().find(|(name, _)| *name == id)?;
         chords.first().and_then(|c| Chord::parse(c))
     }
 

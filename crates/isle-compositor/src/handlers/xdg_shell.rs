@@ -163,6 +163,11 @@ impl XdgShellHandler for State {
 
     fn maximize_request(&mut self, surface: ToplevelSurface) {
         match self.isle.wm.for_surface(surface.wl_surface()).map(|r| (r.id, r.mapped)) {
+            // A float's zoom is full screen (P1 `files.md` Quick Look).
+            Some((id, true)) if self.isle.full_screen_in_place(id) => {
+                self.toggle_full_screen(id);
+                surface.send_configure();
+            }
             Some((id, true)) => {
                 self.tile(id, crate::wm::geometry::Zone::Fill);
             }

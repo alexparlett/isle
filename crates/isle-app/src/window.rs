@@ -32,6 +32,8 @@ pub struct WindowSpec {
     pub parent: Option<String>,
     /// The caller it floats over without taking the keyboard, as Quick Look does.
     pub float: Option<Float>,
+    /// It opens full screen.
+    pub full_screen: bool,
 }
 
 /// What a window floats over (`isle_float_v1`).
@@ -59,7 +61,13 @@ impl WindowSpec {
             token: None,
             parent: None,
             float: None,
+            full_screen: false,
         }
+    }
+
+    pub fn full_screen(mut self, on: bool) -> Self {
+        self.full_screen = on;
+        self
     }
 
     pub fn float(mut self, float: Option<Float>) -> Self {
@@ -206,7 +214,7 @@ impl<A: App + 'static> Frame<A> {
         let gpu = cfg!(feature = "gpu") && std::env::var_os("FREYA_RENDERER").is_some();
         let renderer = if gpu { RendererPreference::Auto } else { RendererPreference::Software };
         let (lights, backdrop, token, parent) = (spec.lights, spec.backdrop, spec.token.clone(), spec.parent.clone());
-        let float = spec.float.clone();
+        let (float, full_screen) = (spec.float.clone(), spec.full_screen);
         let (size, min_size, max_size) = (spec.size, spec.min_size, spec.max_size);
         // winit takes a static title; a window's title is set once and lives as long.
         let title: &'static str = Box::leak(spec.title.clone().into_boxed_str());
@@ -236,15 +244,20 @@ impl<A: App + 'static> Frame<A> {
                 true => CloseDecision::Close,
                 false => CloseDecision::KeepOpen,
             })
-            .with_window_attributes(move |attributes, _| match token {
-                Some(token) => {
-                    use freya::winit::{
-                        platform::startup_notify::WindowAttributesExtStartupNotify,
-                        window::ActivationToken,
-                    };
-                    attributes.with_activation_token(ActivationToken::from_raw(token))
+            .with_window_attributes(move |attributes, _| {
+                let attributes = attributes.with_fullscreen(
+                    full_screen.then_some(freya::winit::window::Fullscreen::Borderless(None)),
+                );
+                match token {
+                    Some(token) => {
+                        use freya::winit::{
+                            platform::startup_notify::WindowAttributesExtStartupNotify,
+                            window::ActivationToken,
+                        };
+                        attributes.with_activation_token(ActivationToken::from_raw(token))
+                    }
+                    None => attributes,
                 }
-                None => attributes,
             })
             .with_window_handle(move |window| {
                 *extras.borrow_mut() = Extras::connect(window, lights, backdrop, parent.as_deref(), float.as_ref());

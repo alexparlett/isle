@@ -569,6 +569,13 @@ impl State {
             }
         }
         match key_state {
+            // Escape ends a drag with a cancel to its source (P20a choice 22).
+            KeyState::Pressed if self.isle.dnd_on && named == 1 => {
+                self.isle.swallowed.insert(key);
+                let pointer = self.isle.seat.get_pointer().unwrap();
+                pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), InputTime::now());
+                return;
+            }
             KeyState::Pressed if self.isle.switcher.is_some() && {
                 let (role, sym) =
                     self.isle.keyboards.with_engine(false, &[], |_, ctx| (ctx.keys.role(code), ctx.keys.sym(code)));

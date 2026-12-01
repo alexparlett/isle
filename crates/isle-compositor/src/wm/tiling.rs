@@ -200,6 +200,11 @@ impl State {
 
     /// Fills `id`, or returns it to the tile or box it had when it is filled.
     pub fn toggle_fill(&mut self, id: u64) {
+        // A float's zoom is full screen (P1 `files.md` Quick Look).
+        if self.isle.full_screen_in_place(id) {
+            self.toggle_full_screen(id);
+            return;
+        }
         match self.isle.wm.get(id).map(|r| &r.mode) {
             Some(Mode::Filled {
                 tile: Some(zone), ..

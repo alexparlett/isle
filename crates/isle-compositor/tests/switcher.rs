@@ -650,3 +650,29 @@ async fn cmd_q_quits_a_full_screen_game() {
     game.wait_for("closed").await;
     assert!(!game.printed(&format!("key {Q} pressed")), "the chord is Isle's, not the game's");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn escape_cancels_a_drag_at_its_source_and_nothing_is_dropped() {
+    let mut isle = Isle::start("dragescape").await;
+    let target = isle.client("isle.test.Target", "00ff00");
+    let t = isle.wait_for_window("isle.test.Target").await;
+    let source = isle.client_with(&["--app-id", "isle.test.Source", "--colour", "ff0000"]);
+    let s = isle.wait_for_window("isle.test.Source").await;
+    wait_until(|| async { isle.window(s.id).await.focused }).await;
+    source.send("drag-on-press");
+    let test = isle.test().await;
+    test.pointer_to(s.x as f64 + 50.0, s.y as f64 + 50.0).await.unwrap();
+    test.button(272, true).await.unwrap();
+    source.wait_for("drag started").await;
+    test.pointer_to(s.x as f64 + 60.0, s.y as f64 + 60.0).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    source.clear();
+    isle.chord(&[ESCAPE]).await;
+    source.wait_for("dnd cancelled").await;
+    assert!(!source.printed("key 1 pressed"), "Escape is the desktop's while dragging");
+    test.pointer_to(t.x as f64 + 40.0, t.y as f64 + 40.0).await.unwrap();
+    test.button(272, false).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!target.printed("dnd drop"), "nothing is dropped");
+}

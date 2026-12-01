@@ -329,6 +329,8 @@ async fn a_resize_keeps_its_aspect_and_corner_between_floor_and_ceiling() {
     test.pointer_to(w.x as f64 + 4.0, w.y as f64 + 4.0).await.unwrap();
     test.button(LEFT_BUTTON, true).await.unwrap();
     client.wait_for("button 272 pressed").await;
+    // The client asks for the resize after its press arrives.
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     for step in 1..=4 {
         test.pointer_to(w.x as f64 + 4.0 - 20.0 * step as f64, w.y as f64 + 4.0).await.unwrap();
     }
@@ -345,6 +347,7 @@ async fn a_resize_keeps_its_aspect_and_corner_between_floor_and_ceiling() {
     test.pointer_to(w.x as f64 + 4.0, w.y as f64 + 4.0).await.unwrap();
     test.button(LEFT_BUTTON, true).await.unwrap();
     client.wait_for("button 272 pressed").await;
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     test.pointer_to(100.0, 100.0).await.unwrap();
     test.button(LEFT_BUTTON, false).await.unwrap();
     wait_until(|| async {

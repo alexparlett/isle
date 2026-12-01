@@ -140,6 +140,8 @@ pub struct Shared {
     waiting: RefCell<Vec<chooser::Ask>>,
     /// Quick Look while it is open.
     quick_look: RefCell<Option<quicklook::Open>>,
+    /// The next Quick Look opens full screen.
+    quick_look_full: std::cell::Cell<bool>,
 }
 
 impl Shared {
@@ -407,9 +409,15 @@ impl Shared {
             (true, chooser::Kind::Open) => "Open".into(),
             (true, _) => "Save".into(),
         };
-        // An X11 parent cannot be an xdg-foreign parent: its panel is a window of its own.
         let handle = ask.parent.strip_prefix("wayland:").map(str::to_owned);
-        let spec = WindowSpec::new(title, size, sizes.min).parent(handle);
+        // An X11 parent cannot be an xdg-foreign one: the panel floats over it, named by its id.
+        let over_x11 = ask.parent.starts_with("x11:").then(|| isle_app::Float {
+            over: ask.parent.clone(),
+            on_request: true,
+            normal: true,
+            from: None,
+        });
+        let spec = WindowSpec::new(title, size, sizes.min).parent(handle).float(over_x11);
         let (id, parent) = (ask.id, ask.parent.clone());
         let key = self.app().open(spec, panel::PanelWindow { shared, ask });
         self.panels.borrow_mut().insert(id, (key, parent));
@@ -454,6 +462,22 @@ impl Shared {
         self.show_quick_look(items, index, caller, over);
     }
 
+    /// Quick Look full screen (⌥⌘Y): the open one in or out of it, or opened in it.
+    pub fn quick_look_full_screen(&self, items: Vec<PathBuf>, caller: quicklook::Caller) {
+        let open = *self.quick_look.borrow();
+        let Some(open) = open else {
+            self.quick_look_full.set(true);
+            self.toggle_quick_look(items, 0, caller);
+            self.quick_look_full.set(false);
+            return;
+        };
+        let Some(id) = self.app().window_id(open.key) else { return };
+        Platform::get().with_window(id, |w| {
+            let full = w.fullscreen().is_none().then_some(freya::winit::window::Fullscreen::Borderless(None));
+            w.set_fullscreen(full);
+        });
+    }
+
     /// Shows `items` in Quick Look, in the window open or a new one, floating over `over`: an
     /// xdg-foreign handle, `wayland:` and one, or `isle:` and a shell surface's name.
     pub fn show_quick_look(&self, items: Vec<PathBuf>, index: usize, caller: quicklook::Caller, over: Option<String>) {
@@ -489,7 +513,10 @@ impl Shared {
             normal: shot,
             from: None,
         });
-        let spec = WindowSpec::new("Quick Look", (900., 680.), (360., 280.)).lights((0., 10.)).float(float);
+        let spec = WindowSpec::new("Quick Look", (900., 680.), (360., 280.))
+            .lights((0., 10.))
+            .float(float)
+            .full_screen(self.quick_look_full.get());
         let key = self.app().open(spec, quicklook::QuickLookWindow { shared, items, index, marking, trimming, shot: shot_state, dirty, leaving });
         let open = quicklook::Open { key, items, index, marking, trimming, shot: shot_state, dirty, leaving, caller };
         self.app().guard_close(key, move || open.may_leave(quicklook::Leave::Close));
@@ -905,6 +932,7 @@ fn main() {
         panels: RefCell::default(),
         waiting: RefCell::default(),
         quick_look: RefCell::default(),
+        quick_look_full: Default::default(),
         hidden: State::create_global(memory.hidden),
         tab_bar: State::create_global(memory.tab_bar),
         collapsed: State::create_global(memory.collapsed.clone()),

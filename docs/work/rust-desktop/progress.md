@@ -107,6 +107,18 @@
   Shortcuts. Headless: past a minimised window to the next, raised; across
   to the second screen and back to the nearer PiP; up and down between a
   window and PiP; nothing above leaves focus where it is.
+- 20a.7: a float over a Wayland caller enters and leaves full screen in
+  place (`enter_float_full_screen`), its zoom and a maximise request
+  toggling it; `remove_full_screen_desktop` leaves plain desktops alone.
+  `isle-app`'s `WindowSpec::full_screen`; Files' Quick Look in Full Screen
+  on ⌥⌘Y. `Float::over_x11` resolves `x11:` callers; Files floats an X11
+  parent's panel over it. `dialog_resized` keeps a dialog's middle and top
+  when it commits a size of its own (`Record::committed`). Escape during a
+  drag unsets the grab. The X11 test client prints its window id.
+  Headless: Quick Look full screen over Files and back, and opened full
+  screen; a real panel over a narrow parent; a modal growing itself
+  (fails without the fix); a panel over a full-screen X11 window, on its
+  Space, focused; Escape cancelling a drag with nothing dropped.
 
 ## 2026-11-17 (P14e)
 

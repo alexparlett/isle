@@ -898,4 +898,8 @@
   done: `focus-left`, `focus-right`, `focus-up` and `focus-down`, with no
   chord by default and listed in Keyboard Shortcuts, focus and raise the
   nearest window seen in a 45° cone, across screens, picture-in-picture
-  included (choice 37). Tested headless. Next: 20a.7, P15b's cuts.
+  included (choice 37). Tested headless. 20a.7 done: Quick Look goes full
+  screen in place by ⌥⌘Y or its zoom; a self-growing dialog stays on its
+  screen centred on its parent; a panel for an X11 window floats over it;
+  Escape cancels a drag (⌘Tab already carried one). Tested headless
+  (choices 38–39). Next: 20a.8, the bars and the walk.

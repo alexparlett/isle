@@ -288,6 +288,17 @@ Choice 34 chosen with the user 2026-12-01; 35 and 36 made while building
     targets, since focusing the parent reaches a modal one; ties go to the
     nearest centre.
 
+### P15b's cuts, settled while building 20a.7
+
+38. **A panel wider than its parent** was already centred on it and kept
+    on its screen at map; what hung off was a panel growing itself (Save
+    expanding), which now keeps its middle and top. A Files panel for an
+    `x11:` parent is a float over it with the normal keyboard; such a float
+    is not taken full screen by its zoom.
+39. **Quick Look in Full Screen** is a File menu command on ⌥⌘Y in Files'
+    window (which holds the keyboard while Quick Look shows), toggling the
+    open one or opening it full screen; its zoom does the same.
+
 ## The workspace
 
 - `data/protocols/isle-titlebar-v1.xml` (version 6): `get_menu` and

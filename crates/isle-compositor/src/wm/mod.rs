@@ -103,6 +103,8 @@ pub struct Record {
     pub keep_on_top: bool,
     /// A player's picture-in-picture window, and where it sits.
     pub pip: Option<pip::Spot>,
+    /// The size it last committed, which a dialog sizing itself anew is told from.
+    pub committed: smithay::utils::Size<i32, Logical>,
     /// Its client missed a ping and has not answered since.
     pub not_responding: bool,
     /// Drawn away from its box while it opens, comes back or slides in.
@@ -322,9 +324,10 @@ impl Wm {
     }
 
     /// Its layer, a dialog's its parent's: 0 for windows, 1 for those kept on top, 2 for
-    /// picture-in-picture.
+    /// picture-in-picture, 3 for a window over its caller gone full screen.
     pub fn layer(&self, id: u64) -> u8 {
         self.get(id).map_or(0, |r| match r.parent {
+            Some(_) if matches!(r.mode, Mode::FullScreen { .. }) => 3,
             Some(parent) => self.layer(parent),
             None if r.pip.is_some() => 2,
             None => u8::from(r.kept()),
@@ -395,6 +398,7 @@ impl Isle {
             urgent: false,
             keep_on_top: false,
             pip: None,
+            committed: Default::default(),
             not_responding: false,
             motion: None,
             morph: None,

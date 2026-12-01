@@ -213,6 +213,15 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   has it; global coordinates make the next screen part of the same
   search. It is focused through `set_focus`, which raises it as a click
   does.
+- **Floats and dialogs.** A float over a Wayland caller (Quick Look) goes
+  full screen in place: `Mode::FullScreen` with its desktop kept, the top
+  window layer, its zoom and ⌥⌘Y the same toggle; a full-screen desktop
+  is removed only when it is one. A float's caller may be `x11:<id>`,
+  resolved to the Xwayland window, so a portal panel for an X11 window
+  floats over it on its Space. A dialog that commits a new size of its own
+  keeps its middle and top and stays whole on its screen; one resized by
+  the pointer is left where the user puts it. Escape during a drag unsets
+  the drag grab, which cancels it at its source.
 - **A desktop's layout.** Each desktop carries an arrangement behind
   `wm::layout::Layout` (B8): its work area, which of its windows are parked
   and which set each is in. Stacking is every desktop's by default; Stage

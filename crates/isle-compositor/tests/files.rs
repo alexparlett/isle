@@ -2396,3 +2396,165 @@ async fn a_panel_chooses_and_opens_a_folder_inside_an_open_folder() {
     assert!(uris[0].ends_with("/Development/isle/Cargo.toml"), "{uris:?}");
     assert!(!app.printed_part("panicked"));
 }
+
+const KEY_Y: u32 = 21;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn option_cmd_y_takes_quick_look_full_screen_over_its_caller_and_back() {
+    let Some(bin) = files_bin() else {
+        eprintln!("skipped: build isle-files first");
+        return;
+    };
+    let mut isle = Isle::start("files-look-full").await;
+    let (app, home) = start_files(&mut isle, &bin, &[]);
+    let files = isle.wait_for_window(APP).await.id;
+    app.wait_for_part("serving FileManager1").await;
+    reveal(&isle, &app, &home.join("Pictures/red.png")).await;
+    isle.chord(&[SPACE]).await;
+    let look = loop {
+        if let Some(w) = isle.windows().await.into_iter().find(|w| w.title == "Quick Look") {
+            break w;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let before = isle.window(look.id).await;
+
+    isle.chord(&[ALT, SUPER, KEY_Y]).await;
+    wait_until(|| async {
+        let w = isle.window(look.id).await;
+        (w.x, w.y, w.width, w.height, w.mode.as_str()) == (0, 0, 1920, 1080, "fullscreen")
+    })
+    .await;
+    let w = isle.window(look.id).await;
+    assert_eq!(w.desktop, isle.window(files).await.desktop, "no Space of its own");
+    assert_eq!(isle.windows().await[0].id, look.id, "over its caller");
+
+    isle.chord(&[ALT, SUPER, KEY_Y]).await;
+    wait_until(|| async {
+        let w = isle.window(look.id).await;
+        w.mode != "fullscreen" && (w.width, w.height) == (before.width, before.height)
+    })
+    .await;
+    assert_eq!(isle.windows().await[0].id, look.id);
+
+    // Closed, ⌥⌘Y opens it straight into full screen.
+    isle.chord(&[SPACE]).await;
+    wait_until(|| async { !isle.windows().await.iter().any(|w| w.title == "Quick Look") }).await;
+    isle.chord(&[ALT, SUPER, KEY_Y]).await;
+    wait_until(|| async {
+        isle.windows().await.iter().any(|w| w.title == "Quick Look" && w.mode == "fullscreen" && w.width == 1920)
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_panel_wider_than_its_parent_is_centred_on_it_and_kept_on_its_screen() {
+    let Some(bin) = files_bin() else {
+        eprintln!("skipped: build isle-files first");
+        return;
+    };
+    let mut isle = Isle::start("files-panel-narrow").await;
+    let (app, _home) = start_files(&mut isle, &bin, &[]);
+    isle.wait_for_window(APP).await;
+    app.wait_for_part("serving FileManager1").await;
+    let asking = isle.client("isle.test.Red", "ff0000");
+    asking.wait_for("keyboard-enter").await;
+    asking.send("export");
+    let handle = loop {
+        let line = asking.lines.lock().unwrap().iter().find_map(|l| l.strip_prefix("exported ").map(str::to_owned));
+        if let Some(handle) = line {
+            break handle;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    };
+    let parent = isle.wait_for_window("isle.test.Red").await.id;
+    isle.windows_proxy().await.set_box(parent, 1500, 300, 300, 200).await.unwrap();
+    wait_until(|| async { isle.window(parent).await.width == 300 }).await;
+    let frontend = zbus::connection::Builder::address(isle.bus_address().as_str()).unwrap().build().await.unwrap();
+    frontend.request_name("org.freedesktop.portal.Desktop").await.unwrap();
+    let parent_handle: &'static str = Box::leak(format!("wayland:{handle}").into_boxed_str());
+    let _asked = tokio::spawn(async move {
+        frontend
+            .call_method(
+                Some("org.freedesktop.impl.portal.desktop.isle"),
+                "/org/freedesktop/portal/desktop",
+                Some("org.freedesktop.impl.portal.FileChooser"),
+                "OpenFile",
+                &(
+                    zbus::zvariant::ObjectPath::try_from("/org/freedesktop/portal/desktop/request/1_1/n").unwrap(),
+                    "isle.test.Red",
+                    parent_handle,
+                    "Open",
+                    std::collections::HashMap::<String, zbus::zvariant::OwnedValue>::new(),
+                ),
+            )
+            .await
+    });
+    let panel = loop {
+        if let Some(found) = isle.windows().await.into_iter().find(|w| w.app_id == APP && w.parent == parent) {
+            break found;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+    let panel = isle.window(panel.id).await;
+    let host = isle.window(parent).await;
+    eprintln!("PANEL {panel:?}\nHOST {host:?}");
+    assert!(panel.x >= 0 && panel.x + panel.width <= 1920, "whole on its screen: {panel:?}");
+    assert!(panel.y >= 48 && panel.y + panel.height <= 1080, "under the strip: {panel:?}");
+    let centre = panel.x + panel.width / 2;
+    let host_centre = host.x + host.width / 2;
+    assert!(panel.x + panel.width == 1920 || (centre - host_centre).abs() <= 1, "centred on its parent: {panel:?} {host:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_panel_for_a_full_screen_x11_window_floats_over_it() {
+    let Some(bin) = files_bin() else {
+        eprintln!("skipped: build isle-files first");
+        return;
+    };
+    let mut isle = Isle::start("files-panel-x11").await;
+    let (app, _home) = start_files(&mut isle, &bin, &[]);
+    isle.wait_for_window(APP).await;
+    app.wait_for_part("serving FileManager1").await;
+    let game = isle.x11_client(&["--class", "isle.test.X11Game", "--colour", "00ff00"]).await;
+    game.wait_for_part("xid ").await;
+    let xid = game.lines_with("xid ")[0].trim_start_matches("xid ").to_owned();
+    let parent = isle.wait_for_window("isle.test.X11Game").await.id;
+    game.send("fullscreen");
+    wait_until(|| async { isle.window(parent).await.mode == "fullscreen" }).await;
+
+    let frontend = zbus::connection::Builder::address(isle.bus_address().as_str()).unwrap().build().await.unwrap();
+    frontend.request_name("org.freedesktop.portal.Desktop").await.unwrap();
+    let handle: &'static str = Box::leak(format!("x11:{xid}").into_boxed_str());
+    let _asked = tokio::spawn(async move {
+        frontend
+            .call_method(
+                Some("org.freedesktop.impl.portal.desktop.isle"),
+                "/org/freedesktop/portal/desktop",
+                Some("org.freedesktop.impl.portal.FileChooser"),
+                "OpenFile",
+                &(
+                    zbus::zvariant::ObjectPath::try_from("/org/freedesktop/portal/desktop/request/1_1/x").unwrap(),
+                    "isle.test.X11Game",
+                    handle,
+                    "Open",
+                    std::collections::HashMap::<String, zbus::zvariant::OwnedValue>::new(),
+                ),
+            )
+            .await
+    });
+    let panel = loop {
+        if let Some(found) = isle.windows().await.into_iter().find(|w| w.app_id == APP && w.title == "Open") {
+            break found;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    };
+    assert_eq!(panel.parent, parent, "{panel:?}");
+    let host = isle.window(parent).await;
+    assert_eq!(panel.desktop, host.desktop, "on the game's Space");
+    wait_until(|| async { isle.windows().await[0].id == panel.id && isle.window(panel.id).await.focused }).await;
+    let centre = panel.x + panel.width / 2;
+    assert!((centre - 960).abs() <= 1, "centred over it: {panel:?}");
+}

@@ -63,6 +63,11 @@ impl Float {
     pub fn over_shell(&self) -> Option<&str> {
         self.over.strip_prefix("isle:")
     }
+
+    /// The X11 window it floats over, by the portal's `x11:` handle (P20a choice 21).
+    pub fn over_x11(&self) -> Option<u32> {
+        u32::from_str_radix(self.over.strip_prefix("x11:")?.trim_start_matches("0x"), 16).ok()
+    }
 }
 
 impl Isle {
@@ -77,6 +82,9 @@ impl Isle {
         let float = self.floats.get(&surface.id())?;
         if float.over_shell().is_some() {
             return None;
+        }
+        if let Some(xid) = float.over_x11() {
+            return self.wm.records.iter().find(|r| r.x11().is_some_and(|x| x.window_id() == xid)).map(|r| r.id);
         }
         let caller = self.xdg_foreign_state.exported_surface(&float.over)?;
         self.wm.for_surface(&caller).map(|r| r.id)
@@ -102,6 +110,12 @@ impl Isle {
         self.wm.raise(id);
         let caller = self.wm.get(id)?.parent?;
         self.window_by_id(caller)
+    }
+
+    /// Whether `id` floats over its caller and goes full screen in place, as Quick Look; a
+    /// panel over an X11 window is a dialog in all else.
+    pub fn full_screen_in_place(&self, id: u64) -> bool {
+        self.float_of(id).is_some_and(|f| f.over_x11().is_none())
     }
 
     /// Whether `id` can be minimised: not a dialog, which goes with its parent, nor a float.

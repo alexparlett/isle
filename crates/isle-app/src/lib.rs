@@ -466,6 +466,7 @@ impl WindowSpec {
             token: None,
             parent: None,
             float: None,
+            full_screen: false,
         }
     }
 }

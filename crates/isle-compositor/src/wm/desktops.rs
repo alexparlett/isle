@@ -616,7 +616,13 @@ impl State {
         let Some(record) = self.isle.wm.get(id) else {
             return false;
         };
-        if matches!(record.mode, Mode::FullScreen { .. }) || record.parent.is_some() || record.pip.is_some() {
+        if matches!(record.mode, Mode::FullScreen { .. }) || record.pip.is_some() {
+            return false;
+        }
+        if self.isle.full_screen_in_place(id) {
+            return self.enter_float_full_screen(id, &output, frame);
+        }
+        if record.parent.is_some() {
             return false;
         }
         let identity = Isle::output_identity(&output);
@@ -685,8 +691,35 @@ impl State {
         true
     }
 
+    /// A float goes full screen in place: its screen whole, over its caller and every window,
+    /// on no Space of its own (P20a choice 19).
+    fn enter_float_full_screen(&mut self, id: u64, output: &Output, frame: super::geometry::Rect) -> bool {
+        let area = self.isle.space.output_geometry(output).unwrap_or_default();
+        let record = self.isle.wm.get_mut(id).unwrap();
+        let previous = Box::new(record.mode.clone());
+        record.mode = Mode::FullScreen {
+            origin: record.desktop,
+            restore: frame,
+            previous,
+            borderless: false,
+        };
+        info!(id, "float full screen");
+        self.isle.wm.raise(id);
+        self.isle.sync_space();
+        self.send_full_screen(id, true);
+        self.begin_morph(id, area);
+        if let Some(record) = self.isle.wm.get(id) {
+            record.configure_size(area.size);
+        }
+        self.isle.move_window(id, area.loc);
+        true
+    }
+
     /// Ends `id`'s full screen: its desktop goes, and it and the view return to its origin.
     pub fn leave_full_screen(&mut self, id: u64) -> bool {
+        if self.isle.full_screen_in_place(id) {
+            return self.leave_float_full_screen(id);
+        }
         let Some(record) = self.isle.wm.get(id) else {
             return false;
         };
@@ -762,9 +795,27 @@ impl State {
         true
     }
 
+    /// A float back from full screen, over its caller at its box.
+    fn leave_float_full_screen(&mut self, id: u64) -> bool {
+        let Some(Mode::FullScreen { restore, previous, .. }) = self.isle.wm.get(id).map(|r| r.mode.clone()) else {
+            return false;
+        };
+        info!(id, "float full screen left");
+        self.isle.wm.get_mut(id).unwrap().mode = *previous;
+        self.send_full_screen(id, false);
+        self.send_mode_states(id);
+        self.set_frame(id, restore);
+        self.isle.sync_space();
+        true
+    }
+
     /// Removes a full-screen desktop; returns the desktop its window goes back to.
     fn remove_full_screen_desktop(&mut self, desktop: u64, origin: u64) -> Option<u64> {
         let (identity, index) = self.isle.desktops.locate(desktop)?;
+        // A float full screen in place has no desktop of its own.
+        if self.isle.desktops.rows[identity].desktops[index].kind == Kind::Normal {
+            return None;
+        }
         let identity = identity.to_owned();
         let row = self.isle.desktops.rows.get_mut(&identity).unwrap();
         row.desktops.remove(index);

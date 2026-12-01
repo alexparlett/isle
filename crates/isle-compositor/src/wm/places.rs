@@ -496,6 +496,41 @@ impl Isle {
 }
 
 impl State {
+    /// A dialog that sizes itself anew, as a Save panel expanding, keeps its middle and top and
+    /// stays whole on its screen (P20a choice 20); a resize by the pointer is the user's.
+    pub fn dialog_resized(&mut self, id: u64) {
+        let Some(record) = self.isle.wm.get(id) else {
+            return;
+        };
+        let size = record.window.geometry().size;
+        let was = record.committed;
+        if size == was {
+            return;
+        }
+        let dialog = record.mapped
+            && was.w > 0
+            && record.parent.is_some()
+            && matches!(record.mode, super::Mode::Floating)
+            && self.isle.float_of(id).is_none();
+        self.isle.wm.get_mut(id).unwrap().committed = size;
+        if !dialog || self.isle.seat.get_pointer().is_some_and(|p| p.is_grabbed()) {
+            return;
+        }
+        let window = self.isle.wm.get(id).unwrap().window.clone();
+        let Some(loc) = self.isle.space.element_location(&window) else {
+            return;
+        };
+        let Some(output) = self.isle.output_of(id) else {
+            return;
+        };
+        let middle = loc.x + was.w / 2;
+        let rect = Rectangle::new((middle - size.w / 2, loc.y).into(), size);
+        let rect = geometry::clamp_whole(rect, self.isle.work_area(&output));
+        if rect.loc != loc {
+            self.isle.move_window(id, rect.loc);
+        }
+    }
+
     /// Puts a window that has its first frame on the screen: at its place, on its desktop,
     /// focused, opening.
     pub fn map_window(&mut self, id: u64) {

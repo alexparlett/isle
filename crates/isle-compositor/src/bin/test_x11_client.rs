@@ -292,6 +292,7 @@ fn main() {
     };
 
     let mut wins = vec![make(None, flag("--override-redirect"), title.as_deref())];
+    say(0, format!("xid {:x}", wins[0]));
     let mut move_on_press = false;
     let state_message = |win: u32, action: u32, a: u32, b: u32| {
         let event = ClientMessageEvent::new(32, win, atoms.net_wm_state, [action, a, b, 1, 0]);

@@ -1305,3 +1305,23 @@ async fn a_window_that_cannot_grow_fills_to_its_largest_centred() {
     // The work area is 12 to 1908 across; 600 wide, centred in it.
     settles(&isle, w.id, "filled", (660, 60, 600, 1008)).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dialog_that_grows_itself_keeps_its_middle_and_stays_on_its_screen() {
+    let mut isle = Isle::start("dialog-grows").await;
+    let client = isle.client_with(&["--app-id", "isle.test.Narrow", "--size", "200x150"]);
+    let parent = isle.wait_for_window("isle.test.Narrow").await;
+    isle.windows_proxy().await.set_box(parent.id, 1700, 400, 200, 150).await.unwrap();
+    client.wait_for("configured 200 150").await;
+    client.send("modal");
+    wait_until(|| async { isle.windows().await.len() == 2 }).await;
+    let dialog = isle.windows().await.into_iter().find(|w| w.parent == parent.id).unwrap();
+    assert_eq!((dialog.x, dialog.width), (1620, 300), "wider than its parent, kept on its screen");
+
+    client.send("w1 size 500 400");
+    wait_until(|| async {
+        let w = isle.window(dialog.id).await;
+        (w.x, w.y, w.width) == (1420, dialog.y, 500)
+    })
+    .await;
+}

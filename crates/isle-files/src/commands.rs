@@ -191,6 +191,9 @@ pub(crate) fn table(win: Win, shared: &Shared) -> Vec<Command> {
             .chord(Chord::cmd('e'))
             .enabled(ejectable.is_some()),
         Command::new("quick-look", "Quick Look", Menu::File, 2).chord(Chord::cmd('y')).enabled(has_selection),
+        Command::new("quick-look-full-screen", "Quick Look in Full Screen", Menu::File, 2)
+            .chord(Chord::cmd('y').option())
+            .enabled(has_selection),
         Command::new("summary", "Get Summary Info", Menu::File, 2)
             .chord(Chord::cmd('i').ctrl())
             .enabled(selected_count > 1),
@@ -645,6 +648,10 @@ pub(crate) fn chosen(win: Win, shared: &Rc<Shared>) {
                 "quick-look" => {
                     let selection = tab.peek().selection.clone();
                     shared.toggle_quick_look(selection, 0, crate::quicklook::Caller::Window(key));
+                }
+                "quick-look-full-screen" => {
+                    let selection = tab.peek().selection.clone();
+                    shared.quick_look_full_screen(selection, crate::quicklook::Caller::Window(key));
                 }
                 "toggle-sidebar" => sidebar.toggle(),
                 "toggle-preview" => preview.toggle(),

@@ -41,6 +41,8 @@ pub enum Action {
     FullScreen,
     /// Keep on top for the focused window, on or off.
     KeepOnTop,
+    /// The next window seen in a direction.
+    FocusDirection(crate::wm::direction::Direction),
     ZoomMenu,
     /// Along the row of desktops by a step.
     Desktop(i32),
@@ -116,6 +118,10 @@ fn action_for(id: &'static str) -> Action {
         "quit-app" => Action::QuitApp,
         "full-screen" => Action::FullScreen,
         "pin" => Action::KeepOnTop,
+        "focus-left" => Action::FocusDirection(crate::wm::direction::Direction::Left),
+        "focus-right" => Action::FocusDirection(crate::wm::direction::Direction::Right),
+        "focus-up" => Action::FocusDirection(crate::wm::direction::Direction::Up),
+        "focus-down" => Action::FocusDirection(crate::wm::direction::Direction::Down),
         "tile-left" => Action::Tile(Zone::LeftHalf),
         "tile-right" => Action::Tile(Zone::RightHalf),
         "tile-centre" => Action::Tile(Zone::Centre),
@@ -422,6 +428,7 @@ impl State {
                     self.set_keep_on_top(id, on);
                 }
             }
+            Action::FocusDirection(direction) => self.focus_direction(direction),
             Action::ZoomMenu => self.zoom_menu_by_key(),
             Action::Desktop(step) => self.step_desktop(step),
             Action::JumpDesktop(index) => self.jump_desktop(index),

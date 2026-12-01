@@ -12,6 +12,7 @@ pub mod draw;
 pub mod motion;
 pub mod geometry;
 pub mod pip;
+pub mod direction;
 mod places;
 mod tiling;
 mod zoom;

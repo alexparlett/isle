@@ -206,6 +206,13 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   glides there from the release's velocity (`Motion::moving`); with Cmd
   held it stays. The `pip` state domain keeps each screen's spot and
   size.
+- **Focus by direction.** `wm::direction` takes the centres of every
+  window shown on every screen (no dialogs, nothing minimised or hidden)
+  and picks the nearest within 45° of the direction from the focused
+  window's centre, or from the middle of the screen with focus when none
+  has it; global coordinates make the next screen part of the same
+  search. It is focused through `set_focus`, which raises it as a click
+  does.
 - **A desktop's layout.** Each desktop carries an arrangement behind
   `wm::layout::Layout` (B8): its work area, which of its windows are parked
   and which set each is in. Stacking is every desktop's by default; Stage

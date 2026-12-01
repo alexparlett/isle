@@ -894,5 +894,8 @@
   P1's sheet: the corner target's fade and spring between corners and its
   radius (it is the zone preview as drawn today), the aspect change's
   morph and crossfade, and the keyboard focus ring (no window has one
-  yet). Tested headless; not yet seen in the VM or with Chromium. Next:
-  20a.6, focus by direction.
+  yet). Tested headless; not yet seen in the VM or with Chromium. 20a.6
+  done: `focus-left`, `focus-right`, `focus-up` and `focus-down`, with no
+  chord by default and listed in Keyboard Shortcuts, focus and raise the
+  nearest window seen in a 45° cone, across screens, picture-in-picture
+  included (choice 37). Tested headless. Next: 20a.7, P15b's cuts.

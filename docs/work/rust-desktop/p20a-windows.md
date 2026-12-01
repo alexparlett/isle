@@ -282,6 +282,12 @@ Choice 34 chosen with the user 2026-12-01; 35 and 36 made while building
     keeps its size until it is resized; a new window there opens within
     that screen's limits.
 
+### Focus by direction, made while building 20a.6
+
+37. **From the screen's middle** when no window has focus; dialogs are not
+    targets, since focusing the parent reaches a modal one; ties go to the
+    nearest centre.
+
 ## The workspace
 
 - `data/protocols/isle-titlebar-v1.xml` (version 6): `get_menu` and

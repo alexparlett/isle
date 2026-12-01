@@ -102,6 +102,11 @@
   nearest corner and a throw; a Cmd drop reopened there; the chord, the
   menu and keyboard resize; a resize to the ceiling with its corner
   fixed.
+- 20a.6: `wm::direction` (the cone, unit tested) and four `focus-*`
+  actions, built in `isle-keys`, bound in `binds.rs`, listed in Keyboard
+  Shortcuts. Headless: past a minimised window to the next, raised; across
+  to the second screen and back to the nearer PiP; up and down between a
+  window and PiP; nothing above leaves focus where it is.
 
 ## 2026-11-17 (P14e)
 

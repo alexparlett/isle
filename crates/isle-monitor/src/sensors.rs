@@ -56,6 +56,7 @@ pub fn open(app: &AppHandle) {
         token: None,
         parent: None,
         float: None,
+        full_screen: false,
     };
     let window = app.open(spec, SensorsWindow);
     OPEN.with(|o| o.set(Some(window)));

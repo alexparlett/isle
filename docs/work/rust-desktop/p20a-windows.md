@@ -430,6 +430,26 @@ Package and install. With the user: a day of menus in Files and Settings
 on the host's screens; Chromium's or Vivaldi's PiP over work and under a
 game; Keep on top. Then the decisions from the next free number,
 ARCHITECTURE's How a context menu opens rewritten, this sheet's outcome.
+Decisions B154–B159 and ARCHITECTURE written before the run.
+
+The host run's checklist, with the journal read after:
+
+- [ ] A Files context menu near each screen edge, and one opened near the
+      edge between the two screens: it stays on the screen it opened on.
+- [ ] The 144 Hz bar: a menu on screen within two frames (13.9 ms) of the
+      press, by the probe for one session, or by eye if no probe.
+- [ ] A Settings pop-up near the bottom; a submenu; a press outside on
+      another window, which reaches nothing.
+- [ ] Keep on top (Window menu, or a chord bound in Keyboard Shortcuts)
+      through a desktop switch and Mission Control; hidden under a game.
+- [ ] Vivaldi's or Chromium's PiP: opens in its corner without focus;
+      dragged while playing, thrown, resized, Cmd-dropped; over a
+      full-screen app; hidden under a full-screen game, back after.
+- [ ] Focus by direction (bind `focus-*` first) across the two screens.
+- [ ] Quick Look full screen by ⌥⌘Y and back.
+- [ ] A Save panel from a narrow window, and from a game if one offers
+      one.
+- [ ] A drag cancelled by Escape, and one carried by ⌘Tab.
 
 ## Not in P20a
 

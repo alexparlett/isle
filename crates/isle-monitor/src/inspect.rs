@@ -57,6 +57,7 @@ pub fn open(app: &AppHandle, key: Key, name: &str) {
         token: None,
         parent: None,
         float: None,
+        full_screen: false,
     };
     let window = app.open(spec, Inspect { key, name: name.to_owned() });
     OPEN.with(|o| o.borrow_mut().insert(key, window));

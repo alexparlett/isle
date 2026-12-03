@@ -44,7 +44,7 @@ isle-session                      supervisor: starts the compositor in the
                                   (B82)
 
 isle                            the command line over the D-Bus API
-Apps, launched on demand        Settings, Files, Monitor, Keychain, Cleaner:
+Apps, launched on demand        Settings, Files, Monitor, Keychain, Cleaner, Store:
                                 Freya processes on isle-app and the same component
                                 library, drawn in software unless built with the
                                 GPU (B26, B94); Files also serves FileManager1,
@@ -1219,6 +1219,47 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   `isle_settings::text_of` and the settings store.
 - **The way out** (B142). `greeter::count_start` before the backend, and
   `greeter_drew` after a frame on the face's screen.
+
+## How an update runs
+
+- **The check is the compositor's** (B176). `updates.rs` schedules it on
+  the worker, half a minute after the session starts, hourly and after a
+  wake; `isle-updates::check` runs `checkupdates`, `git ls-remote` of
+  Isle's branch against the installed `isle-git`'s commit, `flatpak
+  remote-ls --updates` and `paru -Qua --mode=a`, each skipped when its tool
+  is missing, and never while a run or pacman's lock is live. `Updates1`
+  publishes the list with the System section's packages (B149).
+- **A run is a part in a unit.** `Updates1.Install` takes parts (`system`,
+  `isle`, `flathub[:id]`, `aur[:name]`, `install:` and `remove:`
+  `<catalogue>:<id>`), starts `isle update run` through `systemd-run --user
+  --collect` as `isle-update.service`, and refuses a second pacman run
+  while one is active. The run reads its tool's lines under `LC_ALL=C.UTF-8`
+  into `update.json` under the runtime directory, written whole and
+  renamed; the compositor watches the file, so a restarted compositor shows
+  a run it did not start. Stop sends the unit SIGTERM while pacman's lock
+  is free.
+- **Isle's build is paru's** (B177). The run writes its own paru config
+  with a PKGBUILD repository fetched from the branch and builds `isle-git`
+  in repository and PKGBUILD mode, the pacman calls going through pkexec
+  under Isle's `auth_admin_keep` action.
+- **A restart owed is read, not kept** (B178). `isle-updates::restart`
+  reads the module tree, the NVIDIA module's version against pacman's local
+  database and the compositor's and supervisor's `/proc/<pid>/exe`, under
+  a root the tests replace.
+
+## How Store reads its catalogues
+
+- **One model, four sources** (B179). `isle-catalog` reads AppStream's
+  collections for System and Flathub, the AUR's RPC on demand, and the
+  AppImages `isle-apps` registered; installed packages come from pacman
+  (`-Qe`, and `-Qm` for the AUR's). Store reads and plans off its window's
+  thread; icons in JPEG XL are made PNG and screenshots kept under
+  `~/.cache/isle/store/`.
+- **Get and Remove go through `Updates1`** (B180): the sheet's lists come
+  from pacman's `--print`, the AUR's info and `flatpak remote-info` run as
+  the user, then the part runs as every update does. An AUR Get fetches the
+  PKGBUILD and its install script first and marks the lines worth a look
+  (B147).
 
 ## Rules the layout enforces
 

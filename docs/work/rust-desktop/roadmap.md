@@ -389,8 +389,8 @@ P2; §2), if a screen is on the iGPU by then. v1's user units disabled. Ends
 with the host booting into the new Isle. Intent: platform.md,
 compositor.md.
 
-**P14d · Updates.** Split from P14c at the user's word (2026-11-12),
-planned and approved the same day, building: `p14d-updates.md`. The check on the compositor's
+**P14d · Updates.** Split from P14c at the user's word (2026-11-12). Done
+2026-12-03: `p14d-updates.md`, B176–B178, revised by B149 and B150. The check on the compositor's
 worker (`checkupdates`, no AUR), Isle as a paru PKGBUILD
 repository so a new commit is an update; the run as `pacman -Syu` in a
 transient user unit with one password, its progress in a file; Stop until
@@ -400,8 +400,8 @@ menu's count and restart line, the notifications, Settings › General ›
 Software Update behind a board, and `isle update`. Intent: platform.md
 Updates, apps.md Settings 12.
 
-**P14e · Store.** Planned 2026-11-17 after its board passed, building:
-`p14e-store.md`. Settings › Software Update becomes the system (CachyOS
+**P14e · Store.** Done 2026-12-03: `p14e-store.md`, B147–B150, B179 and
+B180. Settings › Software Update becomes the system (CachyOS
 with its kernel, driver, Mesa and tools; Isle); a new app, Store, on
 CachyOS Package Installer 2.0's storefront, holds apps from CachyOS,
 Flathub, the AUR and AppImages, each catalogue named where you look, with

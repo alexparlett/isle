@@ -455,7 +455,7 @@ updated, with the catalogue each comes from always named.
    installs; the same app in another catalogue; screenshots; description; optional extras ("Works
    better with"), each with its own Get and never installed for you; information.
 5. What Get installs and Remove takes is listed before the password. Get with nothing else to bring
-   starts at once. With system updates waiting, Get from CachyOS is Update and Install, and the
+   starts at once. With system updates waiting, Get from System is Update and Install, and the
    AUR waits until they are done, since pacman never does a partial upgrade.
 6. Installed switches between Apps and Packages: every package installed on purpose
    (`pacman -Qe`), with its version and catalogue, save Isle's own. An installed app's page has
@@ -470,6 +470,9 @@ updated, with the catalogue each comes from always named.
    Restart….
 8. Every run is the same machinery as Software Update's: a transient unit, one password, it
    outlives the window, Stop only outside a transaction, failures said in words.
+
+**Answered in P14e** (B147, B149, B179, B180). The system's core (base and its dependencies,
+HoldPkg, the running kernel, boot loaders, Isle's own) is never offered for removal.
 
 ## For the design process
 

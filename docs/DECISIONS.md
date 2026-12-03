@@ -2035,3 +2035,80 @@ removes its app from the apps that keep the display on. Isle's own holds
 (Keep Awake, logind, screen sharing) show by glyph. Rejected: the lid,
 battery actions and power-failure start, which stay logind's and the
 firmware's.
+
+**B176 · An update is a full upgrade in a unit of its own, with one
+password.** Built in P14d, revised by B149. The compositor checks on the
+worker, half a minute after login, hourly, after waking, on Check Now and
+after every run (`updates.check`, on by default): `checkupdates` against a
+temporary copy of the sync databases, Isle's commit against `git
+ls-remote` of its branch, and for Store Flathub's `remote-ls --updates`
+and the AUR's `paru -Qua`; a failed check keeps the last good list and
+says why. The system's run is `pkexec pacman -Syu`, every question taking
+its default; nothing installs without the full upgrade. Every run is
+`isle update run` in a transient user unit (`isle-update.service`), so it
+outlives Settings, Store and the compositor, writing
+`$XDG_RUNTIME_DIR/isle/update.json` whole on every change, which the
+compositor watches and publishes on `Updates1` and `isle update`. Isle's
+polkit action for pacman (`auth_admin_keep`) makes one password cover a
+run's every call. Exit codes decide: pkexec's refusal is "Permission was
+not given", any other failure takes pacman's or paru's last `error:` line.
+Stop ends a download or a build and is refused while a transaction holds
+the lock; a lock with no pacman running is said as one an unfinished
+install left. Rejected: downloading in the background (pacman's cache is
+root's), Stop during a transaction, a run as a child of its window.
+
+**B177 · Isle updates as a package from its branch, through paru.** Built
+in P14d. `isle-git` is not in the AUR, so `isle update run` writes a paru
+config of its own under `~/.cache/isle/updates/`, including the user's,
+with a PKGBUILD repository holding `pkg/arch/PKGBUILD` fetched from the
+branch it builds (one shallow blob-less fetch), else the copy compiled
+in. With Isle's commit waiting, paru runs the system's upgrade instead, in
+repository and PKGBUILD mode with `isle-git` named, which never looks at
+the AUR. The build's cargo target sits beside the PKGBUILD, so an update
+rebuilds only what changed. A terminal's `paru -Syu` leaves Isle alone;
+the running compositor keeps its build until the next sign-in. Rejected: a
+section in `/etc/paru.conf` (a `Url` repository builds the default branch,
+a `Path` under `/usr/share` cannot be built in), and Isle building or
+installing itself beside paru.
+
+**B178 · A restart owed is computed, and said until the restart.** Built
+in P14d. The compositor reads three reasons at start, after each run and
+hourly: the running kernel's module tree gone, the loaded NVIDIA module not
+the installed `nvidia-utils`, a running compositor or `isle-session`
+replaced on disk. Nothing is stored, so a terminal's upgrade raises it too.
+It is said by the island's `arrows-clockwise`, the system menu's "Restart
+to finish updating…", "Update installed" with Restart…, Store's Updates and
+Software Update; Restart… is the session dialog's restart for every
+reason. Isle never restarts itself. "Couldn't install updates" with Show
+Details… is posted for a failed or refused run; nothing is posted for
+updates becoming available.
+
+**B179 · Store names the catalogue of everything it shows.** Built in
+P14e, revised by B149. Store (`isle-store`) is a Freya app on Files'
+window and sidebar pattern over four catalogues behind `isle-catalog`:
+System and Flathub from AppStream (`archlinux-appstream-data`, Flathub's
+appstream through `flatpak`), where an app is a component with a desktop
+entry and a library or tool is never listed as one; the AUR through its
+RPC, with its own facts and a warning that nothing there is checked; and
+the AppImages Isle registered from `~/Applications`, updated from their
+own update information through `appimageupdatetool`. Every app wears its
+catalogue's badge, search is grouped by catalogue, and each catalogue has
+a page saying who stands behind it. Discover is a list Isle ships with
+daily rows by category; Browse is AppStream's categories. Flathub installs
+name their installation, AUR installs take their dependencies from the
+repositories and ask one password, and Store's runs post notes in its own
+name. Rejected: snap, ratings, accounts and downgrades.
+
+**B180 · What an install brings and a removal takes is said first.** Built
+in P14e. Get lists the packages an app brings, with versions and sizes
+(`pacman -S --print`, the AUR's info, `flatpak remote-info`), before the
+password; an app that brings nothing starts at once. With system updates
+waiting, Get from System is Update and Install (`pacman -Syu --needed`)
+and the AUR waits until they are done, since pacman never does a partial
+upgrade. Remove lists what goes (`pacman -Rs --print`) and runs `pacman
+-Rns`, keeping changed settings as `.pacsave`; a package another needs is
+refused, naming it, and the system's core (base and its dependencies,
+HoldPkg, the running kernel, boot loaders, `isle-git`) is never offered for
+removal, nor a package whose removal would take one. Flathub's removal
+keeps the app's data; an AppImage goes to the Trash. Optional extras are
+offered on the app's page, never installed for you.

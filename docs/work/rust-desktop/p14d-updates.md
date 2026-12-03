@@ -367,3 +367,29 @@ providers). Background downloads.
   library the upgrade replaced (`updates-2026.md` §7); pacman only warns.
 - An Isle build is long and heavy; a game started mid-run competes with
   cargo. ananicy's rules already cover cargo and rustc on CachyOS.
+
+## Outcome
+
+Built and walked in the VM on 2026-11-12 in phases 14d.0–14d.7; the user
+counted the host run (14d.8) as passed on 2026-12-03 without its checklist
+recorded, so the host's 470-update run and a full Isle rebuild there have
+no result of their own. B176–B178 record the decisions, with B149 and B150
+revising where updates show; ARCHITECTURE has How an update runs.
+Differences from the plan:
+
+- **No AUR in Software Update** (2026-11-15, the user's word): the run is
+  `pkexec pacman -Syu`, paru running it only when Isle's commit waits, in
+  repository and PKGBUILD mode. Store brought the AUR back for apps (P14e).
+- **No setup step; a paru config of Isle's own** (choice 4 revised), and
+  since 2026-11-22 the PKGBUILD is fetched from the branch it builds, so an
+  app added since the installed build (Store) is built too.
+- **The system's updates moved to Store** (B149); Software Update keeps
+  Isle's build, the restart owed and automatic checks. The island shows
+  waiting updates and Control Centre's module opens them, with no page
+  (B150).
+- **The first check is half a minute after login,** not five minutes, and
+  waking starts the hourly timer over, since it stood still through sleep.
+- **A pacman lock with no pacman running** is said as one an unfinished
+  install left.
+- **`Updates1` signals once** with a JSON status, as `Focus1`; no
+  per-package states, counts and lines instead.

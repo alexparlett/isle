@@ -1,5 +1,16 @@
 # Progress
 
+## 2026-12-03 (P14d, P14e)
+
+- 14d.8 and 14e.8, the close: the user counted both host runs as passed.
+  B176 (the check and the run), B177 (Isle's build through paru), B178
+  (restart owed), B179 (Store's catalogues), B180 (what Get brings and
+  Remove takes). ARCHITECTURE gains How an update runs and How Store reads
+  its catalogues, and Store among the apps; `platform.md` Updates and
+  `apps.md` Store answered. `isle-updates`' check header no longer says
+  the AUR is never looked at. Both sheets end with their outcomes; the
+  roadmap and `state.md` mark them done.
+
 ## 2026-12-03 (P20h)
 
 - 20h.9, the close: the user counted the host run as passed. B172 (the two

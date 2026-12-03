@@ -219,3 +219,32 @@ chooser (CachyOS's Kernel Manager). Firmware (fwupd).
   AUR page and Get, and never builds without the password asked for the
   install.
 - `flatpak` and AppImage update tools are not installed by default.
+
+## Outcome
+
+Built and walked in the VM on 2026-11-17 in phases 14e.0–14e.7, and
+reshaped on the host through 2026-11-23; the user counted the host run
+(14e.8) as passed on 2026-12-03 without its acceptance bars recorded.
+B179 and B180 record the decisions; B147–B150 the changes made after the
+build. ARCHITECTURE has How Store reads its catalogues. Differences from
+the plan:
+
+- **Store updates the system** (B149), revising choices 1–3: Updates leads
+  with a System section, its packages under a disclosure triangle;
+  Software Update keeps Isle. The CachyOS catalogue and badge are called
+  System.
+- **CachyOS's Package Installer** was kept beside Store (B147), then
+  removed with CachyOS's other front ends (B148); from it Store took the
+  review of an AUR package's PKGBUILD and install script before a build.
+- **Installed switches between Apps and Packages** (`pacman -Qe`, save
+  `isle-git`); the AUR's page lists its tools too; an app page has
+  Remove… beside Open.
+- **The system's core is never offered for removal,** nor a package whose
+  removal would take one.
+- **AppImages** are registered only as `*.AppImage`, listed in Updates
+  only when a newer build is found, and an installed one's page offers
+  Open and Move to Trash.
+
+Not walked: an AppImage update (its tool was held back in the guest).
+The guest has no multilib, so AUR packages needing lib32 could not
+install there.

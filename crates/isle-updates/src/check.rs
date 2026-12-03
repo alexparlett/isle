@@ -1,5 +1,5 @@
-//! What is waiting: `checkupdates` for the repositories, and Isle's commit against `git
-//! ls-remote` of its PKGBUILD's branch. The AUR is never looked at.
+//! What is waiting: `checkupdates` for the repositories, Isle's commit against `git ls-remote`
+//! of its PKGBUILD's branch, and Flathub's and the AUR's packages for Store.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

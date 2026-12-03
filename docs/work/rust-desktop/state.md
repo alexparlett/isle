@@ -867,6 +867,11 @@
   and Back lines up with the page.
 - 2026-11-23: an installed AppImage's page shows Open and Move to Trash, not
   Get (AppImages were taken for System packages).
+- P14d and P14e are done (2026-12-03): the user counted both host runs as
+  passed, their checklists unrecorded. B176–B178 (updates) and B179–B180
+  (Store) recorded beside B147–B150; ARCHITECTURE has How an update runs
+  and How Store reads its catalogues; `platform.md` and `apps.md` follow;
+  both sheets end with their outcomes.
 - 2026-11-29: P20a tightened with the user and building. Menus leave their
   window by route A (the shell draws the app's DBusMenu tree) or route B (a
   window per menu), 20a.1's spike deciding, A on a tie; the titlebar

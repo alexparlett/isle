@@ -666,7 +666,8 @@ D83: what Isle calls arrives with Isle.
 The system updates from Store and Isle from Settings › Software Update
 (B149), without a terminal, and a needed restart is said out loud.
 
-1. Updates are checked hourly against a temporary copy of the sync database.
+1. Updates are checked half a minute after login, hourly and after waking,
+   against a temporary copy of the sync database.
    A new commit on Isle's git source counts as an update to Isle (B29).
    The AUR is checked for Store; Software Update builds nothing from it.
 2. An update is `pacman -Syu` through pkexec. With Isle's commit waiting,
@@ -689,6 +690,12 @@ The system updates from Store and Isle from Settings › Software Update
 
 **v1 lessons kept.** D46, D47, D78, D81, D83. D84 and D86: a process running
 replaced code must be restarted.
+
+**Answered in P14d and P14e** (B176–B180, B149, B150). The check is the
+compositor's, on the worker; one polkit action at `auth_admin_keep` gives
+one password a run; Isle's build runs on a paru config of Isle's own with
+the PKGBUILD fetched from its branch; Store's installs and removals are
+parts of the same run.
 
 ### Login Items and session restore
 

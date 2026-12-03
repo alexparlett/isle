@@ -305,6 +305,37 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   (B45). Isle's own keys (paste, emoji) are aimed at a window by id and
   sent as that app's own chord or typed through a keymap made for them.
 
+## How a text field edits
+
+- **Two buffers, one set of chords (B160).** A field whose text is not a
+  secret is `isle_ui::TextField`, Freya's editor in Isle's tokens;
+  `SearchField` is its search look. A field the program owns is an
+  `isle_ui::edit::EditText`, a wiped buffer: `isle_ui::Field` (prompts and
+  the secrets in Keychain and Files), the lock and greeter, Spotlight's
+  query and the widget gallery's search. `isle_ui::edit::read` is the one
+  table of which chord makes which edit; every `EditText` field reads its
+  keys through it, and Freya's editor follows the same chords.
+- **Where the chords come from.** An app's window calls
+  `isle_ui::use_mac_editing`, which puts `TargetPlatform::MacOs` in the
+  window's root context, where Freya's editor reads it: Cmd is Meta, Option
+  is Alt and Control takes the Emacs motions. The shell's surfaces stay on
+  Freya's own platform and get keys translated (B21), which
+  `edit::from_freya` reads back as the Mac chords. The compositor's fields
+  (lock, Spotlight, the gallery) read the physical chord.
+- **The app's chords.** A focused field keeps typing and the edits
+  (`edit::field_keeps`); any other Cmd or Control chord, as Cmd+Q or Cmd+W,
+  goes on to the window's commands.
+- **The pointer.** Freya's editor places the caret, drags a selection and
+  takes a word or the line on a double or triple click. `Field` does the
+  same on its paragraph, a double click taking a secret whole.
+- **Drawing.** A field Isle edits itself draws its line with
+  `isle_ui::text::edited`, one paragraph with Freya's caret and highlight,
+  on a holder that lasts across renders: without one Freya has no layout to
+  draw a moved caret or selection from.
+- **The test.** `isle-ui`'s `mac_editing` runs one script of chords through
+  `TextField`, `SearchField` and `Field`, each set up as an app sets up its
+  window.
+
 ## How the top of the screen works
 
 - **The wallpaper is a render element.** Each output draws its background
@@ -1183,7 +1214,8 @@ How Isle is installed.
   restored on unwind (alexparlett/freya#10), and accessibility nodes built
   only while a screen reader listens with the software driver's alpha, on
   softbuffer's unreleased `AlphaMode` pinned by revision
-  (alexparlett/freya#11, B98). A git-ignored
+  (alexparlett/freya#11, B98), and the Mac's Control motions in a text field
+  with nothing typed on a Cmd or Control chord (B160). A git-ignored
   `.cargo/config.toml` may patch it to a local checkout while working on
   the fork.
 

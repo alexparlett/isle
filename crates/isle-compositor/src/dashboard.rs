@@ -105,7 +105,7 @@ pub struct Open {
 pub struct Gallery {
     /// Installed, Yours, Browse.
     pub section: usize,
-    pub query: String,
+    pub query: isle_ui::edit::EditText,
     /// It has the keyboard: typing searches, arrows choose.
     pub focused: bool,
     pub selected: usize,
@@ -949,7 +949,7 @@ impl Isle {
                 let view = self.gallery_view(open.unwrap(), g);
                 serde_json::json!({
                     "section": g.section,
-                    "query": g.query,
+                    "query": g.query.as_str(),
                     "focused": g.focused,
                     "details": g.details,
                     "told": g.told,
@@ -1400,11 +1400,11 @@ impl State {
             }
             return false;
         }
+        if self.gallery_key(sym, code, mods) {
+            return true;
+        }
         if mods.ctrl {
             return false;
-        }
-        if !mods.cmd && !mods.option && self.gallery_key(sym, code, mods.shift) {
-            return true;
         }
         let open = self.isle.dashboard.open.as_ref().unwrap();
         let edit = open.edit;
@@ -2385,7 +2385,7 @@ const GROUPS: [&str; 6] = ["Time and calendar", "Weather", "Media", "System", "D
 impl Isle {
     /// The items a gallery section lists, as (heading, keys).
     fn gallery_groups(&self, open: &Open, g: &Gallery) -> Vec<(String, Vec<String>)> {
-        let query = g.query.to_lowercase();
+        let query = g.query.as_str().to_lowercase();
         let matches = |name: &str| query.is_empty() || name.to_lowercase().contains(&query);
         let mut out: Vec<(String, Vec<String>)> = Vec::new();
         match g.section {
@@ -2512,13 +2512,15 @@ impl Isle {
             })
             .collect();
         let note = (groups.is_empty()).then(|| match (g.section, g.query.is_empty()) {
-            (_, false) => format!("No widgets match “{}”", g.query),
+            (_, false) => format!("No widgets match “{}”", g.query.as_str()),
             (1, true) => "Your own widgets go in ~/.config/isle/widgets.".to_owned(),
             _ => "Nothing here yet.".to_owned(),
         });
         GalleryView {
             section: g.section,
-            query: g.query.clone(),
+            query: g.query.as_str().to_owned(),
+            caret: g.query.caret(),
+            selection: g.query.selection(),
             focused: g.focused,
             details: g.details.as_ref().map(|key| self.details_view(key)),
             groups,
@@ -2796,8 +2798,10 @@ impl State {
         self.put_dashboard_frame();
     }
 
-    /// Keys while the gallery has the keyboard; true when taken.
-    fn gallery_key(&mut self, sym: u32, code: u32, shift: bool) -> bool {
+    /// Keys while the gallery has the keyboard; true when taken. Its search edits as every text
+    /// field does; the plain arrows choose a widget.
+    fn gallery_key(&mut self, sym: u32, code: u32, mods: isle_keys::chord::Mods) -> bool {
+        use isle_ui::edit::{self, Edit, Held, Press};
         use smithay::input::keyboard::keysyms;
         let count = self.gallery_keys().len();
         let Some(g) = self.isle.dashboard.open.as_mut().and_then(|o| o.gallery.as_mut()) else {
@@ -2806,24 +2810,25 @@ impl State {
         if !g.focused {
             return false;
         }
+        let plain = !mods.cmd && !mods.option && !mods.ctrl;
         match sym {
-            keysyms::KEY_Escape if g.details.is_some() => g.details = None,
-            keysyms::KEY_Escape => return false,
-            keysyms::KEY_Tab => g.focused = false,
-            keysyms::KEY_BackSpace => {
-                g.query.pop();
-                g.selected = 0;
+            keysyms::KEY_Escape if plain && g.details.is_some() => g.details = None,
+            keysyms::KEY_Escape if plain => return false,
+            keysyms::KEY_Tab if plain => g.focused = false,
+            keysyms::KEY_Left | keysyms::KEY_Up if plain && !mods.shift => {
+                g.selected = g.selected.saturating_sub(1)
             }
-            keysyms::KEY_Left | keysyms::KEY_Up => g.selected = g.selected.saturating_sub(1),
-            keysyms::KEY_Right | keysyms::KEY_Down => g.selected = (g.selected + 1).min(count.saturating_sub(1)),
-            keysyms::KEY_Return | keysyms::KEY_KP_Enter => {
+            keysyms::KEY_Right | keysyms::KEY_Down if plain && !mods.shift => {
+                g.selected = (g.selected + 1).min(count.saturating_sub(1))
+            }
+            keysyms::KEY_Return | keysyms::KEY_KP_Enter if plain => {
                 let selected = g.selected;
                 if let Some(key) = self.gallery_keys().get(selected).cloned() {
                     self.gallery_add(&key);
                 }
                 return true;
             }
-            keysyms::KEY_Menu | keysyms::KEY_F10 if sym == keysyms::KEY_Menu || shift => {
+            keysyms::KEY_Menu | keysyms::KEY_F10 if plain && (sym == keysyms::KEY_Menu || mods.shift) => {
                 let selected = g.selected;
                 let Some(key) = self.gallery_keys().get(selected).cloned() else {
                     return true;
@@ -2833,22 +2838,63 @@ impl State {
                 self.isle.dashboard.open.as_mut().unwrap().menu =
                     Some(Menu { on: Some(format!("gallery:{key}")), at: (x + w / 2.0, y + 48.0), by_key: true });
             }
-            keysyms::KEY_space if g.query.is_empty() => {
+            keysyms::KEY_space if plain && g.query.is_empty() => {
                 let selected = g.selected;
                 let key = self.gallery_keys().get(selected).cloned();
                 if let Some(g) = self.isle.dashboard.open.as_mut().and_then(|o| o.gallery.as_mut()) {
                     g.details = key;
                 }
             }
-            _ => match self.typed_text(code).filter(|t| !t.chars().any(char::is_control)) {
-                Some(text) => {
-                    if let Some(g) = self.isle.dashboard.open.as_mut().and_then(|o| o.gallery.as_mut()) {
-                        g.query.push_str(&text);
-                        g.selected = 0;
+            _ => {
+                let typed = smithay::input::keyboard::Keysym::new(sym).key_char().map(String::from);
+                let press = match sym {
+                    keysyms::KEY_Left => Press::Left,
+                    keysyms::KEY_Right => Press::Right,
+                    keysyms::KEY_Up => Press::Up,
+                    keysyms::KEY_Down => Press::Down,
+                    keysyms::KEY_Home => Press::Home,
+                    keysyms::KEY_End => Press::End,
+                    keysyms::KEY_BackSpace => Press::Backspace,
+                    keysyms::KEY_Delete => Press::Delete,
+                    _ => match &typed {
+                        Some(c) => Press::Char(c),
+                        None => return false,
+                    },
+                };
+                let held = Held { cmd: mods.cmd, option: mods.option, ctrl: mods.ctrl, shift: mods.shift };
+                let before = g.query.as_str().to_owned();
+                match edit::read(press, held) {
+                    Some(Edit::Paste) => {
+                        self.read_clipboard_text(|state, text| {
+                            let line = text.as_deref().and_then(|t| t.lines().next()).unwrap_or("").to_owned();
+                            if let Some(g) = state.isle.dashboard.open.as_mut().and_then(|o| o.gallery.as_mut()) {
+                                g.query.insert(line.chars().filter(|c| !c.is_control()));
+                                g.selected = 0;
+                            }
+                            state.put_dashboard_frame();
+                        });
+                        return true;
                     }
+                    Some(Edit::Copy | Edit::Cut) => return false,
+                    Some(edit) => {
+                        g.query.apply(edit, false);
+                    }
+                    None if edit::types(held) => match self.typed_text(code) {
+                        Some(text) => {
+                            if let Some(g) = self.isle.dashboard.open.as_mut().and_then(|o| o.gallery.as_mut()) {
+                                g.query.insert(text.chars());
+                            }
+                        }
+                        None => return false,
+                    },
+                    None => return false,
                 }
-                None => return false,
-            },
+                if let Some(g) = self.isle.dashboard.open.as_mut().and_then(|o| o.gallery.as_mut())
+                    && g.query.as_str() != before
+                {
+                    g.selected = 0;
+                }
+            }
         }
         self.put_dashboard_frame();
         true

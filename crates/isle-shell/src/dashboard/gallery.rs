@@ -38,6 +38,47 @@ pub(super) fn view(theme: &Theme, g: &GalleryView, actions: &Actions) -> Element
         .into_element()
 }
 
+/// The search's text with its caret, or its selection, while it has the keyboard.
+#[derive(PartialEq)]
+struct QueryLine {
+    view: GalleryView,
+}
+
+impl Component for QueryLine {
+    fn render(&self) -> impl IntoElement {
+        let theme = &*isle_ui::use_theme();
+        let t = &theme.tokens;
+        let g = &self.view;
+        let holder = use_state(ParagraphHolder::default);
+        let (ink, ink_2) = (colour(t.colour_text), colour(t.colour_text_2));
+        if g.query.is_empty() {
+            let caret = rect()
+                .width(Size::px(1.5))
+                .height(Size::px(t.type_style_body_line))
+                .background(ink);
+            return rect()
+                .horizontal()
+                .cross_align(Alignment::Center)
+                .maybe_child(g.focused.then_some(caret))
+                .child(text::line(theme, text::Style::Body, ink_2, "Search widgets"))
+                .into_element();
+        }
+        let (size, height, weight) = text::metrics(theme, text::Style::Body);
+        text::edited(
+            theme,
+            holder.read().clone(),
+            &g.query,
+            ink,
+            g.focused.then_some(g.caret),
+            g.selection.clone().filter(|_| g.focused),
+        )
+        .font_size(size)
+        .line_height(height / size)
+        .font_weight(weight as i32)
+        .into_element()
+    }
+}
+
 fn list(theme: &Theme, g: &GalleryView, inner: f32, actions: &Actions) -> Element {
     let t = &theme.tokens;
     let (ink, ink_2) = (colour(t.colour_text), colour(t.colour_text_2));
@@ -54,11 +95,7 @@ fn list(theme: &Theme, g: &GalleryView, inner: f32, actions: &Actions) -> Elemen
         .a11y_role(AccessibilityRole::SearchInput)
         .a11y_alt("Search widgets")
         .child(Glyph::new("magnifying-glass", 12., ink_2))
-        .child(if g.query.is_empty() {
-            text::line(theme, text::Style::Body, ink_2, "Search widgets")
-        } else {
-            text::line(theme, text::Style::Body, ink, g.query.clone())
-        });
+        .child(QueryLine { view: g.clone() });
     let segments = rect()
         .width(Size::fill())
         .height(Size::px(t.size_control))

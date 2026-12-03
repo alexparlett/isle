@@ -681,5 +681,8 @@ fn a_passphrase_field_takes_a_click_and_keys() {
         test.press_key(Key::Character(c.into()));
     }
     poll(&mut test, 3);
-    assert!(labels(&test).iter().any(|l| l == "•••"), "{:?}", labels(&test));
+    let dots = test.find_many(|_, element| {
+        Paragraph::try_downcast(element).map(|p| p.spans.iter().map(|s| s.text.to_string()).collect::<String>())
+    });
+    assert!(dots.iter().any(|t| t == "•••"), "{dots:?}");
 }

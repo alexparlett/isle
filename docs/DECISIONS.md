@@ -1800,3 +1800,25 @@ portal's `x11:` parent handles resolve to the Xwayland window, so an Open
 or Save panel from an X11 game floats over it. Escape cancels a drag at its
 source; ⌘Tab carries one into the app brought forward. Rejected: a
 full-screen Space for Quick Look (macOS keeps it over Finder).
+
+**B160 · One way to edit text.** Text selection kept breaking one field at
+a time, and each fix was a patch to that field. Isle had five editors with
+four chord tables: Freya's editor under `TextField`, `SearchField` and the
+banners' reply; `isle_ui::Field`; the lock's field; Spotlight's query; and
+the widget gallery's search, which took typing and Backspace only. In
+every app the Mac chords were dead: `isle-app` provided
+`TargetPlatform::MacOs` in its frame's scope, and Freya reads the platform
+from the window's root, so the editor ran as Linux and Cmd+A typed "a".
+The tests passed because they provided it at the root. Now an app calls
+`isle_ui::use_mac_editing`, which puts it at the root, and the test helper
+calls the same function. Freya's editor (the fork) takes Control+A, E, B,
+F, P, N, H, D and K as a Mac does and types nothing on a Cmd or Control
+chord. `isle_ui::edit::read` is the one table for the fields Isle edits
+itself, and Field, the lock, Spotlight and the gallery all read through
+it; Spotlight and the gallery get a real selection, and `Field` the
+pointer. `SearchField` and the banners' reply are `TextField`s. A focused
+field had also kept every key from its window, so Cmd+Q, Cmd+W and Cmd+,
+did nothing while one had focus; it now keeps only typing and the edits.
+One conformance test runs every chord through each kind of field. Rejected:
+fixing the Settings search alone, and making a sixth editor to replace
+Freya's, which would lose its IME, undo and pointer handling.

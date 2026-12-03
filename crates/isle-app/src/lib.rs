@@ -220,7 +220,7 @@ pub fn provide_for_tests(desktop_values: BTreeMap<String, Value>) -> Desktop {
     let worker = use_provide_context(Worker::start);
     use_provide_context(|| SessionBus(None));
     use_provide_context(|| Chrome(Rc::default()));
-    use_provide_context(|| TargetPlatform::MacOs);
+    isle_ui::use_mac_editing();
     use_provide_context(isle_ui::GlassShapes::default);
     let theme = use_provide_context(|| ThemeContext(State::create(shipped_theme())));
     use_provide_theme(|| window::freya_theme_of(&theme.0.peek()));

@@ -4,11 +4,15 @@
 use std::{cell::RefCell, fmt, rc::Rc};
 
 use freya::{clipboard::Clipboard, prelude::*};
+use freya_core::{
+    elements::paragraph::ParagraphCursorExt,
+    events_combos::{EventsCombos, PressEventType},
+};
 use zeroize::Zeroizing;
 
 use crate::{
     Glyph, colour,
-    edit::{EditText, To},
+    edit::{self, Edit, EditText, Press},
     text, use_theme,
 };
 
@@ -160,93 +164,45 @@ impl Component for Field {
             self.on_change.clone(),
             self.on_paste.clone(),
         );
-        // Isle's apps take Cmd as Meta; the shell's surfaces get it translated to Ctrl (B21).
-        let mac = try_consume_context::<TargetPlatform>().unwrap_or_else(TargetPlatform::get)
-            == TargetPlatform::MacOs;
-        let (primary, word) = if mac {
-            (Modifiers::META, Modifiers::ALT)
-        } else {
-            (Modifiers::CONTROL, Modifiers::CONTROL)
-        };
         let mut on_key = move |e: Event<KeyboardEventData>| {
             if !enabled {
                 return;
             }
-            let mods = e.modifiers;
-            let cmd = mods.contains(primary);
-            let shift = mods.contains(Modifiers::SHIFT);
-            // The Emacs keys reach Isle's apps as Ctrl; the shell has them translated.
-            let emacs = mac && mods.contains(Modifiers::CONTROL) && !cmd;
-            let along = |plain: To, by_word: To, line: To| {
-                if mac && cmd {
-                    line
-                } else if mods.contains(word) {
-                    by_word
-                } else {
-                    plain
+            // An app takes Cmd as Meta; the shell's surfaces get it translated (B21, B144).
+            let mac = TargetPlatform::get() == TargetPlatform::MacOs;
+            if e.key == Key::Named(NamedKey::Enter) {
+                if let Some(f) = &on_submit {
+                    f.call(());
                 }
+                return;
+            }
+            let Some((press, held)) = edit::from_freya(&e.key, e.modifiers, mac) else {
+                return;
             };
             let mut field = text.borrow_mut();
             let before = field.revision();
-            match &e.key {
-                Key::Named(NamedKey::ArrowLeft) => {
-                    field.move_caret(along(To::Left, To::WordLeft, To::Start), secure, shift)
-                }
-                Key::Named(NamedKey::ArrowRight) => {
-                    field.move_caret(along(To::Right, To::WordRight, To::End), secure, shift)
-                }
-                Key::Named(NamedKey::ArrowUp | NamedKey::Home) => {
-                    field.move_caret(To::Start, secure, shift)
-                }
-                Key::Named(NamedKey::ArrowDown | NamedKey::End) => {
-                    field.move_caret(To::End, secure, shift)
-                }
-                Key::Named(NamedKey::Backspace) => {
-                    field.delete(along(To::Left, To::WordLeft, To::Start), secure)
-                }
-                Key::Named(NamedKey::Delete) => {
-                    field.delete(along(To::Right, To::WordRight, To::End), secure)
-                }
-                Key::Named(NamedKey::Enter) => {
+            match (edit::read(press, held), press) {
+                (Some(Edit::Paste), _) => {
                     drop(field);
-                    if let Some(f) = &on_submit {
-                        f.call(());
-                    }
-                    return;
-                }
-                Key::Character(c) if emacs => match c.to_lowercase().as_str() {
-                    "a" => field.move_caret(To::Start, secure, false),
-                    "e" => field.move_caret(To::End, secure, false),
-                    "b" => field.move_caret(To::Left, secure, false),
-                    "f" => field.move_caret(To::Right, secure, false),
-                    "h" => field.delete(To::Left, secure),
-                    "d" => field.delete(To::Right, secure),
-                    "k" => field.delete(To::End, secure),
-                    _ => {}
-                },
-                Key::Character(c) if cmd => match c.to_lowercase().as_str() {
-                    "a" => field.select_all(),
-                    "v" => {
-                        drop(field);
-                        match &on_paste {
-                            Some(f) => f.call(()),
-                            None => {
-                                if let Ok(pasted) = Clipboard::get() {
-                                    paste_into(&text, &Zeroizing::new(pasted));
-                                }
+                    match &on_paste {
+                        Some(f) => f.call(()),
+                        None => {
+                            if let Ok(pasted) = Clipboard::get() {
+                                paste_into(&text, &Zeroizing::new(pasted));
                             }
                         }
-                        field = text.borrow_mut();
                     }
-                    // Copy and cut are never offered.
-                    _ => {}
-                },
-                Key::Character(c)
-                    if !mods.intersects(Modifiers::CONTROL | Modifiers::META | Modifiers::ALT) =>
-                {
+                    field = text.borrow_mut();
+                }
+                // Copy and cut are never offered.
+                (Some(Edit::Copy | Edit::Cut), _) => {}
+                (Some(edit), _) => {
+                    field.apply(edit, secure);
+                }
+                (None, Press::Char(c)) if edit::types(held) => {
                     field.insert(c.chars().filter(|c| !c.is_control()));
                 }
-                _ => {}
+                (None, _) => {}
             }
             let changed = field.revision() != before;
             drop(field);
@@ -263,56 +219,97 @@ impl Component for Field {
         } else {
             colour(t.colour_text_disabled)
         };
-        let shown: Vec<char> = if self.secret && !self.shown {
-            vec!['•'; content.chars()]
+        let shown: String = if self.secret && !self.shown {
+            "•".repeat(content.chars())
         } else {
-            content.as_str().chars().collect()
+            content.as_str().to_owned()
         };
-        let caret = (focused && enabled).then(|| {
-            rect()
-                .width(Size::px(1.5))
-                .height(Size::px(16.))
-                .background(colour(t.colour_text))
-                .into_element()
-        });
-        let mono = self.mono;
-        let run = |range: std::ops::Range<usize>, selected: bool| {
-            (!range.is_empty()).then(|| {
-                let typed: String = shown[range].iter().collect();
-                let line = if mono {
-                    label()
-                        .font_family("JetBrains Mono")
-                        .font_size(t.type_style_body_size)
-                        .color(ink)
-                        .max_lines(1)
-                        .text(typed)
-                } else {
-                    text::line(&theme, text::Style::Body, ink, typed)
-                };
-                rect()
-                    .maybe(selected, |el| {
-                        el.background(
-                            colour(t.colour_accent).with_a((t.selection_mix * 255.) as u8),
-                        )
+        let selection = content.selection().filter(|_| focused);
+        let caret = (focused && enabled).then(|| content.caret());
+        drop(content);
+        let (size, height, weight) = text::metrics(&theme, text::Style::Body);
+        let holder = use_state(ParagraphHolder::default);
+        // The paragraph's origin on screen while a press is held, and whether the pointer has
+        // left the press, after which it drags a selection.
+        let mut dragging = use_state(|| None::<(CursorPoint, bool)>);
+        let at = move |shown: &str, location: CursorPoint| -> Option<usize> {
+            let holder = holder.peek();
+            let inner = holder.0.borrow();
+            let inner = inner.as_ref()?;
+            let scale = inner.scale_factor;
+            let unit = inner
+                .paragraph
+                .cursor_index_at_point((location.x * scale, location.y * scale));
+            let mut seen = 0;
+            Some(
+                shown
+                    .chars()
+                    .take_while(|c| {
+                        seen += c.len_utf16();
+                        seen <= unit
                     })
-                    .child(line)
-                    .into_element()
+                    .count(),
+            )
+        };
+        let line = text::edited(&theme, holder.read().clone(), &shown, ink, caret, selection)
+            .width(Size::fill())
+            .font_size(size)
+            .line_height(height / size)
+            .font_weight(weight as i32)
+            .maybe(self.mono, |el| el.font_family("JetBrains Mono"))
+            .on_pointer_down({
+                let (text, shown) = (self.text.clone(), shown.clone());
+                move |e: Event<PointerEventData>| {
+                    if !enabled {
+                        return;
+                    }
+                    e.stop_propagation();
+                    a11y.request_focus();
+                    let location = e.element_location();
+                    let Some(at) = at(&shown, location) else {
+                        return;
+                    };
+                    let shift = match e.data() {
+                        PointerEventData::Mouse(m) => m.modifiers.contains(Modifiers::SHIFT),
+                        PointerEventData::Touch(_) => false,
+                    };
+                    let mut field = text.borrow_mut();
+                    match EventsCombos::<()>::pressed(location) {
+                        PressEventType::Double => field.select_word(at, secure),
+                        PressEventType::Triple | PressEventType::Quadruple => field.select_all(),
+                        PressEventType::Single => field.place(at, shift),
+                    }
+                    drop(field);
+                    dragging.set(Some((e.global_location() - location.to_vector(), false)));
+                    *version.write() += 1;
+                }
             })
-        };
-        let line = rect().horizontal().cross_align(Alignment::Center);
-        // The caret only where nothing is selected, as on a Mac.
-        let line = match content.selection() {
-            Some(range) => line
-                .maybe_child(run(0..range.start, false))
-                .maybe_child(run(range.clone(), true))
-                .maybe_child(run(range.end..shown.len(), false)),
-            None => {
-                let at = content.caret().min(shown.len());
-                line.maybe_child(run(0..at, false))
-                    .maybe_child(caret)
-                    .maybe_child(run(at..shown.len(), false))
-            }
-        };
+            .on_global_pointer_move({
+                let (text, shown) = (self.text.clone(), shown.clone());
+                move |e: Event<PointerEventData>| {
+                    let Some((origin, left)) = *dragging.peek() else {
+                        return;
+                    };
+                    let location = (e.global_location() - origin).to_point();
+                    // A twitch inside a double click keeps the word it took.
+                    if !left {
+                        if !EventsCombos::<()>::moved(location) {
+                            return;
+                        }
+                        dragging.set(Some((origin, true)));
+                    }
+                    if let Some(at) = at(&shown, location) {
+                        text.borrow_mut().place(at, true);
+                        *version.write() += 1;
+                    }
+                }
+            })
+            .on_global_pointer_up(move |_| {
+                if dragging.peek().is_some() {
+                    EventsCombos::<()>::released();
+                    dragging.set(None);
+                }
+            });
         let edge = if self.error {
             Border::new()
                 .fill(colour(t.colour_danger))

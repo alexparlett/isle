@@ -1,9 +1,9 @@
-//! A text field for Isle's apps: Freya's editor, with its caret, selection, clipboard and
-//! undo, dressed in Isle's tokens. Under `isle-app` it takes the Mac's editing keys.
+//! Isle's text field: Freya's editor, with its caret, selection, clipboard and undo, dressed
+//! in Isle's tokens. Every field whose text is not a secret is one of these.
 
 use freya::prelude::*;
 
-use crate::{colour, use_theme};
+use crate::{Glyph, colour, edit, use_theme};
 
 #[derive(Clone, PartialEq)]
 pub struct TextField {
@@ -18,6 +18,7 @@ pub struct TextField {
     leading: Option<Element>,
     auto_focus: bool,
     select_all: bool,
+    search: bool,
     /// Chars selected as it appears, in place of all of them.
     select_part: Option<std::ops::Range<usize>>,
     a11y_id: Option<AccessibilityId>,
@@ -37,6 +38,7 @@ impl TextField {
             leading: None,
             auto_focus: false,
             select_all: false,
+            search: false,
             select_part: None,
             a11y_id: None,
         }
@@ -53,6 +55,19 @@ impl TextField {
     pub fn editing_part(mut self, part: std::ops::Range<usize>) -> Self {
         self.select_part = Some(part);
         self.editing()
+    }
+
+    /// Takes the keyboard when it appears, the caret at the end.
+    pub fn focused(mut self, focused: bool) -> Self {
+        self.auto_focus = focused;
+        self
+    }
+
+    /// The search field's look: a filled capsule with no edge, a magnifying glass before the
+    /// text (`p1/surfaces/menus.md`, Help's search).
+    pub fn search(mut self) -> Self {
+        self.search = true;
+        self
     }
 
     /// Escape in the field.
@@ -109,24 +124,32 @@ impl Component for TextField {
         let a11y = self.a11y_id.unwrap_or(own);
         // A name edited in place is opaque over the selected row under it.
         let fill = colour(if self.select_all { t.colour_view } else { t.colour_fill });
+        let (edge, focus_edge, height, radius, placeholder) = if self.search {
+            let clear = Color::TRANSPARENT;
+            (clear, clear, t.size_control, t.radius_row, t.colour_text_2)
+        } else {
+            (
+                colour(t.colour_hairline_strong),
+                colour(t.colour_accent),
+                t.size_control_large,
+                t.radius_control,
+                t.colour_text_3,
+            )
+        };
         let colours = InputColorsThemePartial::new()
             .background(fill)
             .hover_background(fill)
             .focus_background(fill)
             .color(colour(t.colour_text))
-            .placeholder_color(colour(t.colour_text_3))
-            .border_fill(colour(t.colour_hairline_strong))
-            .hover_border_fill(colour(t.colour_hairline_strong))
-            .focus_border_fill(colour(t.colour_accent))
-            .focus_ring_fill(colour(t.colour_accent));
+            .placeholder_color(colour(placeholder))
+            .border_fill(edge)
+            .hover_border_fill(edge)
+            .focus_border_fill(focus_edge)
+            .focus_ring_fill(focus_edge);
+        let inset = (height - t.type_style_body_line) / 2.;
         let layout = InputLayoutThemePartial::new()
-            .corner_radius(CornerRadius::new_all(t.radius_control))
-            .padding(Gaps::new(
-                (t.size_control_large - t.type_style_body_line) / 2.,
-                t.space_s,
-                (t.size_control_large - t.type_style_body_line) / 2.,
-                t.space_s,
-            ));
+            .corner_radius(CornerRadius::new_all(radius))
+            .padding(Gaps::new(inset, t.space_s, inset, t.space_s));
         let mut input = Input::new(self.value.clone())
             .a11y_id(a11y)
             .width(self.width.clone())
@@ -139,7 +162,13 @@ impl Component for TextField {
         if let Some(on_submit) = self.on_submit.clone() {
             input = input.on_submit(on_submit);
         }
-        if let Some(leading) = self.leading.clone() {
+        let leading = self.leading.clone().or_else(|| {
+            self.search.then(|| {
+                Glyph::new("magnifying-glass", t.size_glyph_small, colour(t.colour_text_2))
+                    .into_element()
+            })
+        });
+        if let Some(leading) = leading {
             input = input.leading(leading);
         }
         if self.auto_focus {
@@ -148,22 +177,25 @@ impl Component for TextField {
                 input = input.select_on_init(part);
             }
         }
-        if self.on_escape.is_some() || self.on_tab.is_some() {
-            let (on_escape, on_tab) = (self.on_escape.clone(), self.on_tab.clone());
-            input = input.on_pre_key_down(move |e: Event<KeyboardEventData>| {
-                match (&e.key, &on_escape, &on_tab) {
-                    (Key::Named(NamedKey::Escape), Some(on_escape), _) => on_escape.call(()),
-                    (Key::Named(NamedKey::Tab), _, Some(on_tab)) => {
-                        e.stop_propagation();
-                        e.prevent_default();
-                        on_tab.call(());
-                        return false;
-                    }
-                    _ => {}
+        let (on_escape, on_tab) = (self.on_escape.clone(), self.on_tab.clone());
+        input = input.on_pre_key_down(move |e: Event<KeyboardEventData>| {
+            let mac = TargetPlatform::get() == TargetPlatform::MacOs;
+            // An app's chord, as Cmd+Q or Cmd+W, goes on to its commands untouched.
+            if !edit::field_keeps(&e.key, e.modifiers, mac) {
+                return false;
+            }
+            match (&e.key, &on_escape, &on_tab) {
+                (Key::Named(NamedKey::Escape), Some(on_escape), _) => on_escape.call(()),
+                (Key::Named(NamedKey::Tab), _, Some(on_tab)) => {
+                    e.stop_propagation();
+                    e.prevent_default();
+                    on_tab.call(());
+                    return false;
                 }
-                Input::key_down_default(e)
-            });
-        }
+                _ => {}
+            }
+            Input::key_down_default(e)
+        });
         rect()
             .a11y_alt(self.alt.clone())
             .width(self.width.clone())

@@ -91,8 +91,8 @@ pub struct Frame {
     pub text: String,
     /// The caret, in characters.
     pub caret: usize,
-    /// The whole query is selected.
-    pub all: bool,
+    /// The selected characters, when any are.
+    pub selection: Option<std::ops::Range<usize>>,
     pub placeholder: String,
     /// The scope's token: its name, and an app's icon in the one-app scope.
     pub token: Option<(String, Option<PathBuf>)>,
@@ -393,6 +393,7 @@ impl Component for Field {
         let t = &theme.tokens;
         let frame = &self.frame;
         let actions = Actions::get();
+        let holder = use_state(ParagraphHolder::default);
         let ink = colour(t.colour_text);
         let ink_2 = colour(t.colour_text_2);
         let size = t.type_style_title_2_size * theme.appearance.text_scale.min(t.type_scale_max);
@@ -405,35 +406,24 @@ impl Component for Field {
                 .max_lines(1)
                 .text(s)
         };
-        let chars: Vec<char> = frame.text.chars().collect();
-        let caret = frame.caret.min(chars.len());
-        let before: String = chars[..caret].iter().collect();
-        let after: String = chars[caret..].iter().collect();
-        let caret_bar = rect()
-            .width(Size::px(2.))
-            .height(Size::px(line))
-            .background(ink);
         let text: Element = if frame.text.is_empty() {
             rect()
                 .horizontal()
                 .cross_align(Alignment::Center)
-                .child(caret_bar)
+                .child(rect().width(Size::px(2.)).height(Size::px(line)).background(ink))
                 .child(query(frame.placeholder.clone(), ink_2))
                 .into_element()
-        } else if frame.all {
-            let mix = colour(t.colour_accent).with_a((t.selection_mix * 255.) as u8);
-            rect()
-                .background(mix)
-                .corner_radius(t.radius_small)
-                .child(query(frame.text.clone(), ink))
-                .into_element()
         } else {
-            rect()
-                .horizontal()
-                .cross_align(Alignment::Center)
-                .child(query(before, ink))
-                .child(caret_bar)
-                .child(query(after, ink))
+            isle_ui::text::edited(
+                &theme,
+                holder.read().clone(),
+                &frame.text,
+                ink,
+                Some(frame.caret),
+                frame.selection.clone(),
+            )
+                .font_size(size)
+                .line_height(line / size)
                 .into_element()
         };
         let token = frame.token.as_ref().map(|(name, icon)| {

@@ -13,6 +13,7 @@ use std::{
 };
 
 use isle_keys::keyinfo::Role;
+use isle_ui::edit::{self, Edit, Held, Press};
 use isle_search::{Context, Group, Icon, Item, Matcher, Query, Row, Scope, Source, Usage};
 use isle_shell::spotlight::{
     Frame, SpotlightAction, SpotlightSurface,
@@ -258,8 +259,8 @@ impl Isle {
             "badges": badges,
             "search_us": self.spotlight.search_us,
             "category": self.spotlight.sources.apps.category,
-            "text": model.field().text,
-            "caret": model.field().caret,
+            "text": model.field().as_str(),
+            "caret": model.field().caret(),
             "scope": format!("{:?}", model.scope()),
             "selected": model.selected(),
             "searching": model.searching(),
@@ -336,9 +337,9 @@ impl Isle {
         let keyboard_focus = self.seat.get_keyboard().and_then(|k| k.current_focus());
         let ours = self.shell.keyboard_taker("spotlight").map(Focus::Shell);
         Some(Frame {
-            text: model.field().text.clone(),
-            caret: model.field().caret,
-            all: model.field().all,
+            text: model.field().as_str().to_owned(),
+            caret: model.field().caret(),
+            selection: model.field().selection(),
             placeholder: placeholder(scope).to_owned(),
             token,
             quick: match scope {
@@ -361,14 +362,14 @@ impl Isle {
                 _ => None,
             },
             empty: (!has_rows && !model.searching())
-                .then(|| empty_line(scope, &model.field().text)),
+                .then(|| empty_line(scope, model.field().as_str())),
             unfocused: ours.is_some() && keyboard_focus != ours,
             solid: self.game_mode_on(),
             quick_chords: [chord(1), chord(2), chord(3), chord(4)],
             apps_panel: self.spotlight.apps_panel,
             apps_title: match &self.spotlight.sources.apps.category {
                 Some(c) => c.clone(),
-                None if model.field().text.is_empty()
+                None if model.field().is_empty()
                     && !self.spotlight.sources.apps.favourites.is_empty() =>
                 {
                     "Favourites".into()
@@ -516,9 +517,8 @@ impl State {
         }
         let mods = self.held_mods();
         let raw = sym.map_or(0, |s| s.raw());
-        let key = if mods.ctrl {
-            None
-        } else if mods.cmd {
+        // Spotlight's own chords first, then the field's edits as every text field reads them.
+        let own = if mods.cmd && !mods.ctrl {
             match raw {
                 // With Shift, Cmd+3 and Cmd+4 are the screenshot chords.
                 keysyms::KEY_1..=keysyms::KEY_4 if !mods.shift => {
@@ -527,45 +527,70 @@ impl State {
                 keysyms::KEY_k => Some(Key::Menu),
                 keysyms::KEY_y => Some(Key::Preview),
                 keysyms::KEY_c => Some(Key::Copy),
-                keysyms::KEY_a => Some(Key::SelectAll),
                 keysyms::KEY_p => Some(Key::Pin),
-                keysyms::KEY_v => {
-                    self.spotlight_paste();
-                    return true;
-                }
                 keysyms::KEY_BackSpace | keysyms::KEY_Delete => Some(Key::DeleteItem),
                 keysyms::KEY_Return | keysyms::KEY_KP_Enter => Some(Key::CmdReturn),
                 keysyms::KEY_Left if mods.option => Some(Key::MoveFavourite(-1)),
                 keysyms::KEY_Right if mods.option => Some(Key::MoveFavourite(1)),
-                keysyms::KEY_Left => Some(Key::Home),
-                keysyms::KEY_Right => Some(Key::End),
                 keysyms::KEY_Up => Some(Key::GroupUp),
                 keysyms::KEY_Down => Some(Key::GroupDown),
                 _ => None,
             }
+        } else if mods.ctrl || mods.shift || mods.option {
+            None
         } else {
             match raw {
-                keysyms::KEY_BackSpace => Some(Key::Backspace),
-                keysyms::KEY_Delete => Some(Key::Delete),
-                keysyms::KEY_Left if mods.option => Some(Key::WordLeft),
-                keysyms::KEY_Right if mods.option => Some(Key::WordRight),
-                keysyms::KEY_Left => Some(Key::Left),
-                keysyms::KEY_Right => Some(Key::Right),
                 keysyms::KEY_Up => Some(Key::Up),
                 keysyms::KEY_Down => Some(Key::Down),
-                keysyms::KEY_Home => Some(Key::Home),
-                keysyms::KEY_End => Some(Key::End),
                 keysyms::KEY_Page_Up => Some(Key::PageUp),
                 keysyms::KEY_Page_Down => Some(Key::PageDown),
-                keysyms::KEY_Return | keysyms::KEY_KP_Enter if mods.shift => Some(Key::ShiftReturn),
-                keysyms::KEY_Return | keysyms::KEY_KP_Enter => Some(Key::Return),
                 keysyms::KEY_Escape => Some(Key::Escape),
                 keysyms::KEY_Tab => Some(Key::Tab),
-                _ => self.typed_text(code).map(Key::Text),
+                _ => None,
             }
         };
-        let Some(key) = key else {
-            return false;
+        let key = match (own, raw) {
+            (Some(key), _) => key,
+            (None, keysyms::KEY_Return | keysyms::KEY_KP_Enter) if mods.cmd => return false,
+            (None, keysyms::KEY_Return | keysyms::KEY_KP_Enter) if mods.shift => Key::ShiftReturn,
+            (None, keysyms::KEY_Return | keysyms::KEY_KP_Enter) => Key::Return,
+            (None, _) => {
+                let typed = sym.and_then(|s| s.key_char()).map(String::from);
+                let press = match raw {
+                    keysyms::KEY_Left | keysyms::KEY_KP_Left => Press::Left,
+                    keysyms::KEY_Right | keysyms::KEY_KP_Right => Press::Right,
+                    keysyms::KEY_Up | keysyms::KEY_KP_Up => Press::Up,
+                    keysyms::KEY_Down | keysyms::KEY_KP_Down => Press::Down,
+                    keysyms::KEY_Home | keysyms::KEY_KP_Home => Press::Home,
+                    keysyms::KEY_End | keysyms::KEY_KP_End => Press::End,
+                    keysyms::KEY_BackSpace => Press::Backspace,
+                    keysyms::KEY_Delete | keysyms::KEY_KP_Delete => Press::Delete,
+                    _ => match &typed {
+                        Some(c) => Press::Char(c),
+                        None => return false,
+                    },
+                };
+                let held = Held {
+                    cmd: mods.cmd,
+                    option: mods.option,
+                    ctrl: mods.ctrl,
+                    shift: mods.shift,
+                };
+                match edit::read(press, held) {
+                    Some(Edit::Paste) => {
+                        self.spotlight_paste();
+                        return true;
+                    }
+                    Some(Edit::Copy) => Key::Copy,
+                    Some(Edit::Cut) => return false,
+                    Some(edit) => Key::Edit(edit),
+                    None if edit::types(held) => match self.typed_text(code) {
+                        Some(text) => Key::Text(text),
+                        None => return false,
+                    },
+                    None => return false,
+                }
+            }
         };
         if self.isle.spotlight.menu.is_some() {
             return false;
@@ -577,18 +602,11 @@ impl State {
             }
             return true;
         }
-        let repeats = matches!(
-            key,
-            Key::Text(_)
-                | Key::Backspace
-                | Key::Delete
-                | Key::Left
-                | Key::Right
-                | Key::Up
-                | Key::Down
-                | Key::WordLeft
-                | Key::WordRight
-        );
+        let repeats = match &key {
+            Key::Text(_) | Key::Up | Key::Down => true,
+            Key::Edit(edit) => edit.repeats(),
+            _ => false,
+        };
         self.spotlight_apply_key(key.clone());
         if repeats {
             self.start_spotlight_repeat(code, key);

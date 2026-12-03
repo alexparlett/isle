@@ -81,6 +81,8 @@ Every Isle app follows these rules.
 12. Isle's apps take Cmd natively: they are on the compositor's no-translation list and bind Super as
     Cmd themselves (B21). Ctrl stays Ctrl: in a text field Ctrl+A, E, K and the rest are the Mac's
     Emacs motions, and no Ctrl chord stands in for a Cmd one. Option is Alt and moves by word.
+    Every text field is an `isle_ui::TextField` (or `Field` for a secret) and edits by B160's one
+    set of chords; an app makes no text field of its own.
 13. Menus show every shortcut as the Mac chord the user presses.
 14. Desktop chords stay the desktop's and never reach an app: Cmd+Tab, Cmd+`, Cmd+H, Cmd+Option+H,
     Cmd+M and Cmd+Space (B20; `macos-model.md` §2.4).

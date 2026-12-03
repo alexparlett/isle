@@ -3,22 +3,16 @@
 
 use std::collections::{HashMap, HashSet};
 
+use isle_ui::edit::{Edit, EditText, To};
+
 pub use isle_search::{Group, Item, Query, Row, Scope};
 
 /// A key, already read: the compositor decides which chords reach Spotlight.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Key {
     Text(String),
-    Backspace,
-    Delete,
-    Left,
-    Right,
-    /// Cmd+Left and Cmd+Right.
-    Home,
-    End,
-    /// Option+Left and Option+Right.
-    WordLeft,
-    WordRight,
+    /// An edit of the query, as `isle_ui::edit::read` reads its chord.
+    Edit(Edit),
     Up,
     Down,
     PageUp,
@@ -43,8 +37,6 @@ pub enum Key {
     Copy,
     /// Cmd+V, with the clipboard's text.
     Paste(String),
-    /// Cmd+A.
-    SelectAll,
     /// Cmd+P.
     Pin,
     /// Cmd+Delete.
@@ -96,93 +88,6 @@ pub enum Line {
     Row(Row),
 }
 
-/// The query's text and caret, in characters.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Field {
-    pub text: String,
-    pub caret: usize,
-    /// The whole text is selected, as a reopened query is: typing replaces it.
-    pub all: bool,
-}
-
-impl Field {
-    fn len(&self) -> usize {
-        self.text.chars().count()
-    }
-
-    fn byte(&self, at: usize) -> usize {
-        self.text
-            .char_indices()
-            .nth(at)
-            .map_or(self.text.len(), |(i, _)| i)
-    }
-
-    fn insert(&mut self, s: &str) {
-        if std::mem::take(&mut self.all) {
-            self.text.clear();
-            self.caret = 0;
-        }
-        let at = self.byte(self.caret);
-        self.text.insert_str(at, s);
-        self.caret += s.chars().count();
-    }
-
-    fn backspace(&mut self) -> bool {
-        if std::mem::take(&mut self.all) {
-            let had = !self.text.is_empty();
-            self.text.clear();
-            self.caret = 0;
-            return had;
-        }
-        if self.caret == 0 {
-            return false;
-        }
-        let (from, to) = (self.byte(self.caret - 1), self.byte(self.caret));
-        self.text.replace_range(from..to, "");
-        self.caret -= 1;
-        true
-    }
-
-    fn delete(&mut self) -> bool {
-        if self.all {
-            return self.backspace();
-        }
-        if self.caret >= self.len() {
-            return false;
-        }
-        let (from, to) = (self.byte(self.caret), self.byte(self.caret + 1));
-        self.text.replace_range(from..to, "");
-        true
-    }
-
-    fn word(&self, forward: bool) -> usize {
-        let chars: Vec<char> = self.text.chars().collect();
-        let mut at = self.caret;
-        if forward {
-            while at < chars.len() && !chars[at].is_alphanumeric() {
-                at += 1;
-            }
-            while at < chars.len() && chars[at].is_alphanumeric() {
-                at += 1;
-            }
-        } else {
-            while at > 0 && !chars[at - 1].is_alphanumeric() {
-                at -= 1;
-            }
-            while at > 0 && chars[at - 1].is_alphanumeric() {
-                at -= 1;
-            }
-        }
-        at
-    }
-
-    /// Moves the caret; a selected text collapses to the side moved to.
-    fn go(&mut self, to: impl FnOnce(&Self) -> usize) {
-        self.caret = to(self).min(self.len());
-        self.all = false;
-    }
-}
-
 /// The prefix that turns on a scope when typed first (`structure/spotlight.md` Scopes).
 fn prefix_scope(c: char) -> Option<Scope> {
     Some(match c {
@@ -202,7 +107,7 @@ pub use isle_search::reads_as_sum;
 /// Spotlight from opening to closing.
 #[derive(Clone, Debug)]
 pub struct Spotlight {
-    field: Field,
+    field: EditText,
     scope: Scope,
     generation: u64,
     /// Rows by group for the current generation; a slow group's waiting rows apart.
@@ -230,13 +135,12 @@ impl Spotlight {
     /// Opened in `scope`; the general search comes back with `kept` selected, so typing
     /// replaces it and Return repeats it.
     pub fn open(scope: Scope, kept: Option<String>, columns: usize) -> (Self, Vec<Effect>) {
-        let mut field = Field::default();
+        let mut field = EditText::default();
         if scope == Scope::General
             && let Some(text) = kept.clone().filter(|t| !t.is_empty())
         {
-            field.caret = text.chars().count();
-            field.text = text;
-            field.all = true;
+            field.set(&text);
+            field.select_all();
         }
         let mut s = Self {
             field,
@@ -258,7 +162,7 @@ impl Spotlight {
         (s, effects)
     }
 
-    pub fn field(&self) -> &Field {
+    pub fn field(&self) -> &EditText {
         &self.field
     }
 
@@ -272,7 +176,7 @@ impl Spotlight {
 
     pub fn query(&self) -> Query {
         Query {
-            text: self.field.text.clone(),
+            text: self.field.as_str().to_owned(),
             scope: self.scope.clone(),
             generation: self.generation,
         }
@@ -304,7 +208,7 @@ impl Spotlight {
     /// The general query to keep when Spotlight closes; a scoped one is never kept.
     pub fn keep(&self) -> Option<String> {
         match self.scope {
-            Scope::General => Some(self.field.text.clone()).filter(|t| !t.is_empty()),
+            Scope::General => Some(self.field.as_str().to_owned()).filter(|t| !t.is_empty()),
             Scope::App(_) => self.before_app.clone(),
             _ => self.kept.clone(),
         }
@@ -326,8 +230,8 @@ impl Spotlight {
         self.pending_return = false;
         let general = self.scope == Scope::General;
         self.calculating =
-            (general && reads_as_sum(&self.field.text)) || self.scope == Scope::Calculator;
-        if self.field.text.is_empty() && general {
+            (general && reads_as_sum(self.field.as_str())) || self.scope == Scope::Calculator;
+        if self.field.is_empty() && general {
             self.panel = false;
         }
         vec![Effect::Search(self.query())]
@@ -440,7 +344,7 @@ impl Spotlight {
         groups.sort();
         let general = self.scope == Scope::General;
         let mut top: Option<Row> = None;
-        if general && !self.field.text.trim().is_empty() {
+        if general && !self.field.as_str().trim().is_empty() {
             top = groups
                 .iter()
                 .filter(|g| {
@@ -500,14 +404,14 @@ impl Spotlight {
             Key::Text(text) => {
                 let mut chars = text.chars();
                 if self.scope == Scope::General
-                    && (self.field.text.is_empty() || self.field.all)
+                    && (self.field.is_empty() || self.field.selection() == Some(0..self.field.chars()))
                     && let (Some(c), None) = (chars.next(), chars.next())
                     && let Some(scope) = prefix_scope(c)
                 {
-                    self.field = Field::default();
+                    self.field = EditText::default();
                     return self.enter(scope);
                 }
-                self.field.insert(&text);
+                self.field.insert(text.chars());
                 self.search()
             }
             Key::Paste(text) => {
@@ -515,40 +419,24 @@ impl Spotlight {
                 if line.is_empty() {
                     return Vec::new();
                 }
-                self.field.insert(&line);
+                self.field.insert(line.chars());
                 self.search()
             }
-            Key::Backspace => {
-                if self.field.text.is_empty() && self.scope != Scope::General {
-                    return self.leave();
-                }
-                if self.field.backspace() {
-                    self.search()
-                } else {
-                    Vec::new()
-                }
+            Key::Edit(Edit::Delete(To::Left | To::WordLeft | To::Start))
+                if self.field.is_empty() && self.scope != Scope::General =>
+            {
+                self.leave()
             }
-            Key::Delete => {
-                if self.field.delete() {
-                    self.search()
-                } else {
-                    Vec::new()
-                }
-            }
-            Key::Left if grid => self.step_grid(-1, 0),
-            Key::Right if grid => self.step_grid(1, 0),
+            Key::Edit(Edit::Move { to: To::Left, extend: false }) if grid => self.step_grid(-1, 0),
+            Key::Edit(Edit::Move { to: To::Right, extend: false }) if grid => self.step_grid(1, 0),
             Key::Up if grid => self.step_grid(0, -1),
             Key::Down if grid => self.step_grid(0, 1),
-            Key::Left => self.caret(|f| if f.all { 0 } else { f.caret.saturating_sub(1) }),
-            Key::Right => self.caret(|f| if f.all { f.len() } else { f.caret + 1 }),
-            Key::Home => self.caret(|_| 0),
-            Key::End => self.caret(Field::len),
-            Key::WordLeft => self.caret(|f| f.word(false)),
-            Key::WordRight => self.caret(|f| f.word(true)),
-            Key::SelectAll => {
-                self.field.all = !self.field.text.is_empty();
-                self.field.caret = self.field.len();
-                Vec::new()
+            Key::Edit(edit) => {
+                let before = self.field.as_str().to_owned();
+                if !self.field.apply(edit, false) || self.field.as_str() == before {
+                    return Vec::new();
+                }
+                self.search()
             }
             Key::Up => self.step(-1),
             Key::Down => self.step(1),
@@ -560,12 +448,12 @@ impl Spotlight {
             Key::ShiftReturn => self.choose(How::Alternate),
             Key::CmdReturn => self.choose(How::Reveal),
             Key::Escape => {
-                if self.field.text.is_empty() && self.scope == Scope::General {
+                if self.field.is_empty() && self.scope == Scope::General {
                     vec![Effect::Close]
-                } else if self.field.text.is_empty() {
+                } else if self.field.is_empty() {
                     self.leave()
                 } else {
-                    self.field = Field::default();
+                    self.field = EditText::default();
                     self.search()
                 }
             }
@@ -575,8 +463,8 @@ impl Spotlight {
                     item: Item::App(app),
                     ..
                 }) if self.scope == Scope::General => {
-                    self.before_app = Some(self.field.text.clone());
-                    self.field = Field::default();
+                    self.before_app = Some(self.field.as_str().to_owned());
+                    self.field = EditText::default();
                     self.enter(Scope::App(app))
                 }
                 _ => Vec::new(),
@@ -621,18 +509,13 @@ impl Spotlight {
         }
     }
 
-    fn caret(&mut self, to: impl FnOnce(&Field) -> usize) -> Vec<Effect> {
-        self.field.go(to);
-        Vec::new()
-    }
-
     /// Into `scope`, from the general search or another scope.
     fn enter(&mut self, scope: Scope) -> Vec<Effect> {
         if self.scope == Scope::General {
-            self.kept = Some(self.field.text.clone()).filter(|t| !t.is_empty());
+            self.kept = Some(self.field.as_str().to_owned()).filter(|t| !t.is_empty());
         }
         self.scope = scope;
-        self.field = Field::default();
+        self.field = EditText::default();
         self.panel = false;
         self.search()
     }
@@ -645,11 +528,8 @@ impl Spotlight {
         }
         .unwrap_or_default();
         self.scope = Scope::General;
-        self.field = Field {
-            caret: text.chars().count(),
-            text,
-            all: false,
-        };
+        self.field = EditText::default();
+        self.field.set(&text);
         self.panel = false;
         self.search()
     }
@@ -881,6 +761,16 @@ fn header(group: Group) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
+    use isle_ui::edit::{Edit, To};
+
+    fn edit(edit: Edit) -> Key {
+        Key::Edit(edit)
+    }
+
+    fn go(to: To) -> Key {
+        Key::Edit(Edit::Move { to, extend: false })
+    }
+
     use isle_search::{Icon, Matcher, Rank};
 
     use super::*;
@@ -1074,15 +964,15 @@ mod tests {
             s.key(Key::Text(prefix.into()));
             assert_eq!(s.scope(), &scope);
             assert!(
-                s.field().text.is_empty(),
+                s.field().as_str().is_empty(),
                 "the prefix is not part of the query"
             );
-            s.key(Key::Backspace);
+            s.key(edit(Edit::Delete(To::Left)));
             assert_eq!(s.scope(), &Scope::General);
         }
         s.key(Key::Text("*".into()));
-        assert_eq!(s.field().text, "*", "the vault waits for the providers");
-        s.key(Key::Backspace);
+        assert_eq!(s.field().as_str(), "*", "the vault waits for the providers");
+        s.key(edit(Edit::Delete(To::Left)));
         s.key(Key::Quick(4));
         assert_eq!(s.scope(), &Scope::Clipboard);
         s.key(Key::Quick(4));
@@ -1095,7 +985,7 @@ mod tests {
         assert_eq!(s.view(), View::Grid(8));
         typed(&mut s, "ab");
         s.key(Key::Text("/".into()));
-        assert_eq!(s.field().text, "ab/", "a prefix counts only first");
+        assert_eq!(s.field().as_str(), "ab/", "a prefix counts only first");
     }
 
     #[test]
@@ -1110,10 +1000,10 @@ mod tests {
         );
         s.key(Key::Tab);
         assert_eq!(s.scope(), &Scope::App("Firefox".into()));
-        assert!(s.field().text.is_empty());
-        s.key(Key::Backspace);
+        assert!(s.field().as_str().is_empty());
+        s.key(edit(Edit::Delete(To::Left)));
         assert_eq!(s.scope(), &Scope::General);
-        assert_eq!(s.field().text, "fire");
+        assert_eq!(s.field().as_str(), "fire");
     }
 
     #[test]
@@ -1124,9 +1014,9 @@ mod tests {
         assert_eq!(kept.as_deref(), Some("kitty"));
         let (mut s, effects) = Spotlight::open(Scope::General, kept.clone(), 8);
         assert!(matches!(&effects[..], [Effect::Search(q)] if q.text == "kitty"));
-        assert!(s.field().all);
+        assert_eq!(s.field().selection(), Some(0..s.field().chars()));
         s.key(Key::Text("f".into()));
-        assert_eq!(s.field().text, "f", "typing replaces it");
+        assert_eq!(s.field().as_str(), "f", "typing replaces it");
 
         let (mut s, _) = Spotlight::open(Scope::General, kept, 8);
         s.key(Key::Quick(4));
@@ -1137,7 +1027,7 @@ mod tests {
             "the clipboard's query is not kept"
         );
         let (s, _) = Spotlight::open(Scope::Emoji, Some("kitty".into()), 8);
-        assert!(s.field().text.is_empty());
+        assert!(s.field().as_str().is_empty());
     }
 
     #[test]
@@ -1146,7 +1036,7 @@ mod tests {
         s.key(Key::Quick(3));
         typed(&mut s, "x");
         s.key(Key::Escape);
-        assert!(s.field().text.is_empty());
+        assert!(s.field().as_str().is_empty());
         assert_eq!(s.scope(), &Scope::Actions);
         s.key(Key::Escape);
         assert_eq!(s.scope(), &Scope::General);
@@ -1157,26 +1047,39 @@ mod tests {
     fn the_field_edits_like_a_text_field() {
         let mut s = opened();
         typed(&mut s, "helo world");
-        s.key(Key::WordLeft);
-        s.key(Key::Left);
-        s.key(Key::Left);
+        s.key(go(To::WordLeft));
+        s.key(go(To::Left));
+        s.key(go(To::Left));
         s.key(Key::Text("l".into()));
-        assert_eq!(s.field().text, "hello world");
-        s.key(Key::Home);
-        s.key(Key::Delete);
-        assert_eq!(s.field().text, "ello world");
-        s.key(Key::End);
-        s.key(Key::Backspace);
-        assert_eq!(s.field().text, "ello worl");
-        s.key(Key::SelectAll);
-        s.key(Key::Backspace);
-        assert_eq!(s.field().text, "");
+        assert_eq!(s.field().as_str(), "hello world");
+        s.key(go(To::Start));
+        s.key(edit(Edit::Delete(To::Right)));
+        assert_eq!(s.field().as_str(), "ello world");
+        s.key(go(To::End));
+        s.key(edit(Edit::Delete(To::Left)));
+        assert_eq!(s.field().as_str(), "ello worl");
+        s.key(edit(Edit::SelectAll));
+        s.key(edit(Edit::Delete(To::Left)));
+        assert_eq!(s.field().as_str(), "");
         s.key(Key::Paste("two\nlines".into()));
-        assert_eq!(s.field().text, "two");
+        assert_eq!(s.field().as_str(), "two");
         typed(&mut s, "é");
-        s.key(Key::Left);
-        s.key(Key::Backspace);
-        assert_eq!(s.field().text, "twé");
+        s.key(go(To::Left));
+        s.key(edit(Edit::Delete(To::Left)));
+        assert_eq!(s.field().as_str(), "twé");
+    }
+
+    #[test]
+    fn the_field_selects_with_shift_and_types_over_it() {
+        let mut s = opened();
+        typed(&mut s, "night light");
+        s.key(Key::Edit(Edit::Move { to: To::WordLeft, extend: true }));
+        assert_eq!(s.field().selected_text(), Some("light"));
+        typed(&mut s, "shift");
+        assert_eq!(s.field().as_str(), "night shift");
+        s.key(Key::Edit(Edit::Move { to: To::Start, extend: true }));
+        s.key(edit(Edit::Delete(To::Left)));
+        assert!(s.field().is_empty());
     }
 
     #[test]
@@ -1241,8 +1144,8 @@ mod tests {
             [(0, 0), (0, 1), (1, 0), (1, 1), (1, 2), (2, 0)]
         );
         assert_eq!(s.selected(), Some("app0"));
-        s.key(Key::Right);
-        s.key(Key::Right);
+        s.key(go(To::Right));
+        s.key(go(To::Right));
         assert_eq!(s.selected(), Some("app1"), "no wrapping across a row");
         s.key(Key::Down);
         assert_eq!(s.selected(), Some("app3"));
@@ -1267,8 +1170,8 @@ mod tests {
         let g = typed(&mut s, "zz");
         s.answer(g, Group::Apps, Vec::new(), false);
         assert!(s.panel(), "narrowing to nothing keeps its height");
-        s.key(Key::SelectAll);
-        s.key(Key::Backspace);
+        s.key(edit(Edit::SelectAll));
+        s.key(edit(Edit::Delete(To::Left)));
         assert!(!s.panel());
     }
 

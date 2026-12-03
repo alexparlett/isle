@@ -48,6 +48,13 @@ pub fn theme() -> Rc<Theme> {
     consume_context::<ThemeContext>().0.read().clone()
 }
 
+/// Makes the window's text editing a Mac's: Cmd the primary, Option the word key. Call it once
+/// at the root of an app's tree. Freya reads the platform from the window's root context, so a
+/// `TargetPlatform` provided anywhere else is never seen.
+pub fn use_mac_editing() {
+    use_hook(|| provide_root_context(TargetPlatform::MacOs));
+}
+
 /// A token colour as Freya draws it.
 pub fn colour(c: Colour) -> Color {
     Color::from_argb((c.a * 255.0).round() as u8, c.r, c.g, c.b)

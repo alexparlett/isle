@@ -17,7 +17,6 @@ fn run_on(auto: bool, platform: TargetPlatform) -> (TestingRunner, FieldText) {
     let inner = text.clone();
     let (test, _) = TestingRunner::new(
         move || {
-            use_provide_context(|| platform);
             use_provide_context(|| {
                 ThemeContext(State::create(Rc::new(
                     Source::shipped().theme(&Appearance::default()).unwrap(),
@@ -31,7 +30,9 @@ fn run_on(auto: bool, platform: TargetPlatform) -> (TestingRunner, FieldText) {
             )
         },
         (400., 200.).into(),
-        |_| {},
+        move |runner| {
+            runner.provide_root_context(|| platform);
+        },
         1.,
     );
     (test, text)
@@ -132,7 +133,6 @@ fn paste_goes_to_the_owner_where_the_tree_has_no_clipboard() {
     let (inner, seen) = (text.clone(), asked.clone());
     let (mut test, _) = TestingRunner::new(
         move || {
-            use_provide_context(|| TargetPlatform::Linux);
             use_provide_context(|| {
                 ThemeContext(State::create(Rc::new(
                     Source::shipped().theme(&Appearance::default()).unwrap(),
@@ -148,7 +148,9 @@ fn paste_goes_to_the_owner_where_the_tree_has_no_clipboard() {
             )
         },
         (400., 200.).into(),
-        |_| {},
+        |runner| {
+            runner.provide_root_context(|| TargetPlatform::Linux);
+        },
         1.,
     );
     typed(&mut test);
@@ -156,4 +158,88 @@ fn paste_goes_to_the_owner_where_the_tree_has_no_clipboard() {
     assert_eq!(asked.get(), 1);
     assert!(isle_ui::field::paste_into(&text, "d\ne"));
     assert_eq!(text.borrow().as_str(), "abcde");
+}
+
+/// A field holding `start`, shown in the clear unless `secret`.
+fn holding(start: &str, secret: bool) -> (TestingRunner, FieldText) {
+    let text: FieldText = FieldText::default();
+    text.borrow_mut().set(start);
+    let inner = text.clone();
+    let (mut test, _) = TestingRunner::new(
+        move || {
+            use_provide_context(|| {
+                ThemeContext(State::create(Rc::new(
+                    Source::shipped().theme(&Appearance::default()).unwrap(),
+                )))
+            });
+            use_provide_context(GlassShapes::default);
+            rect()
+                .expanded()
+                .padding(20.)
+                .child(Field::new(inner.clone(), "Name").secret(secret))
+        },
+        (400., 200.).into(),
+        |runner| {
+            runner.provide_root_context(|| TargetPlatform::MacOs);
+        },
+        1.,
+    );
+    for _ in 0..4 {
+        test.sync_and_update();
+    }
+    (test, text)
+}
+
+#[test]
+fn a_click_puts_the_caret_where_it_lands() {
+    let (mut test, text) = holding("hello world", false);
+    test.click_cursor((29., 34.));
+    test.sync_and_update();
+    assert_eq!((text.borrow().caret(), text.borrow().selection()), (0, None));
+    test.click_cursor((360., 34.));
+    test.sync_and_update();
+    assert_eq!(text.borrow().caret(), 11);
+}
+
+#[test]
+fn a_drag_selects_and_a_click_drops_it() {
+    let (mut test, text) = holding("hello world", false);
+    // In small steps, each inside the text, as a hand drags.
+    test.press_cursor((29., 34.));
+    test.sync_and_update();
+    for x in [35., 41., 47.] {
+        test.move_cursor((x, 34.));
+        test.sync_and_update();
+    }
+    let part = text.borrow().selection().expect("a selection");
+    assert!(part.start == 0 && part.end > 1 && part.end < 11, "{part:?}");
+    test.move_cursor((360., 34.));
+    test.sync_and_update();
+    test.release_cursor((360., 34.));
+    test.sync_and_update();
+    assert_eq!(text.borrow().selection(), Some(0..11));
+
+    test.click_cursor((29., 34.));
+    test.sync_and_update();
+    assert_eq!(text.borrow().selection(), None);
+    chord(&mut test, Key::Named(NamedKey::ArrowRight), Modifiers::ALT | Modifiers::SHIFT);
+    assert_eq!(text.borrow().selected_text(), Some("hello"));
+}
+
+#[test]
+fn a_double_click_takes_a_word_or_a_whole_secret() {
+    let (mut test, text) = holding("hello world", false);
+    test.click_cursor((32., 34.));
+    test.click_cursor((32., 34.));
+    test.sync_and_update();
+    assert_eq!(text.borrow().selected_text(), Some("hello"));
+    test.click_cursor((32., 34.));
+    test.sync_and_update();
+    assert_eq!(text.borrow().selected_text(), Some("hello world"));
+
+    let (mut test, text) = holding("hunter2 hunter3", true);
+    test.click_cursor((32., 34.));
+    test.click_cursor((32., 34.));
+    test.sync_and_update();
+    assert_eq!(text.borrow().selection(), Some(0..15));
 }

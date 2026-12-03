@@ -241,6 +241,10 @@ pub struct GalleryView {
     /// Installed, Yours, Browse.
     pub section: usize,
     pub query: String,
+    /// The caret, in characters.
+    pub caret: usize,
+    /// The selected characters, when any are.
+    pub selection: Option<std::ops::Range<usize>>,
     /// It has the keyboard.
     pub focused: bool,
     pub groups: Vec<GroupView>,

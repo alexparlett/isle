@@ -276,8 +276,7 @@ impl<A: App + 'static> App for Frame<A> {
     fn render(&self) -> impl IntoElement {
         let app = self.app.clone();
         let key = self.key;
-        // Freya's editing and scrolling follow the Mac's conventions, Cmd its primary.
-        use_provide_context(|| TargetPlatform::MacOs);
+        isle_ui::use_mac_editing();
         use_provide_context(|| app.clone());
         use_provide_context(|| key);
         use_provide_context(|| app.worker());

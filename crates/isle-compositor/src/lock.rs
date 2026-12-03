@@ -474,7 +474,7 @@ impl State {
         sym: smithay::input::keyboard::Keysym,
         mods: isle_keys::chord::Mods,
     ) -> Option<bool> {
-        use isle_ui::edit::To;
+        use isle_ui::edit::{self, Edit, Held, Press};
         use smithay::input::keyboard::keysyms as k;
         let confirm = matches!(
             self.isle.session.lock_power,
@@ -486,58 +486,29 @@ impl State {
         if confirm || listing {
             return None;
         }
-        enum Edit {
-            Move(To),
-            Delete(To),
-            SelectAll,
-            Paste,
-            Nothing,
-        }
-        let (cmd, option, ctrl) = (mods.cmd, mods.option, mods.ctrl && !mods.cmd);
-        let along = |plain: To, word: To, line: To| {
-            if cmd {
-                line
-            } else if option {
-                word
-            } else {
-                plain
+        let press_char;
+        let press = match sym.raw() {
+            k::KEY_Left | k::KEY_KP_Left => Press::Left,
+            k::KEY_Right | k::KEY_KP_Right => Press::Right,
+            k::KEY_Up | k::KEY_KP_Up => Press::Up,
+            k::KEY_Down | k::KEY_KP_Down => Press::Down,
+            k::KEY_Home | k::KEY_KP_Home => Press::Home,
+            k::KEY_End | k::KEY_KP_End => Press::End,
+            k::KEY_BackSpace => Press::Backspace,
+            k::KEY_Delete | k::KEY_KP_Delete => Press::Delete,
+            _ => {
+                press_char = sym.key_char()?.to_string();
+                Press::Char(&press_char)
             }
         };
-        let edit = match sym.raw() {
-            k::KEY_Left | k::KEY_KP_Left => Edit::Move(along(To::Left, To::WordLeft, To::Start)),
-            k::KEY_Right | k::KEY_KP_Right => {
-                Edit::Move(along(To::Right, To::WordRight, To::End))
-            }
-            k::KEY_Up | k::KEY_KP_Up | k::KEY_Home | k::KEY_KP_Home => Edit::Move(To::Start),
-            k::KEY_Down | k::KEY_KP_Down | k::KEY_End | k::KEY_KP_End => Edit::Move(To::End),
-            k::KEY_BackSpace => Edit::Delete(along(To::Left, To::WordLeft, To::Start)),
-            k::KEY_Delete | k::KEY_KP_Delete => {
-                Edit::Delete(along(To::Right, To::WordRight, To::End))
-            }
-            k::KEY_a if cmd => Edit::SelectAll,
-            k::KEY_v if cmd => Edit::Paste,
-            // A password is never copied out of the field.
-            k::KEY_c | k::KEY_x if cmd => Edit::Nothing,
-            // The Emacs keys every macOS text field takes.
-            k::KEY_a if ctrl => Edit::Move(To::Start),
-            k::KEY_e if ctrl => Edit::Move(To::End),
-            k::KEY_b if ctrl => Edit::Move(To::Left),
-            k::KEY_f if ctrl => Edit::Move(To::Right),
-            k::KEY_h if ctrl => Edit::Delete(To::Left),
-            k::KEY_d if ctrl => Edit::Delete(To::Right),
-            k::KEY_k if ctrl => Edit::Delete(To::End),
-            _ => return None,
-        };
-        let repeats = matches!(edit, Edit::Move(_) | Edit::Delete(_));
+        let held = Held { cmd: mods.cmd, option: mods.option, ctrl: mods.ctrl, shift: mods.shift };
+        let edit = edit::read(press, held)?;
+        let repeats = edit.repeats();
         if self.isle.lock.pending || self.isle.locked_out() {
             return Some(false);
         }
         let secure = self.field_secure();
-        let field = &mut self.isle.lock.field;
         match edit {
-            Edit::Move(to) => field.move_caret(to, secure, mods.shift),
-            Edit::Delete(to) => field.delete(to, secure),
-            Edit::SelectAll => field.select_all(),
             Edit::Paste => {
                 self.read_clipboard_text(|state, text| {
                     let text = Zeroizing::new(text.unwrap_or_default());
@@ -545,7 +516,11 @@ impl State {
                 });
                 return Some(false);
             }
-            Edit::Nothing => return Some(false),
+            // A password is never copied out of the field.
+            Edit::Copy | Edit::Cut => return Some(false),
+            edit => {
+                self.isle.lock.field.apply(edit, secure);
+            }
         }
         self.field_changed();
         Some(repeats)

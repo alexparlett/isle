@@ -54,8 +54,8 @@ isle-ui = { path = "crates/isle-ui" }
 isle-updates = { path = "crates/isle-updates" }
 
 # The fork (B7); `.cargo/config.toml`, git-ignored, may patch it to a local checkout.
-freya = { git = "https://github.com/alexparlett/freya", rev = "b3834377ee1d74371d84fe51acbfab3c99c5a95a", default-features = false }
-freya-embed = { git = "https://github.com/alexparlett/freya", rev = "b3834377ee1d74371d84fe51acbfab3c99c5a95a" }
+freya = { git = "https://github.com/alexparlett/freya", rev = "6549b39807d8e8277abb9351a3b04ed71ff75627", default-features = false }
+freya-embed = { git = "https://github.com/alexparlett/freya", rev = "6549b39807d8e8277abb9351a3b04ed71ff75627" }
 accesskit = "0.25"
 accesskit_unix = "0.24"
 

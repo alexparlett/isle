@@ -424,12 +424,9 @@ impl Component for Banner {
                 .width(Size::fill())
                 .spacing(t.space_s)
                 .child(
-                    Input::new(reply)
+                    isle_ui::TextField::new(reply, "Reply")
                         .placeholder("Reply")
-                        .auto_focus(true)
-                        .width(Size::fill())
-                        .color(colour(t.colour_text))
-                        .placeholder_color(colour(t.colour_text_2)),
+                        .focused(true),
                 )
                 .child(
                     rect()

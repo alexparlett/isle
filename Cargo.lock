@@ -2301,7 +2301,7 @@ dependencies = [
 [[package]]
 name = "freya"
 version = "0.6.0-alpha.2"
-source = "git+https://github.com/alexparlett/freya?rev=b3834377ee1d74371d84fe51acbfab3c99c5a95a#b3834377ee1d74371d84fe51acbfab3c99c5a95a"
+source = "git+https://github.com/alexparlett/freya?rev=6549b39807d8e8277abb9351a3b04ed71ff75627#6549b39807d8e8277abb9351a3b04ed71ff75627"
 dependencies = [
  "cfg-if",
  "freya-android",
@@ -2320,7 +2320,7 @@ dependencies = [
 [[package]]
 name = "freya-android"
 version = "0.6.0-alpha.2"
-source = "git+https://github.com/alexparlett/freya?rev=b3834377ee1d74371d84fe51acbfab3c99c5a95a#b3834377ee1d74371d84fe51acbfab3c99c5a95a"
+source = "git+https://github.com/alexparlett/freya?rev=6549b39807d8e8277abb9351a3b04ed71ff75627#6549b39807d8e8277abb9351a3b04ed71ff75627"
 dependencies = [
  "freya-components",
  "freya-core",
@@ -2334,7 +2334,7 @@ dependencies = [
 [[package]]
 name = "freya-animation"
 version = "0.6.0-alpha.2"
-source = "git+https://github.com/alexparlett/freya?rev=b3834377ee1d74371d84fe51acbfab3c99c5a95a#b3834377ee1d74371d84fe51acbfab3c99c5a95a"
+source = "git+https://github.com/alexparlett/freya?rev=6549b39807d8e8277abb9351a3b04ed71ff75627#6549b39807d8e8277abb9351a3b04ed71ff75627"
 dependencies = [
  "easer",
  "freya-core",
@@ -2343,7 +2343,7 @@ dependencies = [
 [[package]]
 name = "freya-clipboard"
 version = "0.6.0-alpha.2"
-source = "git+https://github.com/alexparlett/freya?rev=b3834377ee1d74371d84fe51acbfab3c99c5a95a#b3834377ee1d74371d84fe51acbfab3c99c5a95a"
+source = "git+https://github.com/alexparlett/freya?rev=6549b39807d8e8277abb9351a3b04ed71ff75627#6549b39807d8e8277abb9351a3b04ed71ff75627"
 dependencies = [
  "freya-core",
  "futures-util",
@@ -2354,7 +2354,7 @@ dependencies = [
 [[package]]
 name = "freya-components"
 version = "0.6.0-alpha.2"
-source = "git+https://github.com/alexparlett/freya?rev=b3834377ee1d74371d84fe51acbfab3c99c5a95a#b3834377ee1d74371d84fe51acbfab3c99c5a95a"
+source = "git+https://github.com/alexparlett/freya?rev=6549b39807d8e8277abb9351a3b04ed71ff75627#6549b39807d8e8277abb9351a3b04ed71ff75627"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -2376,7 +2376,7 @@ dependencies = [
 [[package]]
 name = "freya-core"
 version = "0.6.0-alpha.2"
-source = "git+https://github.com/alexparlett/freya?rev=b3834377ee1d74371d84fe51acbfab3c99c5a95a#b3834377ee1d74371d84fe51acbfab3c99c5a95a"
+source = "git+https://github.com/alexparlett/freya?rev=6549b39807d8e8277abb9351a3b04ed71ff75627#6549b39807d8e8277abb9351a3b04ed71ff75627"
 dependencies = [
  "accesskit",
  "async-io",
@@ -2410,7 +2410,7 @@ dependencies = [
 [[package]]
 name = "freya-edit"
 version = "0.6.0-alpha.2"
-source = "git+https://github.com/alexparlett/freya?rev=b3834377ee1d74371d84fe51acbfab3c99c5a95a#b3834377ee1d74371d84fe51acbfab3c99c5a95a"
+source = "git+https://github.com/alexparlett/freya?rev=6549b39807d8e8277abb9351a3b04ed71ff75627#6549b39807d8e8277abb9351a3b04ed71ff75627"
 dependencies = [
  "bitflags 2.13.2",
  "freya-clipboard",
@@ -2424,7 +2424,7 @@ dependencies = [
 [[package]]
 name = "freya-embed"
 version = "0.6.0-alpha.2"
-source = "git+https://github.com/alexparlett/freya?rev=b3834377ee1d74371d84fe51acbfab3c99c5a95a#b3834377ee1d74371d84fe51acbfab3c99c5a95a"
+source = "git+https://github.com/alexparlett/freya?rev=6549b39807d8e8277abb9351a3b04ed71ff75627#6549b39807d8e8277abb9351a3b04ed71ff75627"
 dependencies = [
  "accesskit",
  "freya-clipboard",
@@ -2441,7 +2441,7 @@ dependencies = [
 [[package]]
 name = "freya-engine"
 version = "0.6.0-alpha.2"
-source = "git+https://github.com/alexparlett/freya?rev=b3834377ee1d74371d84fe51acbfab3c99c5a95a#b3834377ee1d74371d84fe51acbfab3c99c5a95a"
+source = "git+https://github.com/alexparlett/freya?rev=6549b39807d8e8277abb9351a3b04ed71ff75627#6549b39807d8e8277abb9351a3b04ed71ff75627"
 dependencies = [
  "freya-skia-safe",
 ]
@@ -2449,7 +2449,7 @@ dependencies = [
 [[package]]
 name = "freya-metrics-plugin"
 version = "0.6.0-alpha.2"
-source = "git+https://github.com/alexparlett/freya?rev=b3834377ee1d74371d84fe51acbfab3c99c5a95a#b3834377ee1d74371d84fe51acbfab3c99c5a95a"
+source = "git+https://github.com/alexparlett/freya?rev=6549b39807d8e8277abb9351a3b04ed71ff75627#6549b39807d8e8277abb9351a3b04ed71ff75627"
 dependencies = [
  "freya-core",
  "freya-engine",
@@ -2460,7 +2460,7 @@ dependencies = [
 [[package]]
 name = "freya-sdk"
 version = "0.6.0-alpha.2"
-source = "git+https://github.com/alexparlett/freya?rev=b3834377ee1d74371d84fe51acbfab3c99c5a95a#b3834377ee1d74371d84fe51acbfab3c99c5a95a"
+source = "git+https://github.com/alexparlett/freya?rev=6549b39807d8e8277abb9351a3b04ed71ff75627#6549b39807d8e8277abb9351a3b04ed71ff75627"
 dependencies = [
  "freya-core",
  "tiny-notify",
@@ -2510,7 +2510,7 @@ dependencies = [
 [[package]]
 name = "freya-testing"
 version = "0.6.0-alpha.2"
-source = "git+https://github.com/alexparlett/freya?rev=b3834377ee1d74371d84fe51acbfab3c99c5a95a#b3834377ee1d74371d84fe51acbfab3c99c5a95a"
+source = "git+https://github.com/alexparlett/freya?rev=6549b39807d8e8277abb9351a3b04ed71ff75627#6549b39807d8e8277abb9351a3b04ed71ff75627"
 dependencies = [
  "accesskit",
  "freya-clipboard",
@@ -2525,7 +2525,7 @@ dependencies = [
 [[package]]
 name = "freya-video"
 version = "0.6.0-alpha.2"
-source = "git+https://github.com/alexparlett/freya?rev=b3834377ee1d74371d84fe51acbfab3c99c5a95a#b3834377ee1d74371d84fe51acbfab3c99c5a95a"
+source = "git+https://github.com/alexparlett/freya?rev=6549b39807d8e8277abb9351a3b04ed71ff75627#6549b39807d8e8277abb9351a3b04ed71ff75627"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -2542,7 +2542,7 @@ dependencies = [
 [[package]]
 name = "freya-winit"
 version = "0.6.0-alpha.2"
-source = "git+https://github.com/alexparlett/freya?rev=b3834377ee1d74371d84fe51acbfab3c99c5a95a#b3834377ee1d74371d84fe51acbfab3c99c5a95a"
+source = "git+https://github.com/alexparlett/freya?rev=6549b39807d8e8277abb9351a3b04ed71ff75627#6549b39807d8e8277abb9351a3b04ed71ff75627"
 dependencies = [
  "accesskit",
  "accesskit_xplat",
@@ -7022,7 +7022,7 @@ checksum = "35fb2e5f958ec131621fdd531e9fc186ed768cbe395337403ae56c17a74c68ec"
 [[package]]
 name = "pathgraph"
 version = "0.6.0-alpha.2"
-source = "git+https://github.com/alexparlett/freya?rev=b3834377ee1d74371d84fe51acbfab3c99c5a95a#b3834377ee1d74371d84fe51acbfab3c99c5a95a"
+source = "git+https://github.com/alexparlett/freya?rev=6549b39807d8e8277abb9351a3b04ed71ff75627#6549b39807d8e8277abb9351a3b04ed71ff75627"
 
 [[package]]
 name = "pbkdf2"
@@ -7602,7 +7602,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 [[package]]
 name = "ragnarok"
 version = "0.6.0-alpha.2"
-source = "git+https://github.com/alexparlett/freya?rev=b3834377ee1d74371d84fe51acbfab3c99c5a95a#b3834377ee1d74371d84fe51acbfab3c99c5a95a"
+source = "git+https://github.com/alexparlett/freya?rev=6549b39807d8e8277abb9351a3b04ed71ff75627#6549b39807d8e8277abb9351a3b04ed71ff75627"
 dependencies = [
  "euclid",
  "hashbrown 0.16.1",
@@ -9076,7 +9076,7 @@ dependencies = [
 [[package]]
 name = "tiny-cache"
 version = "0.6.0-alpha.2"
-source = "git+https://github.com/alexparlett/freya?rev=b3834377ee1d74371d84fe51acbfab3c99c5a95a#b3834377ee1d74371d84fe51acbfab3c99c5a95a"
+source = "git+https://github.com/alexparlett/freya?rev=6549b39807d8e8277abb9351a3b04ed71ff75627#6549b39807d8e8277abb9351a3b04ed71ff75627"
 dependencies = [
  "rustc-hash",
  "smallvec",
@@ -9085,7 +9085,7 @@ dependencies = [
 [[package]]
 name = "tiny-diff"
 version = "0.6.0-alpha.2"
-source = "git+https://github.com/alexparlett/freya?rev=b3834377ee1d74371d84fe51acbfab3c99c5a95a#b3834377ee1d74371d84fe51acbfab3c99c5a95a"
+source = "git+https://github.com/alexparlett/freya?rev=6549b39807d8e8277abb9351a3b04ed71ff75627#6549b39807d8e8277abb9351a3b04ed71ff75627"
 dependencies = [
  "hashbrown 0.16.1",
  "rustc-hash",
@@ -9094,7 +9094,7 @@ dependencies = [
 [[package]]
 name = "tiny-notify"
 version = "0.6.0-alpha.2"
-source = "git+https://github.com/alexparlett/freya?rev=b3834377ee1d74371d84fe51acbfab3c99c5a95a#b3834377ee1d74371d84fe51acbfab3c99c5a95a"
+source = "git+https://github.com/alexparlett/freya?rev=6549b39807d8e8277abb9351a3b04ed71ff75627#6549b39807d8e8277abb9351a3b04ed71ff75627"
 
 [[package]]
 name = "tiny-skia"
@@ -9257,7 +9257,7 @@ checksum = "7d56353a2a665ad0f41a421187180aab746c8c325620617ad883a99a1cbe66d2"
 [[package]]
 name = "torin"
 version = "0.6.0-alpha.2"
-source = "git+https://github.com/alexparlett/freya?rev=b3834377ee1d74371d84fe51acbfab3c99c5a95a#b3834377ee1d74371d84fe51acbfab3c99c5a95a"
+source = "git+https://github.com/alexparlett/freya?rev=6549b39807d8e8277abb9351a3b04ed71ff75627#6549b39807d8e8277abb9351a3b04ed71ff75627"
 dependencies = [
  "euclid",
  "hashbrown 0.16.1",
@@ -10045,7 +10045,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]

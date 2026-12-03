@@ -29,5 +29,5 @@ tracing.workspace = true
 zbus.workspace = true
 
 [dev-dependencies]
-freya-testing = { git = "https://github.com/alexparlett/freya", rev = "b3834377ee1d74371d84fe51acbfab3c99c5a95a" }
+freya-testing = { git = "https://github.com/alexparlett/freya", rev = "6549b39807d8e8277abb9351a3b04ed71ff75627" }
 isle-app = { workspace = true, features = ["testing"] }

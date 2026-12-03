@@ -90,6 +90,33 @@ pub fn line(theme: &Theme, style: Style, colour: Color, text: impl Into<String>)
         .text(text.into())
 }
 
+/// A line being edited, as one paragraph: the caret where nothing is selected, the selection
+/// in the accent's mix. Both are in characters; the caller sets the font. `holder` must last
+/// across renders: Freya draws a caret or selection that moved without a new layout from it.
+pub fn edited(
+    theme: &Theme,
+    holder: ParagraphHolder,
+    text: &str,
+    colour: Color,
+    caret: Option<usize>,
+    selection: Option<std::ops::Range<usize>>,
+) -> Paragraph {
+    let t = &theme.tokens;
+    // The paragraph counts in UTF-16 units.
+    let units = |chars: usize| -> usize { text.chars().take(chars).map(char::len_utf16).sum() };
+    let caret = caret.filter(|_| selection.is_none()).map(units);
+    let highlights = selection.map(|r| vec![(units(r.start), units(r.end))]);
+    paragraph()
+        .holder(holder)
+        .max_lines(1)
+        .color(colour)
+        .cursor_index(caret)
+        .cursor_color(colour)
+        .highlights(highlights)
+        .highlight_color(crate::colour(t.colour_accent).with_a((t.selection_mix * 255.) as u8))
+        .span(Span::new(text.to_owned()))
+}
+
 /// `text` cut in the middle to at most `chars` characters, an ellipsis where the cut is:
 /// a long file name keeps its start and its extension.
 pub fn cut_middle(text: &str, chars: usize) -> String {

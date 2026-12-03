@@ -1980,3 +1980,58 @@ manager's D-Bus. Isle's own units are locked; an entry for another desktop
 says where it starts; vendor-enabled units are not listed. The page
 watches the folders while shown. The Apps grid tile's Open at login toggles
 the same user entry. Rejected: listing vendor-enabled units.
+
+**B172 · Holds are of two kinds: the display, or only the computer.** Built
+in P20h. A Claude session's keep-awake never reached Isle: Chromium sends
+an app's suspension hold only to `org.gnome.SessionManager` or
+`org.freedesktop.PowerManagement`, and Isle owned neither. The worker now
+serves `org.freedesktop.PowerManagement.Inhibit` beside ScreenSaver, on one
+cookie map, each cookie marked by kind and dropped when its caller leaves
+the bus; `HasInhibit` follows. A display hold stops every step of idle:
+idle-inhibit on a shown surface, ScreenSaver, the portal's Idle, logind's
+`idle` block, a game in front. A sleep hold stops only sleep:
+PowerManagement, the portal's Suspend (P11 choice 28 revised), others'
+logind `sleep` block, a sound playing, a screen being cast, and
+ScreenSaver's "Playing audio", which Firefox sends for sound alone. So an
+app's keep-awake keeps the computer up and lets the screen dim, lock and
+turn off, as on a Mac. Energy's "Apps that keep the display on"
+(`energy.display-apps`) counts a listed app's sleep holds as display
+holds, matched by pid through the process registry or by the name it gave.
+Holds are listed with their kind (`idle` or `sleep`, as logind writes
+them) in `isle idle`, Monitor and Energy. Rejected: every PowerManagement
+hold keeping the display on (music in a browser would keep the screen lit
+all night), and serving `org.gnome.SessionManager`, which apps read as
+GNOME.
+
+**B173 · Sleep is idle's last step, through logind.** Built in P20h, timed
+by B151. The sleep step calls logind's `Suspend(false)` as the session
+dialog's Sleep does, so the lock is on every screen first; a refusal is
+logged and not tried again before the next input, and no hold of either
+kind may be in force. Back from an idle sleep the screens come on to the
+lock. Rejected: hibernation and scheduled wake.
+
+**B174 · Keep Awake is the user's own hold.** Built in P20h. A Control
+Centre module, in the gallery and not the default grid, with a page for
+how long (until turned off, 1, 2 or 5 hours); it ends then, at log out or
+when the compositor restarts, and is never saved. "Keep the display on"
+(`energy.keep-awake-display`, on by default) makes it a display hold, else
+a sleep hold; locking by hand locks either way. The island shows
+`isle-coffee`, drawn on Phosphor's grid, filled for a display hold and
+outlined for a sleep hold, Show when active by default; apps' holds show
+no glyph. `isle awake [--display] [-- command…]`, as macOS's `caffeinate`,
+takes a hold through the session interface, named by its command, until
+the command exits, Ctrl+C or the CLI leaves the bus, and passes the exit
+status through.
+
+**B175 · Energy says what keeps the computer awake.** Built in P20h. Under
+Energy Mode and Sleep after, "Wake for network access"
+(`energy.wake-for-network`, off by default) sets magic-packet wake on every
+wired and Wi-Fi profile through the network service, disabled when no
+device reports wake support; "When the power button is pressed" shows the
+session dialog (the default), sleeps or locks, and while locked the key
+still wakes the lock's face. "Keeping this computer awake" lists every hold
+live with its app, its kind and its reason; a hold's ⋯ menu adds or
+removes its app from the apps that keep the display on. Isle's own holds
+(Keep Awake, logind, screen sharing) show by glyph. Rejected: the lid,
+battery actions and power-failure start, which stay logind's and the
+firmware's.

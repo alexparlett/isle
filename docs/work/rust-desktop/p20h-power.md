@@ -313,3 +313,30 @@ timer per power source.
   says only what the devices report.
 - An app holding sleep forever (a stuck call) keeps the computer up; the
   holds group names it, which is the remedy.
+
+## Outcome
+
+Built and walked in the VM on 2026-11-11 in phases 20h.0–20h.8; the user
+counted the host run (20h.9) as passed on 2026-12-03 without its checklist
+recorded, so a Claude session's hold on the host, an idle sleep and its
+wake on NVIDIA, a magic packet and the power button have no result of
+their own. B172–B175 record the decisions; ARCHITECTURE's How idle decides
+covers the two kinds, sleep and Keep Awake. Differences from the plan:
+
+- **Sleep after replaces the switch** (B151, 2026-11-25), revising choices
+  7 and 8: Energy's `energy.sleep-after`, from the last input, Never by
+  default, no longer tied to display off; `energy.prevent-sleep` is gone.
+- **No board first** (choice 14): Keep Awake's module, page and glyph were
+  drawn from the code and shot for the user's word. The glyph is a new
+  `isle-coffee`, since Night Light already uses `sun-horizon`.
+- **Firefox's sound is a sleep hold.** It sends its wake lock for audio
+  through ScreenSaver as "Playing audio", which held the screen lit under
+  music; that reason is now a sleep hold.
+- **Isle's own holds show by glyph** in Energy (Keep Awake, logind,
+  screen sharing), and an app's holds join whatever the case of its name.
+- **Wake for network access** was built by a delegated agent in
+  `isle-network` and the fake NetworkManager.
+
+Not walked in the VM: the guest has no Electron (a GLib client stood in
+for PowerManagement), Sleep by the power button (no password to unlock
+with), and a picture after waking from suspend (virtio-gpu shows nothing).

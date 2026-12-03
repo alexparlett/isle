@@ -786,6 +786,10 @@
   lock on NVIDIA, a magic packet, the power button), then the decisions
   from B144, ARCHITECTURE's How idle decides, and the sheet's outcome;
   then 20b.9.
+- P20h is done (2026-12-03): the user counted the host run as passed, its
+  checklist unrecorded. B172–B175 recorded (sleep timed by B151),
+  ARCHITECTURE's How idle decides extended, the intent docs cite them, and
+  `p20h-power.md` ends with its outcome.
 - P14d, updates, split from P14c 2026-11-12 at the user's word and planned
   in `p14d-updates.md`, for review. Isle as a paru PKGBUILD repository
   (`isle-git` is not in the AUR, so paru never sees it today); the check

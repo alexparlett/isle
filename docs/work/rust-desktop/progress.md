@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-12-03 (P20h)
+
+- 20h.9, the close: the user counted the host run as passed. B172 (the two
+  kinds of hold, PowerManagement served), B173 (sleep through logind),
+  B174 (Keep Awake and `isle awake`), B175 (Energy's rows and holds).
+  ARCHITECTURE's How idle decides gains the kinds, sleep and Keep Awake;
+  `compositor.md`, `platform.md` and `apps.md` cite the decisions in place
+  of the sheet. `p20h-power.md` ends with its outcome; the roadmap and
+  `state.md` mark P20h done.
+
 ## 2026-12-03 (P20b)
 
 - 20b.9, the close: the user counted the host run as passed. B168 (restore

@@ -451,7 +451,7 @@ by password or fingerprint, and stays locked whatever crashes.
    `org.freedesktop.ScreenSaver` Inhibit (which Isle serves on the session
    bus), by logind idle inhibitors and by Game Mode. Sleep alone is held off
    by `org.freedesktop.PowerManagement` Inhibit, which Isle also serves, so
-   Chromium's and Electron's keep-awake reach it (`p20h-power.md` choice 5).
+   Chromium's and Electron's keep-awake reach it (B172).
 10. Screens are turned on at start, and the screen-off state is sent again
     whenever the screen list changes.
 

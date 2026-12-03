@@ -266,7 +266,7 @@ video plays or a game runs; the computer sleeps after, if the user lets it.
 
 **v1 lessons kept.** D18: v1's idle monitor never fired after a timeout change and fired at once with zero, which locked at startup. D76: an output returning through a KVM saw no idle-to-active edge and stayed off.
 
-**Settled in P9 and P20h.** ScreenSaver and PowerManagement are served by the service worker on the compositor's behalf, with one cookie count (`p20h-power.md` choice 5).
+**Settled in P9 and P20h.** ScreenSaver and PowerManagement are served by the service worker on the compositor's behalf, with one cookie count (B172).
 
 ### Pointer, touchpad and gestures
 

@@ -517,10 +517,25 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   step from the settings (dim, lock, display off) and the time since the
   last input; `passed_over` keeps a step the user has already been through
   from firing again. The loop arms one timer for the next step.
-- **Holds stop the clock**: an idle-inhibit on a shown surface, a
-  ScreenSaver cookie (served at both of its paths), logind's `idle` block
-  and a game in front. While held nothing steps; the count starts again
-  when the last hold ends.
+- **Holds stop the clock, or only sleep** (B172). Display holds (an
+  idle-inhibit on a shown surface, a ScreenSaver cookie, the portal's Idle,
+  logind's `idle` block, a game in front, Keep Awake with the display)
+  stop every step; while held nothing steps, and the count starts again
+  when the last one ends. Sleep holds (a PowerManagement cookie, the
+  portal's Suspend, others' logind `sleep` block, a sound playing, a cast,
+  ScreenSaver's "Playing audio") stop only sleep. ScreenSaver, at both of
+  its paths, and PowerManagement are served on the worker and share the
+  loop's one cookie map; each cookie carries its kind and the app found
+  from its caller's pid in the process registry, which
+  `energy.display-apps` uses to promote it.
+- **Sleep is the fourth step** (B151, B173), due at `energy.sleep-after`
+  from the last input; a hold that ends past it, or a time set past the
+  idle time, leaves `sleep-grace-ms` first. It calls logind's
+  `Suspend(false)`, as the session dialog's Sleep does, so the lock comes
+  first; a refusal waits for the next input, and waking counts as input.
+- **Keep Awake is a hold of the compositor's own** (B174), timed by the
+  loop and dropped at a restart; `isle awake` takes a cookie through the
+  session interface like any client.
 - **The dim is the compositor's**, a solid element over everything; display
   off goes through `DrmCompositor::clear`, the first frame after waking is
   composited, and a connector that flaps within ten seconds of going dark

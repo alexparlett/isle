@@ -761,6 +761,41 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   window counts as hidden, since no frame reaches it; a game left waiting
   on its present takes the wait for a hang.
 
+## How a frame reaches an HDR screen
+
+- **HDR is a screen's state, set by a modeset** (B162). A screen whose
+  EDID lists ST2084 and whose connector has `Colorspace` and
+  `HDR_OUTPUT_METADATA` may run HDR10; its `hdr` setting relights it with
+  `Colorspace=BT2020_RGB`, the EDID's volume as metadata and a 10-bit
+  swapchain (XB30, then AB30, else 8-bit). Colour state rides only modeset
+  commits, staged through the fork's connector state (alexparlett/smithay#6).
+  A display is relit whenever its HDR state and its configuration disagree.
+  Leaving the console turns an HDR output off with its colour reset, and
+  the first frame back asks for HDR again; the greeter is always SDR.
+- **Composited in SDR's terms, then encoded** (B163). The frame goes into
+  an FP16 intermediate in extended sRGB, 1.0 the reference white, through
+  its own damage tracker; the display gets one element, the intermediate
+  drawn by the PQ pass, which decodes 2.2, scales by `sdr-white`, converts
+  through SDR Colour's matrix (B164), applies night light's gains, clips at
+  the peak and encodes PQ. A new white, peak, colour or warmth redraws it
+  whole. Glass blurs in half floats.
+- **Clients describe themselves** (B165). wp-color-management-v1
+  (alexparlett/smithay#7) is served on every screen. A surface described
+  as anything but sRGB with gamma 2.2 is converted into the blend space in
+  the clip shader, or its own element when unclipped, with BT.2390's EETF
+  above the screen's peak. The screen's colour target is set where every
+  element list is built; a description change commits no pixels, so it
+  moves a colour epoch and every screen redraws whole.
+- **HDR10 full screen is scanned out** (B166) when the window is described
+  as BT.2020 PQ, is topmost but Isle's own pointer and night light is not
+  warming; the pointer is a PQ copy for the cursor plane. A frame Smithay
+  composites instead is drawn again through the PQ pass after a buffer
+  reset, and the intermediate is invalidated after a scanned-out frame.
+- **Pictures are SDR** (B167). A capture, stream, colour pick or preview
+  builds its elements against an SDR target, so the same conversion
+  tone-maps HDR windows into SDR's white; the target lives only while an
+  element list is built.
+
 ## How night light is applied
 
 - **On the CRTC's gamma ramp, never the frame** (B91). Each lit screen's
@@ -769,6 +804,9 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   with the rest, and captures, which never pass the ramp, are untinted. The
   ramp found is put back when the session leaves the console or ends and
   given again on return; a screen with neither is left as it is.
+- **On an HDR screen, in the PQ pass** (B91, B163). The ramp is loaded as
+  identity before the HDR modeset and never written after; the gains are
+  the pass's, so captures stay untinted there too.
 - **The warmth is a blackbody white point** in linear light, 6500 K being
   none. The schedule (Sunset to Sunrise from `isle-sun`'s reading of the
   time zone, Custom, or Off), Control Centre's tap until the schedule's

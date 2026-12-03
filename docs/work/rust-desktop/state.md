@@ -743,6 +743,11 @@
   ahead of it 2026-11-16, after a silent Shift ×5 locked Ctrl on the host:
   the shortcut opt-in with a notice (B145), the latches in the rest pill and
   over full screen (B146).
+- P22 is done (2026-12-03): the user counted the host run as passed, its
+  checklist past the three recorded tries unrecorded. B162–B167 recorded,
+  B23 and B91 revised, ARCHITECTURE has How a frame reaches an HDR screen,
+  `compositor.md`, `gaming.md` and `apps.md` follow, and `p22-hdr.md` ends
+  with its outcome. Open: the 615 driver's black wake in HDR, seen once.
 - P20b built and walked in the VM 2026-11-05 (20b.0–20b.8): the restore
   record frozen at the session's end; restore at each supervised start
   after one autostart read, windows taking their noted output and desktop

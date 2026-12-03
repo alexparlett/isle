@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-12-03 (P22)
+
+- 22.11, the close: the user counted the host run as passed. B162–B167
+  (the switch by modeset, the blend and PQ pass, SDR Colour, clients and
+  the protocol, HDR10 scan-out, SDR captures); B23 and B91 revised.
+  ARCHITECTURE gains How a frame reaches an HDR screen and night light on
+  HDR screens; `compositor.md` Outputs 10 and the protocol table,
+  `gaming.md` Presentation 10, `apps.md` Settings 13. `p22-hdr.md` ends
+  with its outcome; the roadmap and `state.md` mark P22 done.
+
 ## 2026-12-03 (P20a)
 
 - 20a.9, the close: the user counted the host run as passed without its

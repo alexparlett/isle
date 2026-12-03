@@ -597,3 +597,44 @@ which the trial apply showed. Building began the same day.
 - **Wine reads equal luminances as SDR.** A game may see no HDR when the
   reference equals the peak. SDR Brightness's footnote says so, and its
   default of 203 is under the panel's 302.
+
+## Outcome
+
+Built 2026-11-02 to 11-05 in phases 22.0–22.9; the host run (22.10) ran in
+three tries on 2026-11-04 and 05, and the user counted it as passed on
+2026-12-03 without the rest of its checklist recorded, so the bars, the
+games through proton-cachyos and gamescope, mpv and `vulkaninfo` have no
+result of their own. The fork's two PRs (alexparlett/smithay#6 and #7)
+are merged and pinned. B162–B167 record the decisions; B23 and B91 are
+revised. ARCHITECTURE has How a frame reaches an HDR screen. Differences
+from the plan:
+
+- **SDR Colour** (B164), added at the host run: HDR showed exact BT.709,
+  which the user found washed out beside SDR mode. The panel's primaries
+  come from the EDID's base block, since libdisplay-info's default for
+  this monitor was sRGB's; 0 to 2, default 1.
+- **SDR Brightness stays at 203.** Choice 9 left its default to the host
+  run; it was not changed.
+- **Captures tone-map with BT.2390,** the same conversion HDR windows take,
+  rather than a separate soft knee; no extra pass.
+- **Colour representation was dropped from the protocol's port** (#7):
+  its pixel-format check was unfinished and Isle does not serve it.
+- **`isle perf` does not report the PQ pass** (choice 22): not built.
+- **No PQ cursor plane while composited.** The pointer goes through the
+  pass; the PQ copy is made only for an HDR10 scan-out.
+
+Found at the host run and fixed, most of them older than P22 and reached
+by HDR's relights: a red cast from the SDR ramp left
+under the PQ signal; a failed first flip leaving an output idle (now
+retried after 10 ms); a window drag deadlocking the main loop through
+`active_output`; Settings' store dropping `hdr` with a stale copy of the
+file; a relit display's old `Output` kept as every surface's primary,
+which throttled frame callbacks to one a second; a kept display change
+not writing `hdr` and `sdr-white`, now every differing `output` key.
+Not a fault: Settings showed no displays against the old compositor,
+whose `DisplayInfo` lacked the new fields, until the session restarted.
+
+Open: the 615 driver's black screen after waking in HDR by `ACTIVE`, seen
+once in the spike's first run. Not in P22, as planned: ICC, HLG, HDR
+captures and streams, HDR in the shell, NVIDIA's plane colour pipeline,
+the iGPU's outputs.

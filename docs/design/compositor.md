@@ -29,7 +29,7 @@ whose open questions are listed under For the design process.
 - B20: app-centric windows: hide versus close, keep-running policy, Cmd+Tab and Cmd+`.
 - B21: Cmd translation in the keyboard filter, per-device profiles, inhibit and games pass through.
 - B22: no console mode and no pad bridge; Steam's Big Picture is a full-screen game like any other.
-- B23: HDR is its own packet, after Isle replaces v1; nothing here serves colour management.
+- B23: HDR is in scope; built in P22 (B162–B167): HDR10 per screen, colour management served, SDR composited beside HDR.
 - B24: what Show Desktop reveals, widgets among it, is P1's; the compositor provides the move.
 - B25: the compositor draws Mac-style server-side title bars in Freya; Stage Manager comes later, off by default.
 - B26: the greeter is the compositor in a greeter mode under greetd, reusing the lock screen.
@@ -245,6 +245,7 @@ leaving a screen dark.
 7. The render GPU is the boot VGA device by default, with a setting to override; an output on the other GPU is scanned out from there.
 8. Night light is a colour transform the compositor applies per output, and is off in Game Mode.
 9. Zoom (accessibility) magnifies the output around the pointer in quarter steps to 2× and halves to 4×.
+10. HDR10 is a switch per output that qualifies, changed only by a modeset and confirmed or reverted like a mode change; SDR content keeps its look at SDR Brightness and SDR Colour, HDR clients are converted and tone-mapped to the panel, a full-screen HDR10 game is scanned out, and HDR never outlives the session (B162–B166).
 
 **v1 lessons kept.** D56: a KVM that holds EDID leaves a connector up with a CRTC and is never re-probed; releasing outputs recovers it, a renderer reload does not. D76: an output asleep is not released, so redetect wakes first; the stranded state must be read from what is lit, not a stale list; a KVM hands the screen back minutes later. D57: windows are never left off the outputs. smithay-and-gaming.md §0: the AMD iGPU enumerates first on the host, so "first render node" is wrong. Inventory §13: the `renderHWCursorBuffer` crash on layout change; cursor planes are reassigned safely on every output change.
 
@@ -418,12 +419,13 @@ The mechanics `shell.md`'s surfaces rely on.
 | text-input-v3, input-method-v2, virtual-keyboard, wlr-virtual-pointer | input methods; the B21 text-field signal; third-party injection |
 | idle-inhibit, ext-idle-notify | video players; clients that watch idle |
 | ext-image-capture-source, ext-image-copy-capture, ext-foreign-toplevel-list | standard capture tools (B13) |
+| wp-color-management-v1 v3 (fork) | HDR and wide-gamut clients; games, video and nested gamescope (B165) |
 | ext-data-control, primary-selection, ext-background-effect | clipboard managers; primary selection; blur behind apps' glass |
 | security-context | sandboxed clients refused privileged globals |
 | org_kde_kwin_appmenu v2, gtk_shell1 | global menu from Qt 6.9+, Chromium 137+ and GTK (B18, macos-model.md §1.3) |
 | wlr-layer-shell | other programs' overlays and tools (B28) |
 
-Not served: ext-session-lock (the lock is Isle's, B28), wlr-foreign-toplevel-management (the shell is in-process), wlr-output-management (output settings go through B10's D-Bus interface), wlr-gamma-control (night light is the compositor's), colour management (the HDR packet, B23).
+Not served: ext-session-lock (the lock is Isle's, B28), wlr-foreign-toplevel-management (the shell is in-process), wlr-output-management (output settings go through B10's D-Bus interface), wlr-gamma-control (night light is the compositor's).
 
 ## For the design process
 
@@ -521,5 +523,5 @@ gave before.
 - `gaming.md`: game detection, Game Mode (the Gaming Focus) and when the game profile applies, Steam and its Big Picture as a full-screen game, controllers. There is no console mode and no pad-to-keys bridge (B22).
 - `apps.md`: the Settings pages for displays, keyboards, mouse and shortcuts; Isle's own apps and their unified toolbar (B25); theming installed apps, including GTK's button layout and Chromium flags.
 - `platform.md`: the settings store and its D-Bus interface (B10, B27), services (B11), the lock's and the greeter's PAM conversations (B12, B26), the portal backend on the compositor's service worker and the capture pipeline (B13, B26), install and update (B29), the NVIDIA profile file and restart-owed checks.
-- The HDR packet (B23): colour management, HDR metadata to the output, SDR beside HDR and gamescope pass-through, after Isle replaces v1.
+- HDR's ICC profiles, HLG, HDR captures and streams, and NVIDIA's plane colour pipeline: not in P22 (`p22-hdr.md`).
 - P1, the design process: what title bars, previews and transitions look like, and every question under For the design process.

@@ -190,8 +190,8 @@ forward.
     where it is. A restart owed after kernel or NVIDIA module skew is stated until the restart (D46),
     here and in Store (inventory §7 IsleUpdate). With automatic checks on, the session looks half
     a minute after logging in and after waking, then every hour.
-13. Displays: arranging the displays relative to each other; mode, scale, rotation, VRR, tearing and
-    enabled per display, VRR and tearing being display settings rather than Game Mode's; the last
+13. Displays: arranging the displays relative to each other; mode, scale, rotation, VRR, tearing,
+    High Dynamic Range with SDR Brightness and SDR Colour (B162–B164) and enabled per display, VRR and tearing being display settings rather than Game Mode's; the last
     enabled display cannot be turned off; Redetect (inventory §3.7; D56).
 14. Users & Groups: accounts through AccountsService; fingerprint enrolment beside the password and
     its PAM switches (D33, D34); automatic login for the greeter.

@@ -35,7 +35,7 @@ under `docs/research/rust-desktop/`: `inventory` (isle-v1-inventory.md),
 - B20: a game is an app; Cmd+Tab and Quit speak in apps.
 - B21: no Cmd translation in game windows or under shortcuts-inhibit.
 - B22: no console mode of Isle's own; Steam's Big Picture is the console experience.
-- B23: HDR is its own packet after Isle replaces v1; games get it then.
+- B23: HDR is in scope, built in P22; a game chooses HDR by its launch option (B165).
 - B24: where banners, live activities and OSDs appear is P1's; Game Mode decides which show over a game.
 - B30: Game Mode is the Gaming Focus, on for any detected game in front; a fixed escape set; VRR while a full-screen app is in front.
 
@@ -162,6 +162,7 @@ The user gets: a full-screen game reaches the screen untouched: its own buffer s
 7. Native Wayland games get wp-fifo-v1, wp-commit-timing-v1 and wp-presentation-time.
 8. A game's frame never waits on shell work, and Isle never waits for its own GPU work to finish before queueing the game's frame.
 9. Starting, leaving or switching away from a game never causes a modeset.
+10. On an HDR screen a game gets HDR by its own launch option, proton-cachyos's `PROTON_ENABLE_WAYLAND=1 PROTON_ENABLE_HDR=1` or nested `gamescope --hdr-enabled`; Isle sets nothing. A full-screen HDR10 game is scanned out; an SDR or scRGB game there is composited and does not tear. HDR is offered to games only while SDR Brightness is below the screen's peak (B165, B166).
 
 Requires of `compositor.md`: plane assignment, the async flip patch (B6), on-demand VRR, explicit sync, frame scheduling.
 
@@ -329,7 +330,7 @@ Measured on the host (RTX 5070 Ti, the 3440×1440 48–144 Hz monitor) unless th
 - The island and its live activities, the menu bar, Control Centre, notification banners, Focus modes other than Gaming, the on-screen keyboard and Mission Control as surfaces: `shell.md`.
 - The escape set's chords in the keyboard filter and the per-device Alt and Super swap (B30): `compositor.md`.
 - Settings pages: `apps.md`. GameMode, UPower and power-profile crates: `platform.md`.
-- HDR and colour management: in scope by B23 as their own packet after Isle replaces v1; the display side is `compositor.md`. Games, nested gamescope included, get HDR when it lands (Proton-CachyOS enables it on its own, gaming §2).
+- HDR's display side (the switch, the blend, scan-out of HDR10): `compositor.md` Outputs 10.
 - DRM leasing for VR headsets.
 - A store, library management, updates or cloud saves (D38).
 - Pad mapping or dead zones inside games (D54).

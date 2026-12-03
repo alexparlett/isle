@@ -279,17 +279,18 @@ Big Picture is the console experience; Isle handles it as a full-screen
 game (gaming.md) and keeps controller naming, battery and the Controllers
 page. An exception to B2's parity, by the user's choice.
 
-**B23 · HDR is in scope, after Isle replaces v1.** The host monitor (AOC
-U34G2G4R3) takes HDR10 at 10 bpc, with a reported maximum content
-luminance of about 302 cd/m² (`smithay-and-gaming.md`). Smithay has no
-colour management (PR #1143, draft since 2023); a community fork
-(`dividebysandwich/smithay`, `ds-hdr-master`) carries it with a matching
-niri branch and is the starting point. The HDR packet serves the Wayland
-colour-management protocol, sends HDR metadata to the output, composites
-SDR windows and the shell correctly beside HDR content, uses the NVIDIA
-DRM colour pipeline (driver 610+) where it works, and lets nested
-gamescope pass HDR through. NVIDIA HDR crashed KDE on a 5070 Ti with
-driver 595, so the packet tests on the host's driver first.
+**B23 · HDR is in scope (revised).** The host monitor (AOC U34G2G4R3)
+takes HDR10 at 10 bpc, with a reported maximum content luminance of about
+302 cd/m² (`smithay-and-gaming.md`). Smithay has no colour management
+(PR #1143, draft since 2023); a community fork (`dividebysandwich/smithay`,
+`ds-hdr-master`) carries it and is ported onto Isle's fork. Built in P22,
+ahead of Isle replacing v1, since Isle already ran the host's desktop
+(P14a, P14b): colour management served, HDR metadata to the output, SDR
+windows and the shell composited correctly beside HDR content, nested
+gamescope passing HDR through (B162–B167). NVIDIA's DRM colour pipeline is
+not used (B163). NVIDIA HDR crashed KDE on a 5070 Ti with driver 595, so
+P22 began with a spike on the host's driver. Revised from "after Isle
+replaces v1".
 
 **B24 · How attention is presented is the design process's call.** What
 the island shows, where banners appear, the order of anything that
@@ -1019,14 +1020,19 @@ Steam minimises it, and Steam's main window returns to its desktop when it
 reappears within ten seconds. Its exact title and hints are the host run's to
 confirm.
 
-**B91 · Night light is the CRTC's gamma ramp.** Built in P12. `GAMMA_LUT`,
+**B91 · Night light is the CRTC's gamma ramp (revised).** Built in P12;
+HDR screens in P22. `GAMMA_LUT`,
 else the legacy ramp, written outside `DrmCompositor`'s commits and put back
 when the session leaves; a blackbody white point from Kim et al.'s
 Planckian fit, normalised at 6500 K; a schedule from the time zone's
 coordinates in tzdata (`isle-sun`), which appearance Auto shares; Game Mode
-turns it off at once. Rejected: the CTM (NVIDIA applies it per plane before
-blending), a shader pass (no direct scanout, and a whole extra pass a frame
-in Smithay's renderer), KWin's table (GPL code), a location service.
+turns it off at once. On an HDR screen the same gains are applied in the
+PQ pass (B163) and the ramp is held at identity, since that screen already
+pays for the pass and loses scan-out; a scanned-out HDR10 frame is not
+tried while night light warms. Rejected: the CTM (NVIDIA applies it per
+plane before blending), a shader pass on SDR screens (no direct scanout,
+and a whole extra pass a frame in Smithay's renderer), KWin's table (GPL
+code), a location service.
 
 **B92 · Clients wait for the GPU.** Built after P12's host run. Xwayland
 is started, and the supervisor told Isle is ready, only once linux-dmabuf
@@ -1833,3 +1839,88 @@ event loop with `with_data_transfer(false)`, added on the `alexparlett/winit`
 fork, and keep their data device (⌥ and ⌘ choosing at the compositor, Copy or
 Move offered together). Rejected: Isle's drops through Freya's drag API, which
 takes one action per decision.
+
+**B162 · HDR is a switch per screen, changed only by a modeset.** Built in
+P22. A screen offers HDR10 when its EDID lists ST2084 and its connector has
+`Colorspace` and `HDR_OUTPUT_METADATA`. Settings › Displays' High Dynamic
+Range is off by default and goes through B96's Keep alert, so a screen left
+black reverts by itself. Colour state (`Colorspace=BT2020_RGB`, the EDID's
+own volume as the metadata) changes only in a modeset commit, so a switch
+relights the screen, on a 10-bit swapchain (XB30, then AB30) or else 8-bit,
+which Displays says. HDR never outlives the session: an HDR output is
+turned off with its colour reset when the session leaves the console,
+Smithay's disabling commit resets it at exit, the greeter is always SDR,
+and an identity gamma ramp is loaded before an HDR modeset. A display's
+kept change writes every `output` key that differs from the saved one, so
+HDR survives the next settings write. Rejected: switching by itself for a
+full-screen HDR client (every switch blanks the screen), colour state in a
+commit of its own (it hung NVIDIA in the niri fork), a game's own metadata
+sent to the monitor.
+
+**B163 · SDR is blended as before, and encoded to PQ in a final pass.**
+Built in P22. An HDR screen's frame is composited into an FP16 intermediate
+in extended sRGB (BT.709, gamma 2.2 mirrored below zero, 1.0 the reference
+white) with its own damage tracker, so window textures, the shell's Skia
+surfaces, the wallpaper, glass and shadows draw unchanged, and an idle HDR
+screen draws no frames. One pass then decodes 2.2, scales by SDR Brightness
+(`sdr-white`, 203 cd/m² by default, 80 to the panel's peak, live without a
+modeset), converts to BT.2020 through SDR Colour's matrix (B164), applies
+night light, clips at the EDID's peak and encodes PQ. Glass blurs in half
+floats, its saturation stopping at 1.0 or at an HDR texel's brightest
+channel. The shell stays 8-bit sRGB. Rejected: KWin's space (10-bit
+BT.2020 with 1.0 the peak, so every SDR path converts), linear FP16
+(translucency and edges look different), blending in PQ (an
+approximation), NVIDIA's plane colour pipeline (PQ curves only, stages that
+cannot be bypassed, disabled in KWin), the PQ encode on the CRTC.
+
+**B164 · SDR content is stretched to the panel's gamut by default.** Chosen
+by the user at P22's host run: with HDR on, exact BT.709 looked washed out
+beside SDR mode, where this panel stretches sRGB towards its near-P3 gamut.
+SDR Colour (`sdr-colour`, 0 to 2, default 1) mixes the final pass's matrix:
+0 is BT.709 exactly, 1 the panel's primaries from the EDID's base block, 2
+BT.2020's. HDR surfaces are converted through its inverse, and the PQ
+pointer widened alike, so HDR content stays exact. Rejected: exact BT.709
+alone, and EDID colour primaries from libdisplay-info's default, which on
+this monitor are sRGB's.
+
+**B165 · HDR clients are converted by Isle, and colour management is served
+on every screen.** Built in P22. wp-color-management-v1 version 3, ported
+onto the Smithay fork (B6), advertises the features, transfer functions
+and primaries that nested gamescope and Mesa's WSI check before offering
+HDR and scRGB, never the deprecated `srgb`; no ICC and no colour
+representation. Each screen's preferred description is BT.2020 PQ with SDR
+Brightness as its reference and the EDID's peak as its target when HDR is
+on, else sRGB primaries with gamma 2.2; `preferred_changed` follows a move
+or a setting. A surface described otherwise is converted into the blend
+space in the clip shader, or in its own element when unclipped: its
+transfer decoded, its primaries converted by matrix, its reference scaled
+to the screen's white, and BT.2390's EETF applied when its mastering peak
+is above the screen's; Windows scRGB and BT.2100 are clamped, never
+tone-mapped. Isle sets no HDR variables for games: proton-cachyos's
+`PROTON_ENABLE_WAYLAND=1 PROTON_ENABLE_HDR=1` or nested `gamescope
+--hdr-enabled` is each game's launch option. Rejected: the community
+fork's GLES shader overrides (in the renderer file upstream changes most;
+Isle's own maths moves to Vulkan when upstream has a renderer there).
+
+**B166 · HDR10 is scanned out as it comes, or composited.** Built in P22.
+With HDR on, the final pass ends scan-out, except for a full-screen window
+described as BT.2020 PQ (Windows BT.2100 included), topmost but Isle's own
+pointer, with night light not warming: it goes straight to the primary
+plane, the pointer encoded in PQ at SDR Brightness for the cursor plane,
+which has no colour pipeline, and async flips and VRR work as on SDR. If
+Smithay composites such a frame instead, it is drawn again through the PQ
+pass and the reason logged. SDR and scRGB games on an HDR screen are
+composited and so never tear (B88). The monitor keeps the EDID's metadata.
+Rejected: tone-mapping a scanned-out game, and a metadata change outside a
+modeset.
+
+**B167 · Everything captured from an HDR screen is SDR.** Built in P22.
+Elements built for a picture take an SDR target, so an HDR window is
+tone-mapped (BT.2390) into SDR's white and SDR content is never converted:
+screenshots, image-copy, PipeWire streams and the recorder, the colour
+pick, window captures and the switcher's and Mission Control's previews,
+from one place with no extra pass. A screenshot of the SDR desktop equals
+one taken with HDR off. Rejected: 16-bit PNGs with `cICP` and 10-bit PQ
+streams (the portal carries no colour information, OBS reads no transfer
+function from a stream, WebRTC fails on HDR10, viewers wash out `cICP`
+PNGs).

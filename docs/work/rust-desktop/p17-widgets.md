@@ -551,3 +551,5 @@ and `platform.md`'s open points are settled. Differences from the plan:
 The registry's providers are on its `isle-2-providers` branch, committed and
 not pushed.
 
+The user counted the host run as passed on 2026-12-03, its checklist
+unrecorded.

@@ -73,7 +73,7 @@ compositor, with the Alt and Super swap on PC keyboards on by default
 shortcuts-inhibit (B21); the default shortcut set. Retires xremap. Intent:
 compositor.md.
 
-**P6 · Island and menus.** Built 2026-10-06, host run pending:
+**P6 · Island and menus.** Done 2026-10-07, its host run waived:
 `p6-island-and-menus.md`, B47–B52. The island on every screen (B18): the clock,
 the status glyphs, live activity as P1 designs it (B24), and Control
 Centre's panel opening from it, whose modules and tray fill in with P8.
@@ -130,7 +130,7 @@ locked screen shows the lock and a window share holds its last frame; the
 portal's Inhibit joins idle's holds (from P9). Intent: platform.md,
 shell.md.
 
-**P12 · Gaming.** Built 2026-10-10, host run pending: `p12-gaming.md`,
+**P12 · Gaming.** Done 2026-12-03, built 2026-10-10: `p12-gaming.md`,
 B86–B91. The async page flip patch on the Smithay fork and tearing
 control tested on the RTX 5070 Ti (B6); VRR on while a full-screen app is
 in front, with its setting (B30), and direct scanout for games; game
@@ -142,7 +142,7 @@ output (GAMMA_LUT or a shader), with Control Centre's Night Light module
 and Game Mode turning it off (given here at P8's review). Intent:
 gaming.md, compositor.md.
 
-**P13 · Settings, core.** Built 2026-10-17, host run pending:
+**P13 · Settings, core.** Done 2026-12-03, built 2026-10-17:
 `p13-settings.md`, B94–B99. Every Isle app's platform in `isle-app`;
 Settings' 21 panes on the gated rows, the compositor's lights over the app,
 display changes held and reverted by the compositor, the blur behind a
@@ -165,7 +165,7 @@ P12. Intent: apps.md.
 
 ## Installed beside v1
 
-**P14a · Installed, beside Hyprland.** Built 2026-10-19, host run pending:
+**P14a · Installed, beside Hyprland.** Done 2026-12-03, built 2026-10-19:
 `p14a-session.md`, B100–B103.
 P14 split at the user's choice: Isle installed and chosen at sign-in before
 the parity packets, the switch after them (P14b, then split into the
@@ -188,7 +188,7 @@ HEAD packaged and installed. Ends with the host signing into Isle from
 tuigreet, and P12's and P13's host runs made on the installed build.
 Intent: platform.md, compositor.md.
 
-**P14b · The greeter.** Built 2026-11-02, host run pending:
+**P14b · The greeter.** Done 2026-12-03, built 2026-11-02:
 `p14b-greeter.md`, B140–B143. Split from the switch at the user's choice
 (2026-11-01) and built before the parity packets end. The compositor's
 greeter mode under greetd (B26): the lock's face with its user list and
@@ -200,7 +200,7 @@ Session start and greeter, compositor.md.
 
 ## Parity
 
-**P15 · Files.** Built 2026-10-21, host run pending: `p15-files.md`. The capture thumbnail's click opens Quick Look with Markup,
+**P15 · Files.** Done 2026-12-03, built 2026-10-21: `p15-files.md`. The capture thumbnail's click opens Quick Look with Markup,
 and its menu gains Show in Files and Markup; FileChooser joins `isle-portal`
 (both left out in P11). Finder-shaped Files with v1's browsing-engine lessons; the
 Open and Save panels, handed FileChooser by the portal backend, and Quick
@@ -209,7 +209,7 @@ Files owns `org.freedesktop.FileManager1`, which Spotlight's Show in Files and
 Cmd+Return on a file already call (P10), and a search that Spotlight's "Show
 all in Files" and Cmd+Y on a file reach. Intent: apps.md, platform.md.
 
-**P16 · Mission Control.** Built 2026-10-26, host run pending:
+**P16 · Mission Control.** Done 2026-12-03, built 2026-10-26:
 `p16-mission-control.md`, B112–B118.
 Mission Control on every screen with its Spaces bar, spread and tray, App
 Exposé, Show Desktop, Mission Control's actions in the hot corners (the
@@ -220,7 +220,7 @@ Trackpad gestures and Settings' Trackpad pane moved to the Trackpad packet
 at P16's review, since the host has no trackpad. Intent: shell.md,
 compositor.md.
 
-**P15b · Files, finished.** Planned and reviewed 2026-10-26:
+**P15b · Files, finished.** Done 2026-12-03, planned 2026-10-26:
 `p15b-files.md`. P15 was called built with Files crashing, multi-select
 and Columns' Back broken and no context menus; an audit against P1's
 sheets and a VM pass with real input found about 110 gaps. P15b builds
@@ -231,7 +231,7 @@ the VM and a day of use on the host, closed by a walk of the sheet's
 Keyboard, Pointer, Acting, States and Copy sections. Before P17. Intent:
 apps.md.
 
-**P17 · Widgets.** Built 2026-10-28, host run pending: `p17-widgets.md`,
+**P17 · Widgets.** Done 2026-12-03, built 2026-10-28: `p17-widgets.md`,
 B124–B130.
 The dashboard with its twelve built-ins (the registry's QML widgets among
 them), the grid editor and the gallery; `isle-providers`, one runner for
@@ -275,7 +275,7 @@ Sensors window (cuttable), a table and a graph shared in `isle-ui`; the
 `monitor` shortcut and the System widget's click. Intent: apps.md
 Monitor.
 
-**P19p · Compositor performance.** Built 2026-10-30, host run pending:
+**P19p · Compositor performance.** Done 2026-12-03, built 2026-10-30:
 `p19p-performance.md`, evidence in `p19p-performance.md` under research.
 Before P19b. The file index's watch stops rescanning itself on its own
 opens; one element list per frame, with glass blurred only when its

@@ -303,3 +303,6 @@ headless tests are in the evidence note. Differences from the plan:
 - **A suite note.** `shell.rs`'s probe test, which wants six frames in
   250 ms, fails under the full suite with the host's old compositor taking
   a core; it passes alone and with six test threads.
+
+The user counted the host run as passed on 2026-12-03, its checklist
+unrecorded.

@@ -588,3 +588,6 @@ that first asked for it closed (the VM); `isle search` ignored
 `spotlight.sources-off` while Spotlight honoured it; a user's own Focus
 mode took a symbol that is not bundled and drew nothing; a doubled doc
 comment in the schema.
+
+The user counted the host run as passed on 2026-12-03, its checklist
+unrecorded.

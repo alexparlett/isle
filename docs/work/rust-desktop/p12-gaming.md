@@ -508,3 +508,6 @@ without test-hooks fell back to the system's `login` service under the lock
 tests, whose wrong passwords then locked the real account for ten minutes;
 it now refuses. Found, not P12's: in the VM a full-screen window is drawn
 every 66.7 ms, the same with 12.0's build.
+
+The user counted the host run as passed on 2026-12-03, its checklist
+unrecorded.

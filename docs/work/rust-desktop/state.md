@@ -939,3 +939,8 @@
   opens, and `p20a-windows.md` ends with its outcome. Open, not P20a's: a
   self-growing Files panel (the Freya fork) and a restarted Files' first
   panel taking the main window's place.
+- 2026-12-03: every built packet is done. The user counted the host runs
+  still owed by P12, P13, P14a, P14b, P15, P15b, P16, P17 and P19p as
+  passed, their checklists unrecorded; P6's was waived on 2026-10-07. The
+  roadmap marks each done and each sheet's outcome says so. Next: P20f's
+  plan for review, then P20c, P20d, P20e, P20g, P14c and P21.

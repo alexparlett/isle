@@ -590,3 +590,6 @@ into Stage Manager's sets and entries dragged onto the stage; the column's
 once-a-second redraw (entries are redrawn as sets change); a dialog drawn
 on its parent's tile; Mission Control's keyboard routes inside the
 Shortcuts… sheet (Keyboard Shortcuts edits them).
+
+The user counted the host run as passed on 2026-12-03, its checklist
+unrecorded.

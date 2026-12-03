@@ -394,3 +394,6 @@ Found on the way and fixed: two `isle-package` tests failing before P14b
 (`isle-provider-init`'s crate, and `tests.rs` modules counted as shipped
 source); a PKGBUILD quoting slip of P14b's own. The guest kept five
 hand-copied helper and policy files from P19's walks, overwritten by name.
+
+The user counted the host run as passed on 2026-12-03, its checklist
+unrecorded.

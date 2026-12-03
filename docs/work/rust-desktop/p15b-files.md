@@ -399,3 +399,6 @@ row; a drop on the Store is refused (apps now take drops only where their `Spec`
 and the Cleaner `text/uri-list`), and nothing moves. The Freya fork also restores the outer
 runner's context after a nested one, which the snapshot needs. Not seen in the shots: the
 `copy` cursor, as QMP's screen dump leaves the cursor out.
+
+The user counted the host run as passed on 2026-12-03, its checklist
+unrecorded.

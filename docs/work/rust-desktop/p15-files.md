@@ -665,3 +665,6 @@ An audit of the code against P1's sheets and a VM pass with real input
 found about 110 gaps, ranked in the artifact `Files spec gaps`
 (https://claude.ai/artifact/BiXt1zTa2rvAVqCzqRaAVi). P15b
 (`p15b-files.md`) builds them.
+
+The user counted the host run as passed on 2026-12-03, its checklist
+unrecorded.

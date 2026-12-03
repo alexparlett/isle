@@ -399,3 +399,5 @@ and log were empty after the reset that followed, never synced. The
 supervisor now ends the session with a message when the loaded module and
 the installed driver differ, and syncs its log and records.
 
+The user counted the host run as passed on 2026-12-03, its checklist
+unrecorded.

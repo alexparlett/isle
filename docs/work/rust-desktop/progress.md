@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-03 (the owed host runs)
+
+- The user counted the host runs owed by P12, P13, P14a, P14b, P15, P15b,
+  P16, P17 and P19p as passed, their checklists unrecorded. The roadmap
+  marks them done, with P6's waived run, and each sheet's outcome ends
+  with a line saying so.
+
 ## 2026-12-03 (P19a, P19c)
 
 - 19a.15 and 19c.13, the close: the user counted both host runs as passed.

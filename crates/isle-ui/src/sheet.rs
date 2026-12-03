@@ -274,7 +274,7 @@ impl Popover {
 }
 
 impl ChildrenExt for Popover {
-    fn get_children(&mut self) -> &mut Vec<Element> {
+    fn children_mut(&mut self) -> &mut Vec<Element> {
         &mut self.content
     }
 }

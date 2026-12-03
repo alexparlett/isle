@@ -11,6 +11,10 @@ use std::{
     time::Duration,
 };
 
+use freya::{
+    clipboard::ClipboardFuture,
+    prelude::{DataFormat, DataValue, TransferData},
+};
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use smithay_client_toolkit::{
     data_device_manager::{
@@ -684,33 +688,51 @@ delegate_seat!(State);
 delegate_pointer!(State);
 delegate_data_device!(State);
 
-/// Text through the data device for Freya's fields.
+/// The selection through the data device for Freya's fields: text, and other formats as bytes.
 pub struct Clipboard(pub Data);
 
+const TEXT_TYPES: [&str; 3] = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"];
+
 impl freya::clipboard::ClipboardProvider for Clipboard {
-    fn get_text(&mut self) -> Result<String, freya::clipboard::ClipboardError> {
-        self.0
-            .read_selection(&["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"])
-            .and_then(|(_, data)| String::from_utf8(data).ok())
-            .ok_or(freya::clipboard::ClipboardError::FailedToRead)
+    fn get(&self, format: DataFormat) -> ClipboardFuture<DataValue> {
+        use freya::clipboard::ClipboardError;
+        let value = match format {
+            DataFormat::Text => self
+                .0
+                .read_selection(&TEXT_TYPES)
+                .and_then(|(_, data)| String::from_utf8(data).ok())
+                .map(DataValue::Text)
+                .ok_or(ClipboardError::FailedToRead),
+            DataFormat::Files => Err(ClipboardError::UnsupportedFormat),
+            other => self
+                .0
+                .read_selection(&[other.mime_type()])
+                .map(|(_, data)| DataValue::Bytes(data))
+                .ok_or(ClipboardError::FailedToRead),
+        };
+        Box::pin(std::future::ready(value))
     }
 
-    fn set_text(&mut self, text: String) -> Result<(), freya::clipboard::ClipboardError> {
-        let bytes = text.into_bytes();
-        self.0.set_selection(
-            ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"]
-                .into_iter()
-                .map(|t| (t.to_owned(), bytes.clone()))
-                .collect(),
-        );
-        Ok(())
-    }
-
-    fn get_image(&mut self) -> Result<freya::clipboard::ClipboardImage, freya::clipboard::ClipboardError> {
-        Err(freya::clipboard::ClipboardError::FailedToRead)
-    }
-
-    fn set_image(&mut self, _: freya::clipboard::ClipboardImage) -> Result<(), freya::clipboard::ClipboardError> {
-        Err(freya::clipboard::ClipboardError::FailedToSet)
+    fn set(&self, data: TransferData) -> ClipboardFuture<()> {
+        let mut contents = Vec::new();
+        for (format, value) in data.formats {
+            match (format, value) {
+                (DataFormat::Text, DataValue::Text(text)) => {
+                    let bytes = text.into_bytes();
+                    contents.extend(TEXT_TYPES.iter().map(|t| (t.to_string(), bytes.clone())));
+                }
+                (format, DataValue::Bytes(bytes)) if format != DataFormat::Files => {
+                    contents.push((format.mime_type().to_owned(), bytes));
+                }
+                _ => {}
+            }
+        }
+        let result = if contents.is_empty() {
+            Err(freya::clipboard::ClipboardError::UnsupportedFormat)
+        } else {
+            self.0.set_selection(contents);
+            Ok(())
+        };
+        Box::pin(std::future::ready(result))
     }
 }

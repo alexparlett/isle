@@ -264,7 +264,7 @@ impl Component for ListView {
             move |cursor: &Option<PathBuf>| {
                 if let (Some(tree), Some(cursor)) = (&tree, cursor) {
                     if let Some(line) = tree.iter().position(|(e, _)| e.path == *cursor) {
-                        controller.scroll_to_offset(line as f32 * row_height, row_height, Direction::Vertical);
+                        controller.scroll_to_offset(f64::from(line as f32 * row_height), f64::from(row_height), Direction::Vertical);
                     }
                     return;
                 }
@@ -275,7 +275,7 @@ impl Component for ListView {
                     Some(lines) => lines.iter().position(|l| matches!(l, Line::Item { index, .. } if *index == at)),
                 };
                 if let Some(line) = line {
-                    controller.scroll_to_offset(line as f32 * row_height, row_height, Direction::Vertical);
+                    controller.scroll_to_offset(f64::from(line as f32 * row_height), f64::from(row_height), Direction::Vertical);
                 }
             }
         });

@@ -494,7 +494,7 @@ impl Component for Table {
                     anchor.set(Some(to));
                 }
                 let line = position(&order, to);
-                controller.scroll_to_offset(line as f32 * row_height, row_height, Direction::Vertical);
+                controller.scroll_to_offset(f64::from(line as f32 * row_height), f64::from(row_height), Direction::Vertical);
                 on_event.call(TableEvent::Selected(next));
             }
         };

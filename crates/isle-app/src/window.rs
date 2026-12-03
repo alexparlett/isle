@@ -153,38 +153,38 @@ pub fn this_surface() -> Option<u32> {
 
 /// Moves Freya's pointer during a drag, which reaches the window as the data device's
 /// motion rather than as pointer events, so its hover follows the drag.
-fn pointer(platform: &Platform, x: f64, y: f64, name: freya_core::integration::MouseEventName) {
+fn pointer(window: freya::winit::window::WindowId, x: f64, y: f64, name: freya_core::integration::MouseEventName) {
     use freya_core::integration::PlatformEvent;
-    use freya_winit::renderer::{NativeEvent, NativeWindowEvent, NativeWindowEventAction};
-    let _ = platform.post_callback(move |window, ctx: &mut RendererContext| {
-        ctx.send_native_event(NativeEvent::Window(NativeWindowEvent {
-            window_id: window,
-            action: NativeWindowEventAction::PlatformEvent(PlatformEvent::Mouse {
-                name,
-                cursor: (x, y).into(),
-                button: None,
-                modifiers: Modifiers::empty(),
-            }),
-        }));
+    send(window, PlatformEvent::Mouse {
+        name,
+        cursor: (x, y).into(),
+        button: None,
+        modifiers: Modifiers::empty(),
     });
 }
 
 /// Scrolls Freya under a drag, which hears the wheel through `isle_drag_v1` rather than its
 /// pointer; the amounts as winit makes them from `wl_pointer.axis`.
-fn wheel(platform: &Platform, x: f64, y: f64, dx: f64, dy: f64, steps: bool) {
-    use freya_core::integration::{PlatformEvent, WheelEventName, WheelSource};
-    use freya_winit::renderer::{NativeEvent, NativeWindowEvent, NativeWindowEventAction};
+fn wheel(window: freya::winit::window::WindowId, x: f64, y: f64, dx: f64, dy: f64, steps: bool) {
+    use freya_core::integration::{PlatformEvent, TouchPhase, WheelEventName, WheelSource};
     let (scale, source) = if steps { (WheelSource::LINE_SIZE, WheelSource::Line) } else { (2.0, WheelSource::Pixel) };
-    let _ = platform.post_callback(move |window, ctx: &mut RendererContext| {
-        ctx.send_native_event(NativeEvent::Window(NativeWindowEvent {
+    send(window, PlatformEvent::Wheel {
+        name: WheelEventName::Wheel,
+        scroll: (-dx * scale, -dy * scale).into(),
+        cursor: (x, y).into(),
+        source,
+        timestamp: std::time::Instant::now(),
+        phase: TouchPhase::Moved,
+    });
+}
+
+/// Hands `event` to `window` as if it came from the platform.
+fn send(window: freya::winit::window::WindowId, event: freya_core::integration::PlatformEvent) {
+    use freya_winit::renderer::{RendererMessage, RendererMessageExt, RendererWindowMessage, RendererWindowPayload};
+    let _ = Platform::get().post_callback(move |ctx: &mut RendererContext| {
+        ctx.send_renderer_message(RendererMessage::Window(RendererWindowMessage {
             window_id: window,
-            action: NativeWindowEventAction::PlatformEvent(PlatformEvent::Wheel {
-                name: WheelEventName::Wheel,
-                scroll: (-dx * scale, -dy * scale).into(),
-                cursor: (x, y).into(),
-                source,
-                timestamp: std::time::Instant::now(),
-            }),
+            payload: RendererWindowPayload::PlatformEvent(event),
         }));
     });
 }
@@ -246,15 +246,17 @@ impl<A: App + 'static> Frame<A> {
             })
             .with_window_attributes(move |attributes, _| {
                 let attributes = attributes.with_fullscreen(
-                    full_screen.then_some(freya::winit::window::Fullscreen::Borderless(None)),
+                    full_screen.then_some(freya::winit::monitor::Fullscreen::Borderless(None)),
                 );
                 match token {
+                    // Replaces Freya's Wayland attributes, so the app id goes in again.
                     Some(token) => {
-                        use freya::winit::{
-                            platform::startup_notify::WindowAttributesExtStartupNotify,
-                            window::ActivationToken,
-                        };
-                        attributes.with_activation_token(ActivationToken::from_raw(token))
+                        use freya::winit::{platform::wayland::WindowAttributesWayland, window::ActivationToken};
+                        attributes.with_platform_attributes(Box::new(
+                            WindowAttributesWayland::default()
+                                .with_name(id, id)
+                                .with_activation_token(ActivationToken::from_raw(token)),
+                        ))
                     }
                     None => attributes,
                 }
@@ -392,7 +394,7 @@ impl<A: App + 'static> App for Frame<A> {
         }
         let shown = use_provide_context(|| Shown(State::create(true))).0;
         use_hook(|| {
-            let (window, platform) = (run.window, run.platform.clone());
+            let window = run.window;
             let run = run.clone();
             let (drags, mut incoming) = futures_channel::mpsc::unbounded();
             app.opened(
@@ -423,15 +425,15 @@ impl<A: App + 'static> App for Frame<A> {
                     match event {
                         E::Enter { x, y, types, .. } => {
                             over.set(Some(DragOver { x, y, types }));
-                            pointer(&platform, x, y, freya_core::integration::MouseEventName::MouseMove);
+                            pointer(window, x, y, freya_core::integration::MouseEventName::MouseMove);
                         }
                         E::Motion { x, y, .. } => {
                             if let Some(o) = over.write().as_mut() {
                                 (o.x, o.y) = (x, y);
                             }
-                            pointer(&platform, x, y, freya_core::integration::MouseEventName::MouseMove);
+                            pointer(window, x, y, freya_core::integration::MouseEventName::MouseMove);
                         }
-                        E::Axis { x, y, dx, dy, steps, .. } => wheel(&platform, x, y, dx, dy, steps),
+                        E::Axis { x, y, dx, dy, steps, .. } => wheel(window, x, y, dx, dy, steps),
                         E::Leave { .. } => over.set(None),
                         E::Drop { x, y, data, own, action, .. } => {
                             over.set(None);
@@ -483,7 +485,9 @@ impl Run {
             Some(chord) => {
                 let key = chord.key.key();
                 let modifiers = chord.modifiers();
-                let _ = self.platform.post_callback(move |window, ctx: &mut RendererContext| {
+                let window = self.window;
+                let _ = self.platform.post_callback(move |ctx: &mut RendererContext| {
+                    use freya_winit::renderer::RendererMessageExt;
                     ctx.send_key_press(Some(window), key, Code::Unidentified, modifiers);
                 });
             }

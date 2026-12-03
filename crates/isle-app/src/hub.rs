@@ -89,7 +89,7 @@ pub(crate) struct Inner {
     pub bus: Option<zbus::Connection>,
     pub desktop: Desktop,
     pub theme: ThemeContext,
-    pub proxy: RefCell<Option<LaunchProxy>>,
+    pub proxy: RefCell<Option<LaunchHandle>>,
     pub windows: RefCell<BTreeMap<WindowKey, Open>>,
     pub inbox: UnboundedSender<Inbound>,
     /// Requests from other processes, forwarded to the inbox.
@@ -217,6 +217,7 @@ impl AppHandle {
         if let Some(proxy) = self.0.proxy.borrow().as_ref() {
             let _ = proxy.post_callback(move |ctx| {
                 ctx.windows.remove(&id);
+                Platform::get().unregister_window(id.into_raw() as u64);
             });
         }
     }
@@ -358,9 +359,9 @@ impl AppHandle {
             data.accept(self.0.spec.drops.iter().map(|t| t.to_string()).collect());
         }
         *self.0.data.borrow_mut() = Some(data.clone());
-        GlobalContexts::get().insert_context(freya::clipboard::Clipboard::create(Some(Box::new(
+        GlobalContexts::get().insert_context(freya::clipboard::Clipboard::create(Box::new(
             crate::data::Clipboard(data),
-        ))));
+        )));
         let app = self.clone();
         self.spawn(async move {
             while let Some((surface, is_shown)) = shown.next().await {
@@ -417,7 +418,7 @@ impl AppHandle {
     /// Takes the inbox until the bus closes; runs on the event loop for the app's life.
     pub(crate) async fn serve(
         self,
-        proxy: LaunchProxy,
+        proxy: LaunchHandle,
         delegate: Rc<dyn Delegate>,
         mut inbox: UnboundedReceiver<Inbound>,
     ) {

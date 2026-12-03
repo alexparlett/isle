@@ -109,7 +109,7 @@ impl App for PanelWindow {
                         }
                         shown
                     }), Some(current_scope_id())),
-                    scroll: ScrollController::new(0, 0),
+                    scroll: ScrollController::new(0., 0.),
                 };
                 tab::load(handle.tab, &handle.live, false);
                 handle
@@ -181,7 +181,7 @@ impl App for PanelWindow {
                 }
                 let (shared, app) = (shared.clone(), app.clone());
                 platform.with_window(window, move |w| {
-                    let size = w.inner_size().to_logical::<f64>(w.scale_factor());
+                    let size = w.surface_size().to_logical::<f64>(w.scale_factor());
                     shared.keep_panel_size(&app, (size.width, size.height));
                 });
             })
@@ -393,7 +393,7 @@ impl App for PanelWindow {
             view_menu,
             release: None,
         };
-        let focused = *Platform::get().is_app_focused.read();
+        let focused = *Platform::get().current_window().is_app_focused.read();
         let rev = tab.read().rev;
         let saving_collapsed = ask.kind == Kind::Save && !*expanded.read();
         let accept_label = ask.accept_label.clone().unwrap_or_else(|| match ask.kind {
@@ -414,7 +414,7 @@ impl App for PanelWindow {
         let resize = move |open: bool| {
             let (w, h) = if open { sizes().open } else { collapsed };
             Platform::get().with_window(Platform::window_id(), move |window| {
-                let _ = window.request_inner_size(freya::winit::dpi::LogicalSize::new(w, h));
+                let _ = window.request_surface_size(freya::winit::dpi::LogicalSize::new(w, h).into());
             });
         };
         let toggle_expanded = move || {

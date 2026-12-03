@@ -450,7 +450,7 @@ fn forward<T>(mut rx: tokio::sync::watch::Receiver<Snapshot<T>>, mut into: State
 where
     T: Clone + PartialEq + Send + Sync + 'static,
 {
-    spawn_forever(async move {
+    spawn_global(async move {
         loop {
             let snapshot = rx.borrow_and_update().clone();
             if *into.peek() != snapshot {

@@ -534,7 +534,11 @@ impl State {
 
     pub fn lock_action(&mut self, action: LockAction) {
         match action {
-            LockAction::FieldFocus(on) => self.isle.lock.field_focused = on,
+            // The full face's reports stop counting once the minimal lock stands in.
+            LockAction::FieldFocus(on) if !self.isle.lock.face.minimal_on => {
+                self.isle.lock.field_focused = on;
+            }
+            LockAction::FieldFocus(_) => {}
             LockAction::Wake => self.lock_activity(),
             LockAction::Sleep => self.isle.suspend(),
             LockAction::Restart
@@ -573,6 +577,8 @@ impl State {
         if face.panics.len() >= 2 && !face.minimal_on {
             warn!("the lock's face panicked twice in a minute; the minimal lock stands in");
             face.minimal_on = true;
+            // The minimal lock's field always has the keys.
+            self.isle.lock.field_focused = true;
             self.show_lock_face();
         } else {
             self.refresh_lock_face();

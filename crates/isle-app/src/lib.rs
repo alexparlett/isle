@@ -375,10 +375,19 @@ pub fn run_with(spec: Spec, delegate: impl Delegate) {
     });
     let delegate: Rc<dyn Delegate> = Rc::new(delegate);
     info!(id = spec.id, "starting");
+    // Isle's own data device answers drags; winit's would reject each one it is offered.
+    let event_loop = {
+        use freya::winit::{event_loop::EventLoop, platform::wayland::EventLoopBuilderExtWayland};
+        EventLoop::builder()
+            .with_data_transfer(false)
+            .build()
+            .expect("the event loop")
+    };
     launch(
         LaunchConfig::new()
+            .with_event_loop(event_loop)
             .with_exit_on_close(false)
-            .with_future(move |proxy| app.serve(proxy, delegate, inbox)),
+            .with_task(move |proxy| app.serve(proxy, delegate, inbox)),
     );
 }
 

@@ -201,7 +201,7 @@ impl App for Cleaner {
         let app = use_consume::<isle_app::AppHandle>();
         let ties = crate::ties::Ties::get();
         // Unfocused, the window takes `conventions.md`'s inactive form.
-        let active = *Platform::get().is_app_focused.read();
+        let active = *Platform::get().current_window().is_app_focused.read();
         let this_window = isle_app::this_window();
         let mut moving = use_state(|| None::<f64>);
         let mut moved = use_state(|| None::<crate::basket_view::Moved>);

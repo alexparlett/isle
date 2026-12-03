@@ -50,8 +50,8 @@ impl Bander {
 
     fn content(self, global: (f64, f64)) -> (f32, f32) {
         let (ox, oy) = *self.origin.peek();
-        let (sx, sy): (i32, i32) = self.controller.into();
-        (global.0 as f32 - ox - sx as f32, global.1 as f32 - oy - sy as f32)
+        let (sx, sy): (f64, f64) = self.controller.into();
+        (global.0 as f32 - ox + sx as f32, global.1 as f32 - oy + sy as f32)
     }
 
     /// A press on empty space: a plain one clears the selection, with ⌘ or ⇧ it is kept.
@@ -102,10 +102,10 @@ impl Bander {
     pub fn overlay(self, theme: &isle_tokens::Theme) -> Option<Element> {
         let t = &theme.tokens;
         let (x0, y0, x1, y1) = self.band.read().as_ref()?.span();
-        let (sx, sy): (i32, i32) = self.controller.into();
+        let (sx, sy): (f64, f64) = self.controller.into();
         Some(
             rect()
-                .position(Position::new_absolute().left(x0 + sx as f32).top(y0 + sy as f32))
+                .position(Position::new_absolute().left(x0 - sx as f32).top(y0 - sy as f32))
                 .layer(Layer::Overlay)
                 .width(Size::px(x1 - x0))
                 .height(Size::px(y1 - y0))

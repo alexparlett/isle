@@ -243,7 +243,7 @@ fn probe(model: Rc<RefCell<ProbeModel>>, switch: State<Option<Fault>>) -> impl I
             }
         })
         .child(
-            canvas(RenderCallback::new(move |_| {
+            rect().background(RenderCallback::new(move |_| {
                 if *switch.peek() == Some(Fault::Draw) {
                     panic!("a draw panic injected into the probe");
                 }

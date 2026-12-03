@@ -30,8 +30,8 @@ zbus.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
-freya-core = { git = "https://github.com/alexparlett/freya", rev = "178d9fd1547d073af5209354f0ec45a4ab6736ee" }
-freya-testing = { git = "https://github.com/alexparlett/freya", rev = "178d9fd1547d073af5209354f0ec45a4ab6736ee" }
+freya-core = { git = "https://github.com/alexparlett/freya", rev = "b3834377ee1d74371d84fe51acbfab3c99c5a95a" }
+freya-testing = { git = "https://github.com/alexparlett/freya", rev = "b3834377ee1d74371d84fe51acbfab3c99c5a95a" }
 isle-app = { workspace = true, features = ["testing"] }
 isle-fakes.workspace = true
 tracing-subscriber.workspace = true

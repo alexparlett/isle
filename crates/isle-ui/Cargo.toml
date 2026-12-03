@@ -10,14 +10,14 @@ build = "build.rs"
 accesskit.workspace = true
 bytes = "1"
 freya.workspace = true
-freya-core = { git = "https://github.com/alexparlett/freya", rev = "178d9fd1547d073af5209354f0ec45a4ab6736ee" }
-freya-engine = { git = "https://github.com/alexparlett/freya", rev = "178d9fd1547d073af5209354f0ec45a4ab6736ee" }
+freya-core = { git = "https://github.com/alexparlett/freya", rev = "b3834377ee1d74371d84fe51acbfab3c99c5a95a" }
+freya-engine = { git = "https://github.com/alexparlett/freya", rev = "b3834377ee1d74371d84fe51acbfab3c99c5a95a" }
 futures-channel = "0.3"
-ragnarok = { git = "https://github.com/alexparlett/freya", rev = "178d9fd1547d073af5209354f0ec45a4ab6736ee" }
+ragnarok = { git = "https://github.com/alexparlett/freya", rev = "b3834377ee1d74371d84fe51acbfab3c99c5a95a" }
 isle-search.workspace = true
 isle-tokens.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
 png.workspace = true
-freya-testing = { git = "https://github.com/alexparlett/freya", rev = "178d9fd1547d073af5209354f0ec45a4ab6736ee" }
+freya-testing = { git = "https://github.com/alexparlett/freya", rev = "b3834377ee1d74371d84fe51acbfab3c99c5a95a" }

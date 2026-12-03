@@ -29,7 +29,7 @@ use std::{
 
 use freya::prelude::{PreferredTheme, State, WritableUtils};
 pub use freya_embed;
-use freya::prelude::{MouseButton, WheelSource};
+use freya::prelude::{MouseButton, TouchPhase, WheelSource};
 use freya_embed::{
     AppComponent, EmbedConfig, Embedded, Fonts, Gpu, KeyboardEventName, MouseEventName,
     PlatformEvent, WheelEventName,
@@ -721,6 +721,7 @@ impl Shell {
                 cursor: instance.pointer.into(),
                 source,
                 timestamp: std::time::Instant::now(),
+                phase: TouchPhase::Moved,
             }]
         });
     }
@@ -887,7 +888,9 @@ impl Shell {
                     embedded.render(fonts, target.target.surface().canvas());
                 });
                 // Whatever was recorded before a panic still reaches the target it was for.
-                gpu.context().flush_and_submit();
+                if let Err(error) = gpu.context().flush_and_submit() {
+                    tracing::warn!(surface = name, ?error, "the GPU flush failed");
+                }
                 if measure {
                     unsafe { gl.Finish() };
                 }
@@ -1049,7 +1052,9 @@ impl Shell {
                     surface.canvas().draw_image(&borrowed, (0, 0), None);
                     Some(surface.image_snapshot())
                 })();
-                gpu_slot.context().flush_and_submit();
+                if let Err(error) = gpu_slot.context().flush_and_submit() {
+                    tracing::warn!(?error, "the GPU flush failed");
+                }
                 unsafe { gl::restore(gl) };
                 image
             })

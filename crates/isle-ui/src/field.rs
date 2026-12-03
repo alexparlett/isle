@@ -231,9 +231,18 @@ impl Component for Field {
                         match &on_paste {
                             Some(f) => f.call(()),
                             None => {
-                                if let Ok(pasted) = Clipboard::get() {
-                                    paste_into(&text, &Zeroizing::new(pasted));
-                                }
+                                let (text, on_change) = (text.clone(), on_change.clone());
+                                spawn(async move {
+                                    let Ok(pasted) = Clipboard::get_text().await else {
+                                        return;
+                                    };
+                                    if paste_into(&text, &Zeroizing::new(pasted)) {
+                                        *version.write() += 1;
+                                        if let Some(f) = &on_change {
+                                            f.call(());
+                                        }
+                                    }
+                                });
                             }
                         }
                         field = text.borrow_mut();
@@ -331,7 +340,9 @@ impl Component for Field {
         };
         rect()
             .a11y_id(a11y)
-            .a11y_focusable(enabled)
+            // Freya drops focus from a node that stops being focusable; a field disabled
+            // while it checks keeps it, and ignores keys until enabled again.
+            .a11y_focusable(enabled || focused)
             .a11y_auto_focus(self.auto_focus)
             .a11y_role(if self.secret {
                 AccessibilityRole::PasswordInput

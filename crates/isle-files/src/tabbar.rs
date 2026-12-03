@@ -48,7 +48,7 @@ impl Component for TabBar {
                 return;
             };
             start.set(to);
-            scroll.scroll_to_x(-to as i32);
+            scroll.scroll_to_x(f64::from(to));
         });
         rect()
             .width(Size::fill())

@@ -1175,17 +1175,23 @@ How Isle is installed.
   a composited frame on vsync; and, for HDR (P22), ported from the
   community's `ds-hdr-master`: connector colour state committed with the
   modeset (alexparlett/smithay#6) and wp-color-management-v1
-  (alexparlett/smithay#7). Its `master` follows upstream; moving Isle to a
+  (alexparlett/smithay#7); its winit backend on winit 0.31.0-beta.4
+  (B161). Its `master` follows upstream; moving Isle to a
   newer upstream is a rebase of `isle` and a revision bump.
 - **Freya**, through `alexparlett/freya` (B7), pinned by revision of its
-  `main`, which carries `freya-embed` (the embedding crate made from the
+  `main`, upstream 0.6 merged (B161), which carries `freya-embed` (the embedding crate made from the
   spike's glue), an idle `Timeout` that sleeps, and thread-local contexts
   restored on unwind (alexparlett/freya#10), and accessibility nodes built
   only while a screen reader listens with the software driver's alpha, on
   softbuffer's unreleased `AlphaMode` pinned by revision
-  (alexparlett/freya#11, B98). A git-ignored
+  (alexparlett/freya#11, B98), and a window that resizes itself on Wayland
+  drawn at its new size (alexparlett/freya#16). A git-ignored
   `.cargo/config.toml` may patch it to a local checkout while working on
   the fork.
+- **winit**, through `alexparlett/winit`, its `isle/no-data-transfer`
+  branch on the 0.31.0-beta.4 tag pinned by revision with
+  `[patch.crates-io]`: `with_data_transfer(false)` leaves winit's data device
+  unbound, so Isle's apps answer drags with their own (B161).
 
 ## Repository
 

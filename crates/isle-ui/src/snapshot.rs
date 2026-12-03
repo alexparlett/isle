@@ -23,6 +23,27 @@ pub struct Snapshot {
 /// The longest a snapshot waits for images that load on a thread.
 const SETTLE: Duration = Duration::from_millis(40);
 
+/// The id the snapshot's window has in [`Platform`] while it draws; no real window uses it.
+const SNAPSHOT_WINDOW: u64 = u64::MAX;
+
+/// The snapshot's window in [`Platform`], taken out again when dropped.
+struct SnapshotWindow;
+
+impl SnapshotWindow {
+    fn register(window: PlatformWindow) -> Self {
+        Platform::get().register_window(window);
+        SnapshotWindow
+    }
+}
+
+impl Drop for SnapshotWindow {
+    fn drop(&mut self) {
+        if let Some(platform) = GlobalContexts::try_get().and_then(|g| g.try_get_context::<Platform>()) {
+            platform.unregister_window(SNAPSHOT_WINDOW);
+        }
+    }
+}
+
 /// Draws `element` in `size` logical pixels at `scale`, in the theme in force where it is
 /// called, on a clear ground. Call it from a render or an event of a window.
 pub fn snapshot(
@@ -48,14 +69,18 @@ pub fn snapshot(
             .child(element())
             .into_element()
     });
-    runner.provide_root_context(GlobalContexts::default);
     runner.provide_root_context(ScreenReader::new);
     let (_ticker_sender, ticker) = RenderingTicker::new();
     runner.provide_root_context(|| ticker);
     runner.provide_root_context(AnimationClock::new);
     runner.provide_root_context(AssetCacher::create);
     runner.provide_root_context(TargetPlatform::detect);
-    runner.provide_root_context(|| Platform {
+    let globals = GlobalContexts::register();
+    if globals.try_get_context::<Platform>().is_none() {
+        globals.insert_context(Platform::new(|_| {}));
+    }
+    let window = runner.run_in(|| PlatformWindow {
+        id: SNAPSHOT_WINDOW,
         focused_accessibility_id: State::create(ACCESSIBILITY_ROOT_ID),
         focused_accessibility_node: State::create(accesskit::Node::new(accesskit::Role::Window)),
         root_size: State::create(root_size),
@@ -70,6 +95,8 @@ pub fn snapshot(
         accent_color: State::create(AccentColor::default()),
         sender: Rc::new(|_| {}),
     });
+    let _window = SnapshotWindow::register(window);
+    runner.provide_root_context(|| CurrentWindowId(SNAPSHOT_WINDOW));
     let tree = Rc::new(RefCell::new(freya_core::integration::Tree::default()));
     runner.provide_root_context(|| tree.borrow().accessibility_generator.clone());
     runner.provide_root_context(|| ThemeContext(State::create(theme.clone())));

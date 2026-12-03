@@ -89,7 +89,7 @@ pub(crate) fn new_tab(shared: &Shared, place: Place, reveal: Option<PathBuf>, sc
             Some(shared) => Live::new(Rc::new(move |place: &Place| shared.shown_for(place)), Some(scope)),
             None => Live::default(),
         },
-        scroll: ScrollController::new(0, 0),
+        scroll: ScrollController::new(0., 0.),
     })
 }
 
@@ -245,7 +245,7 @@ impl App for FilesWindow {
         use_side_effect({
             let shared = shared.clone();
             move || {
-                if !*Platform::get().is_app_focused.read() {
+                if !*Platform::get().current_window().is_app_focused.read() {
                     return;
                 }
                 let at = *current.read();
@@ -619,7 +619,7 @@ impl App for FilesWindow {
             move || crate::commands::chosen(win, &shared)
         });
 
-        let focused = *Platform::get().is_app_focused.read();
+        let focused = *Platform::get().current_window().is_app_focused.read();
         // Which Files window is in front, for a job ending unseen.
         use_side_effect_with_deps(&focused, {
             let shared = shared.clone();
@@ -1097,7 +1097,7 @@ impl App for FilesWindow {
                         (items, entries, t.shown)
                     };
                     let dark = isle_ui::theme().appearance.mode == isle_tokens::Mode::Dark;
-                    let scale = *Platform::get().scale_factor.peek();
+                    let scale = *Platform::get().current_window().scale_factor.peek();
                     let image = crate::drag_image::drag_image(entries, shown.view, shown.icon_size as f32, dark, scale);
                     crate::drag_image::set_dragged(items.clone());
                     data.start_drag(surface, crate::transfer::contents(&items, false), image);

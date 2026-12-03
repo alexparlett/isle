@@ -54,13 +54,13 @@ isle-ui = { path = "crates/isle-ui" }
 isle-updates = { path = "crates/isle-updates" }
 
 # The fork (B7); `.cargo/config.toml`, git-ignored, may patch it to a local checkout.
-freya = { git = "https://github.com/alexparlett/freya", rev = "178d9fd1547d073af5209354f0ec45a4ab6736ee", default-features = false }
-freya-embed = { git = "https://github.com/alexparlett/freya", rev = "178d9fd1547d073af5209354f0ec45a4ab6736ee" }
-accesskit = "0.24"
-accesskit_unix = "0.22"
+freya = { git = "https://github.com/alexparlett/freya", rev = "b3834377ee1d74371d84fe51acbfab3c99c5a95a", default-features = false }
+freya-embed = { git = "https://github.com/alexparlett/freya", rev = "b3834377ee1d74371d84fe51acbfab3c99c5a95a" }
+accesskit = "0.25"
+accesskit_unix = "0.24"
 
 # The fork (B6): its `isle` branch, upstream at 24647fc8 with Isle's patches.
-smithay = { git = "https://github.com/alexparlett/smithay", rev = "1d78177e8a8cbf50e4b02c3978d572135b79f147", default-features = false, features = [
+smithay = { git = "https://github.com/alexparlett/smithay", rev = "fc2f6b08aa522fc5d9e117b8b793bcfddf919c7c", default-features = false, features = [
     "backend_drm",
     "backend_egl",
     "backend_gbm",
@@ -76,7 +76,7 @@ smithay = { git = "https://github.com/alexparlett/smithay", rev = "1d78177e8a8cb
 libc = "0.2"
 zeroize = "1"
 png = "0.17"
-smithay-drm-extras = { git = "https://github.com/alexparlett/smithay", rev = "1d78177e8a8cbf50e4b02c3978d572135b79f147" }
+smithay-drm-extras = { git = "https://github.com/alexparlett/smithay", rev = "fc2f6b08aa522fc5d9e117b8b793bcfddf919c7c" }
 xcursor = "0.3"
 xkbcommon = "0.9"
 wayland-client = "0.31"
@@ -126,3 +126,16 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.png]
 opt-level = 3
+
+# winit with `with_data_transfer(false)`: Isle's apps keep winit's data device out of their drags.
+[patch.crates-io]
+dpi = { git = "https://github.com/alexparlett/winit", rev = "055d6e4356a65de44ab5148c3a5dbf131abff8e0" }
+winit = { git = "https://github.com/alexparlett/winit", rev = "055d6e4356a65de44ab5148c3a5dbf131abff8e0" }
+winit-android = { git = "https://github.com/alexparlett/winit", rev = "055d6e4356a65de44ab5148c3a5dbf131abff8e0" }
+winit-appkit = { git = "https://github.com/alexparlett/winit", rev = "055d6e4356a65de44ab5148c3a5dbf131abff8e0" }
+winit-common = { git = "https://github.com/alexparlett/winit", rev = "055d6e4356a65de44ab5148c3a5dbf131abff8e0" }
+winit-core = { git = "https://github.com/alexparlett/winit", rev = "055d6e4356a65de44ab5148c3a5dbf131abff8e0" }
+winit-orbital = { git = "https://github.com/alexparlett/winit", rev = "055d6e4356a65de44ab5148c3a5dbf131abff8e0" }
+winit-uikit = { git = "https://github.com/alexparlett/winit", rev = "055d6e4356a65de44ab5148c3a5dbf131abff8e0" }
+winit-wayland = { git = "https://github.com/alexparlett/winit", rev = "055d6e4356a65de44ab5148c3a5dbf131abff8e0" }
+winit-web = { git = "https://github.com/alexparlett/winit", rev = "055d6e4356a65de44ab5148c3a5dbf131abff8e0" }

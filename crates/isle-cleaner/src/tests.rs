@@ -404,7 +404,7 @@ fn bench() {
         .collect();
     base.sort_by(f64::total_cmp);
     let base = base[10];
-    let mut time = |test: &mut TestingRunner, n: usize| {
+    let time = |test: &mut TestingRunner, n: usize| {
         let mut frames: Vec<(f64, f64)> = (0..n)
             .map(|_| {
                 let t = std::time::Instant::now();

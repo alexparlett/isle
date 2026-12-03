@@ -1800,3 +1800,14 @@ portal's `x11:` parent handles resolve to the Xwayland window, so an Open
 or Save panel from an X11 game floats over it. Escape cancels a drag at its
 source; ⌘Tab carries one into the app brought forward. Rejected: a
 full-screen Space for Quick Look (macOS keeps it over Finder).
+
+**B161 · Freya 0.6, on winit 0.31 with its data device turned off.** Isle
+follows the fork's `main` onto upstream 0.6 and winit 0.31.0-beta.4, and
+Smithay's winit backend moves with it. winit 0.31 opens its own
+`wl_data_device`, which Freya drives: it tells the compositor on every move
+of a drag that the window takes nothing, and the compositor keeps one answer
+per client, so Isle's own device lost every drop. Isle's apps build their
+event loop with `with_data_transfer(false)`, added on the `alexparlett/winit`
+fork, and keep their data device (⌥ and ⌘ choosing at the compositor, Copy or
+Move offered together). Rejected: Isle's drops through Freya's drag API, which
+takes one action per decision.

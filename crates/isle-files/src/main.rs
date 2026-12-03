@@ -473,7 +473,7 @@ impl Shared {
         };
         let Some(id) = self.app().window_id(open.key) else { return };
         Platform::get().with_window(id, |w| {
-            let full = w.fullscreen().is_none().then_some(freya::winit::window::Fullscreen::Borderless(None));
+            let full = w.fullscreen().is_none().then_some(freya::winit::monitor::Fullscreen::Borderless(None));
             w.set_fullscreen(full);
         });
     }

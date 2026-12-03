@@ -46,15 +46,15 @@ options=(!lto !strip !debug)
 # Freya's Skia build script downloads a prebuilt library for its feature set unless pointed
 # at a copy. Settings' set has one; the compositor's, with GL, has none and is built from the
 # Skia sources the crate carries, with the system's gn where installed, else the crate's own.
-_skia_tag=0.100.0-beta.1
-_skia_soft=skia-binaries-c31b06a7031231446314-x86_64-unknown-linux-gnu-jpegd-jpege-svg-textlayout-webpd-webpe.tar.gz
+_skia_tag=0.105.0-beta.5
+_skia_soft=skia-binaries-6a7e5d76555788b351d5-x86_64-unknown-linux-gnu-jpegd-jpege-svg-textlayout-webpd-webpe.tar.gz
 source=(
   "isle::${ISLE_SOURCE:-git+https://github.com/alexparlett/isle.git#branch=feature/rust-desktop}"
   "$_skia_soft::https://github.com/marc2332/rust-skia/releases/download/$_skia_tag/$_skia_soft"
 )
 noextract=("$_skia_soft")
 sha256sums=('SKIP'
-            '23a6e29ffd3178a2ee905f5ec3aefd22f1019a29a28b4651c37b7b33d02cb2df')
+            '4abae288785fd8f5d67923920ca8db81e2caa9aaef4cc928651f2899f47ae2f6')
 
 pkgver() {
   cd isle

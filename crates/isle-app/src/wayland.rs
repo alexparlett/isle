@@ -152,7 +152,7 @@ pub struct Extras {
 }
 
 /// winit's `xdg_toplevel` for the window.
-fn toplevel(window: &freya::winit::window::Window, connection: &Connection) -> Option<XdgToplevel> {
+fn toplevel(window: &dyn freya::winit::window::Window, connection: &Connection) -> Option<XdgToplevel> {
     use freya::winit::platform::wayland::WindowExtWayland;
     let ptr = window.xdg_toplevel()?;
     let id = unsafe { ObjectId::from_ptr(XdgToplevel::interface(), ptr.as_ptr().cast()) }.ok()?;
@@ -163,7 +163,7 @@ impl Extras {
     /// Binds what the compositor offers against `window`'s surface, asking for the lights
     /// at their inset when given and the blur behind `backdrop`; `None` off Wayland.
     pub fn connect(
-        window: &freya::winit::window::Window,
+        window: &dyn freya::winit::window::Window,
         lights: Option<(f64, f64)>,
         backdrop: Option<(f64, f64, f64, f64)>,
         parent: Option<&str>,

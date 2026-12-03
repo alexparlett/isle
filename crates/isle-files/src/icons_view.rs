@@ -128,7 +128,7 @@ impl Component for IconsView {
                     match line {
                         GridLine::Heading(_) => top += heading,
                         GridLine::Cells(cells) if cells.contains(&at) => {
-                            controller.scroll_to_offset(top, row_height, Direction::Vertical);
+                            controller.scroll_to_offset(f64::from(top), f64::from(row_height), Direction::Vertical);
                             return;
                         }
                         GridLine::Cells(_) => top += row_height,

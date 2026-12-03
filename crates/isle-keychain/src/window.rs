@@ -162,7 +162,7 @@ impl App for KeychainWindow {
         let worker = isle_app::worker();
         let window_shown = isle_app::use_shown();
         // Unfocused, the window takes `conventions.md`'s inactive form.
-        let active = *Platform::get().is_app_focused.read();
+        let active = *Platform::get().current_window().is_app_focused.read();
         let mut remembered = use_state(state::load);
         use_side_effect(move || state::save(&remembered.read()));
         let mut snapshot = use_state(|| Arc::new(Snapshot::default()));

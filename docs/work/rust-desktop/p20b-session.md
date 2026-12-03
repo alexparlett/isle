@@ -329,3 +329,29 @@ Items.
   elsewhere posts nothing (choice 15's rejection keeps one source).
 - A restored app that brings up a sign-in or an update window first gives
   that window the first pending place.
+
+## Outcome
+
+Built and walked in the VM on 2026-11-05 in phases 20b.0–20b.8; the user
+counted the host run (20b.9) as passed on 2026-12-03 without its checklist
+recorded, so restore across two screens has no walk of its own (the VM
+has one). B168–B171 record the decisions; ARCHITECTURE has How a session
+comes back. Differences from the plan:
+
+- **`ISLE_RESTART`.** A sign-in and a crash's restart looked the same to
+  the compositor, so isle-session sets it on every start after its first,
+  and the unticked box skips only a sign-in (choice 12).
+- **A crashed app is remembered for a minute.** Its windows are gone
+  before its record arrives, so the record keeps each app's last windows
+  and the process registry its pids and scopes for a minute after they go.
+- **Login Items open behind** while the front app's windows are due, so
+  one mapping late cannot take focus from it (choice 10).
+- **Files forgets its windows** when it opens fresh, rather than only on
+  a change.
+- **Reopen and Report… are buttons.** As `default` actions they had never
+  been drawn, Isle's own Report… included.
+
+Found by the walk and fixed: a restored minimised app took Stage
+Manager's stage from the front app; a start cleared the skip only in
+memory. Found, not P20b's, and fixed since (`a54a365d`): Spotlight's
+surface panicked when Escape closed a tile's menu and Spotlight together.

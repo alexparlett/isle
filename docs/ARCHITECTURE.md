@@ -566,6 +566,32 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   window that missed its ping hangs the not-responding alert on it, keyed
   apart from its bar.
 
+## How a session comes back
+
+- **The record follows the window list** (B168). `restore.rs` works out
+  the `restore` domain from the registry on every change, back to front
+  with each window's screen identity, desktop and hidden or minimised
+  state, and hands it to the state writer only when it differs. The
+  session's end freezes it when the dialog's action starts and a
+  cancelled end thaws it; the checkbox's skip is written at the action.
+- **Restore waits for Login Items.** The compositor reads the autostart
+  entries once on the worker for both; when Login Items are decided it
+  launches the noted apps an entry does not start and that do not still
+  run (a live scope or an owned bus name), back to front, through the
+  launch path with `ISLE_RESTORED=1`. Each launch holds its windows as
+  pending, which its next windows take in mapping order before their first
+  frame; pending ends when all have mapped or after two minutes. Only the
+  front app's launch carries a token that takes focus. `ISLE_RESTART`
+  from isle-session tells a crash's restart from a sign-in, so the skip
+  applies to a sign-in alone.
+- **Crashes are read from the journal** (B170). `crashes.rs` follows
+  `journalctl --follow --output=json` on the worker for the coredump
+  message id, matches a record by its cgroup to a launched
+  scope or by its pid to a window's, and waits a second for the app to be
+  gone before posting. The registry keeps a gone app's pids, scopes and
+  last windows for a minute, which Reopen hands to restore's pending
+  windows.
+
 ## How Spotlight searches
 
 - **The compositor owns Spotlight's model** (B73). `isle-shell`'s pure

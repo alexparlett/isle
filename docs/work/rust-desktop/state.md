@@ -760,6 +760,10 @@
   output (the VM has one). Next: 20b.9, the host run with the user, then
   the decisions, ARCHITECTURE's How a session comes back and the sheet's
   outcome.
+- P20b is done (2026-12-03): the user counted the host run as passed, its
+  checklist unrecorded. B168–B171 recorded, ARCHITECTURE has How a
+  session comes back, `platform.md` and `compositor.md` follow, and
+  `p20b-session.md` ends with its outcome.
 - P20h, power, added 2026-11-11 and planned in `p20h-power.md` and
   approved; built at once at the user's word, ahead of 20b.9. Found first: a Claude
   session's keep-awake never reaches Isle, since Chromium sends

@@ -723,6 +723,16 @@ own (P6's launch path) rather than in the logind session's scope as item 4
 of Session start has it; polkit finds their session through logind's
 display session for the user.
 
+**Answered in P20b** (B168–B171). The record is frozen when log out starts
+asking apps to quit, so it keeps the session as it was; restore skips a
+sign-in after an unticked box but never a crash's restart, which
+isle-session marks with `ISLE_RESTART`; a launched app's windows take their
+noted places in mapping order for two minutes. An app's crash is read from
+`systemd-coredump`'s journal records and said only once the app is gone,
+with Reopen and Report…. Settings › General › Login Items shows the list as
+"Open at Login" and "Allow in the Background"; vendor-enabled units are not
+listed.
+
 ### Clipboard history, emoji and symbols
 
 Everything copied is a pick away, pins stay and secrets are never kept;

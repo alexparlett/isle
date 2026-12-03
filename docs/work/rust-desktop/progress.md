@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-12-03 (P20b)
+
+- 20b.9, the close: the user counted the host run as passed. B168 (restore
+  at every start), B169 (Isle's apps reopening their windows), B170 (the
+  crash notice from coredump records), B171 (Login Items' two groups).
+  ARCHITECTURE gains How a session comes back; `platform.md`'s Login Items
+  and session restore answered, `compositor.md` Session 7 cites B168.
+  `p20b-session.md` ends with its outcome; the roadmap and `state.md` mark
+  P20b done.
+
 ## 2026-12-03 (P22)
 
 - 22.11, the close: the user counted the host run as passed. B162–B167

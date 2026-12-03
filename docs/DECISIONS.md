@@ -1924,3 +1924,59 @@ one taken with HDR off. Rejected: 16-bit PNGs with `cICP` and 10-bit PQ
 streams (the portal carries no colour information, OBS reads no transfer
 function from a stream, WebRTC fails on HDR10, viewers wash out `cICP`
 PNGs).
+
+**B168 · What was open comes back at every compositor start.** Built in
+P20b. The compositor keeps a `restore` record: each running app with a
+desktop entry, its windows back to front with their screen's identity,
+desktop and hidden or minimised state, apps kept running with no window
+(B20, B55), the front app and the dialog's checkbox. It is worked out from
+the window list on every change and written only when it differs. Games,
+PiP, windows with a parent, untitled windows and clients with no desktop
+entry are left out; a full-screen Space or Split View pane is noted on the
+desktop it sits beside. The session's end freezes the record when it
+starts asking apps to quit, so log out keeps the session as it was, and a
+cancelled end starts it again. Restore runs at every start, a crash's
+restart included, after Login Items from one autostart read, skipping apps
+an entry starts or that still run; never in the greeter, a safe start or
+with `ISLE_RESTORE=0`. A launched app's next windows take its noted places
+in mapping order for two minutes, an absent screen giving the main one;
+launches open behind but the front app's, and Login Items started beside a
+restore open behind while the front app's windows are due. isle-session
+sets `ISLE_RESTART` on every start after its first, so the dialog's
+unticked box skips a sign-in, not a crash. Desktop's "Reopen apps when
+logging in" turns it off. Rejected: `xdg-session-management` (places by app
+already give a window its box, and the content is each app's), restoring
+Spaces and Split View pairs, matching windows by title.
+
+**B169 · Isle's apps reopen their windows unless told not to.** Built in
+P20b. Desktop's "Close windows when quitting an application", off by
+default, is read by `isle-app`; Files, Settings, Monitor, Keychain and
+Cleaner reopen their windows only while it is off, and always when
+launched by a restore (`ISLE_RESTORED=1`), as macOS's "Reopen windows when
+logging back in" does. Isle's apps abort after their panic message, so a
+panicking app leaves a core and a record and unwinds into nothing freed.
+
+**B170 · An app that crashes is said, from `systemd-coredump`'s records.**
+Built in P20b. The worker follows the user's journal for the coredump
+message; a record whose cgroup is a scope the launch path made, or whose
+pid had a window, names its app, and the process registry keeps an app's
+pids, scopes and last windows for a minute after they go. "{app} quit
+unexpectedly." is posted, as an Isle notification with Reopen and
+Report… as buttons, only when the app has no window and no process a
+second after the record, at most once a minute: a browser's renderer
+crashing says nothing. Reopen restores its last windows to their desktops;
+Report… writes the summary and stack under `crashes/apps/`, the last
+twenty kept. Rejected: exit statuses from the launch path (a D-Bus-activated
+app is not Isle's child, and a scope has no exit code), pidfds alone (a
+quit and a crash look the same).
+
+**B171 · Login Items are two groups, as macOS 13's.** Built in P20b.
+Settings › General › Login Items lists "Open at Login", the autostart
+entries that are apps the Apps grid shows, with + through the app picker
+and − deleting a user entry or hiding a system one with a `Hidden=true`
+copy; and "Allow in the Background", every other applicable entry and the
+user units the user enabled, each with a switch, disabled through the user
+manager's D-Bus. Isle's own units are locked; an entry for another desktop
+says where it starts; vendor-enabled units are not listed. The page
+watches the folders while shown. The Apps grid tile's Open at login toggles
+the same user entry. Rejected: listing vendor-enabled units.

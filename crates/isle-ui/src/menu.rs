@@ -211,6 +211,12 @@ pub struct Menu {
     /// Typing selects the item it starts; off while a search field takes the typing.
     type_select: bool,
     leading: bool,
+    /// Drawn across the top of the first panel, inside its glass, and its height.
+    header: Option<(Element, f32)>,
+    /// The first panel's least width.
+    min_width: f32,
+    /// A change starts the selection afresh, as Help's results do on each query.
+    reset: String,
 }
 
 impl Menu {
@@ -222,7 +228,28 @@ impl Menu {
             first_selected: false,
             type_select: true,
             leading: false,
+            header: None,
+            min_width: 0.0,
+            reset: String::new(),
         }
+    }
+
+    /// Starts the selection afresh whenever `key` changes, keeping the header's state.
+    pub fn reset_on(mut self, key: impl Into<String>) -> Self {
+        self.reset = key.into();
+        self
+    }
+
+    /// `header`, `height` points tall, across the top of the menu above its rows: Help's
+    /// search field.
+    pub fn header(mut self, header: impl IntoElement, height: f32) -> Self {
+        self.header = Some((header.into_element(), height));
+        self
+    }
+
+    pub fn min_width(mut self, width: f32) -> Self {
+        self.min_width = width;
+        self
     }
 
     /// Laid out from its top-right corner, its submenus opening to the left: a menu flipped
@@ -366,6 +393,23 @@ impl Component for Menu {
                 }]
             }
         });
+        let mut reset_seen = use_state({
+            let reset = self.reset.clone();
+            move || reset
+        });
+        use_side_effect_with_deps(
+            &(self.reset.clone(), root.clone(), first),
+            move |(reset, root, first): &(String, Rc<Vec<MenuEntry>>, bool)| {
+                if *reset_seen.peek() == *reset {
+                    return;
+                }
+                reset_seen.set(reset.clone());
+                levels.set(vec![Level {
+                    selected: if *first { step(root, None, 1) } else { None },
+                    open: false,
+                }]);
+            },
+        );
         let mut typed = use_state(String::new);
         let mut typed_at = use_state(std::time::Instant::now);
         let on_event = self.on_event.clone();
@@ -645,8 +689,11 @@ impl Component for Menu {
                     }
                 }
             });
+            let header = self.header.clone().filter(|_| level == 0);
+            let header_height = header.as_ref().map_or(0.0, |(_, h)| *h);
+            let width = panel_width(&theme, entries, pad).max(if level == 0 { self.min_width } else { 0.0 });
             // An auto height would let the glass behind, filling it, take the room below.
-            let height: f32 = entries
+            let height: f32 = header_height + entries
                 .iter()
                 .map(|e| match e {
                     MenuEntry::Separator => 9.0,
@@ -655,7 +702,7 @@ impl Component for Menu {
                 .sum::<f32>()
                 + 2.0 * pad;
             rect()
-                .width(Size::px(panel_width(&theme, entries, pad)))
+                .width(Size::px(width))
                 .height(Size::px(height))
                 .corner_radius(t.radius_card)
                 .background(fill)
@@ -670,6 +717,9 @@ impl Component for Menu {
                         .width(Size::fill())
                         .height(Size::fill())
                         .padding(pad)
+                        .map(header, |el, (header, h)| {
+                            el.child(rect().width(Size::fill()).height(Size::px(h)).child(header))
+                        })
                         .children(rows),
                 )
                 .into_element()

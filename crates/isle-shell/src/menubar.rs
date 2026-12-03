@@ -12,7 +12,7 @@ use freya::prelude::*;
 use freya_embed::AppComponent;
 use isle_tokens::Theme;
 use isle_ui::{
-    Glass, Glyph, Hit, Menu, MenuEntry, MenuEvent, SearchField, colour, focus_ring, menu::Material, shadows,
+    Glass, Glyph, Hit, Menu, MenuEntry, MenuEvent, TextField, colour, focus_ring, menu::Material, shadows,
     text, use_theme,
 };
 use smithay::utils::{Logical, Rectangle, Size as SSize};
@@ -397,23 +397,17 @@ impl Component for HelpMenu {
         } else {
             t.size_menu_search
         };
-        rect()
-            .corner_radius(t.radius_card)
-            .spacing(t.space_xs)
-            .child(SearchField {
-                value: query.into_writable(),
-                placeholder: "Search".into(),
-                width,
-                focus: true,
-            })
-            .child(
-                rect().key(q.clone()).child(
-                    Menu::new(Rc::new(entries), move |e| send(&actions, BarAction::Menu(e)))
-                        .material(self.material)
-                        .type_select(false)
-                        .first_selected(!q.trim().is_empty()),
-                ),
-            )
+        let field = TextField::new(query.into_writable(), "Search")
+            .placeholder("Search")
+            .focused(true)
+            .search();
+        Menu::new(Rc::new(entries), move |e| send(&actions, BarAction::Menu(e)))
+            .material(self.material)
+            .type_select(false)
+            .first_selected(!q.trim().is_empty())
+            .reset_on(q.clone())
+            .min_width(width)
+            .header(field, t.size_control + t.space_xs)
             .into_element()
     }
 }

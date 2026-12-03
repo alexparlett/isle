@@ -127,7 +127,7 @@ opt-level = 3
 [profile.dev.package.png]
 opt-level = 3
 
-# winit with `with_data_transfer(false)`: Isle's apps keep winit's data device out of their drags.
+# alexparlett/winit's `isle` branch: the 0.31.0-beta.4 tag with `with_data_transfer` (B161).
 [patch.crates-io]
 dpi = { git = "https://github.com/alexparlett/winit", rev = "055d6e4356a65de44ab5148c3a5dbf131abff8e0" }
 winit = { git = "https://github.com/alexparlett/winit", rev = "055d6e4356a65de44ab5148c3a5dbf131abff8e0" }

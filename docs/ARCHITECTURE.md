@@ -1188,10 +1188,13 @@ How Isle is installed.
   drawn at its new size (alexparlett/freya#16). A git-ignored
   `.cargo/config.toml` may patch it to a local checkout while working on
   the fork.
-- **winit**, through `alexparlett/winit`, its `isle/no-data-transfer`
-  branch on the 0.31.0-beta.4 tag pinned by revision with
-  `[patch.crates-io]`: `with_data_transfer(false)` leaves winit's data device
-  unbound, so Isle's apps answer drags with their own (B161).
+- **winit**, through `alexparlett/winit`, pinned by revision on its `isle`
+  branch with `[patch.crates-io]`: the 0.31.0-beta.4 tag, which Freya and
+  Smithay build against, with Isle's patches, each merged by pull request in
+  the fork. `with_data_transfer(false)` leaves winit's data device unbound, so
+  Isle's apps answer drags with their own (B161). Its `master` follows
+  upstream, whose event loop API has moved on; `isle-on-master` carries the
+  same patches there for when Freya and Smithay follow.
 
 ## Repository
 

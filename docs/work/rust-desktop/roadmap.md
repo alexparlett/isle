@@ -318,7 +318,7 @@ seven packets, each planned, walked and closed before the next; P20b first
 at the user's word. P20h, power, added 2026-11-11 and built at once, ahead of 20b.9. General's Software Update moved to P14c, with the
 update path. Intent: all.
 
-**P20a · Windows.** Planned 2026-11-04, tightened and building from 2026-11-29: `p20a-windows.md`.
+**P20a · Windows.** Done 2026-12-03: `p20a-windows.md`, B154–B159.
 The dropdown terminal declined (the user, 2026-11-04). Keep on top on
 every desktop with its shortcut; picture-in-picture by title or tag,
 placed at map in its corner, kept in aspect, snapping; focus by direction;

@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-03 (P20a)
+
+- 20a.9, the close: the user counted the host run as passed without its
+  checklist recorded. `p20a-windows.md` ends with its outcome; `state.md`
+  and the roadmap mark P20a done. The decisions (B154–B159) and
+  ARCHITECTURE's How a context menu opens were written before the run.
+
 ## 2026-12-01 (P20a)
 
 - Stage Manager from the 20a.8 walk (P16's): `after_switch` and a

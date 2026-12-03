@@ -911,3 +911,8 @@
   desktop and parked windows moved off it (P16) are fixed. Open and not
   P20a's: a self-growing Files panel not redrawn at its new size (the
   Freya fork). The two-screen steps and the 144 Hz bar go to the host. Next: 20a.9, the host and close.
+- P20a is done (2026-12-03): the user counted the host run as passed, its
+  checklist unrecorded. B154–B159, ARCHITECTURE's How a context menu
+  opens, and `p20a-windows.md` ends with its outcome. Open, not P20a's: a
+  self-growing Files panel (the Freya fork) and a restarted Files' first
+  panel taking the main window's place.

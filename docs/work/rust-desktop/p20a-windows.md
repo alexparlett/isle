@@ -483,3 +483,42 @@ top or focus by direction. P15b's Files cuts (P20g).
   for the request, the bus and the shell's first frame; the VM measured
   0.5 ms and 3.1 ms, and 20a.8 checks the host.
 - A browser's Document PiP has the page's title and is not recognised.
+
+## Outcome
+
+Built 2026-11-29 to 12-01 in phases 20a.0–20a.8; the user counted the host
+run (20a.9) as passed on 2026-12-03 without its checklist recorded, so the
+two-screen steps and the 144 Hz bar have no measurement of their own.
+B154–B159 record the decisions; ARCHITECTURE's How a context menu opens
+leads with the shell's route. Differences from the plan:
+
+- **Route A alone.** 20a.1's spike chose menus drawn by the shell from the
+  app's DBusMenu tree (about 18 ms press to menu at 75 Hz, against 38.3 ms
+  in the window); route B's menu windows were not built.
+- **The menu model is muda's** (choices 26–30, chosen 2026-11-30): the
+  app's tree is its bar, standard items by `isle-role`, empty menus left
+  out, and About, Settings and Quit moved into Isle's app menu for an app
+  that marks no roles. Chromium's empty top-level menus are filled as they
+  are read.
+- **The titlebar manager is at version 6**, not 5, for `isle_menu_v1`.
+- **Kept windows show over full-screen apps** and in every desktop's
+  spread with no badge; a move to one desktop lets go.
+- **Not built from P1's PiP sheet:** the corner target's fade, spring and
+  radius (it is the zone preview as drawn today), the aspect change's morph
+  and crossfade, and the keyboard focus ring, which no window has yet.
+- **⌘Tab during a drag** needed nothing: the switcher already carried one.
+
+Bars in the VM: a Files context menu on screen at p50 24.4 ms, p90 29.0,
+max 34.5 at 75 Hz against the in-window 38.3; Chromium's PiP first frame in
+its corner; nothing kept or PiP in any frame over a full-screen game.
+
+Found by the walk and fixed: a playing PiP could not be dragged; Chromium
+titles its window "Picture-in-picture"; a free PiP's spot did not follow a
+resize from its top or leading edge; the Window menu showed no chords;
+Stage Manager's column outlived its desktop and a window moved off it
+stayed parked (P16's); a moved window covered a kept one until the next
+restack.
+
+Open, not P20a's: a Files panel that grows itself draws into its old
+surface until a configure (the Freya fork); a restarted Files gives its
+first panel the main window's restored place.

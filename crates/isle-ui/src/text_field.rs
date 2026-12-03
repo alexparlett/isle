@@ -3,7 +3,7 @@
 
 use freya::prelude::*;
 
-use crate::{Glyph, colour, edit, use_theme};
+use crate::{Glyph, colour, edit, text, use_theme};
 
 #[derive(Clone, PartialEq)]
 pub struct TextField {
@@ -146,7 +146,8 @@ impl Component for TextField {
             .hover_border_fill(edge)
             .focus_border_fill(focus_edge)
             .focus_ring_fill(focus_edge);
-        let inset = (height - t.type_style_body_line) / 2.;
+        let (size, line, weight) = text::metrics(&theme, text::Style::Body);
+        let inset = (height - line) / 2.;
         let layout = InputLayoutThemePartial::new()
             .corner_radius(CornerRadius::new_all(radius))
             .padding(Gaps::new(inset, t.space_s, inset, t.space_s));
@@ -196,9 +197,12 @@ impl Component for TextField {
             }
             Input::key_down_default(e)
         });
+        // Input sets no type of its own and takes what its parent gives it.
         rect()
             .a11y_alt(self.alt.clone())
             .width(self.width.clone())
+            .font_size(size)
+            .font_weight(weight as i32)
             .on_pointer_down(|e: Event<PointerEventData>| e.stop_propagation())
             .child(input)
     }

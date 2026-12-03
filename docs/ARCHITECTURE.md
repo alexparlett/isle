@@ -993,6 +993,48 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   system's share through the helper's fixed subcommands under Isle's own
   polkit actions.
 
+## How Monitor samples
+
+- **Only while shown** (B181). The compositor works out coverage when a
+  redraw is queued and sends `isle_visibility_v1`'s `shown`; Monitor's
+  sampler runs on its worker while `use_shown()` is true and leaves a gap
+  in the graphs for the time unseen.
+- **One sample, many readers.** `isle_sysinfo::monitor` asks only the
+  readers its resource and footer need, sharing one fd scan between GPUs
+  and network, reading a process's name, arguments and cgroup once, and
+  reading slow hwmon chips (NVMe, SPD hubs, the Super I/O) on a helper
+  thread only when a sample finds them old. NVML is loaded at run time;
+  sock_diag is a hand-rolled netlink dump keyed by socket cookie (B182).
+- **Acting goes through a pidfd** (B183), opened before the start time is
+  checked; EPERM hands the same pid, start time and action to
+  `isle-process-helper` under pkexec. Priority's `CPUWeight` is set on the
+  app's scope through the user manager.
+- **The window is a pure model.** Rows, filters, the hierarchy's totals and
+  search are worked out from the sample and the window list, then drawn by
+  `isle_ui::table` and `isle_ui::graph` (B184); the window list and
+  `Session1.Holds()` come from the compositor over D-Bus.
+
+## How Keychain reads secrets
+
+- **Lists without secrets** (B185). `isle-keychain`'s store runs on its
+  worker with its own Secret Service connection, the system bus for
+  NetworkManager and polkit, `~/.ssh` and the agent; it lists items by
+  attributes and follows the service's signals. `isle_secrets::fetch` is
+  the one place a secret is asked for, its value held in
+  `isle_secrets::revealed` until the click's work ends.
+- **The gate is a grant Keychain holds** (B186). `isle_secrets::gate`
+  asks polkit once for Keychain's own process and keeps the grant until
+  five minutes without input in its windows, the lock's `LockChanged`, or
+  exit.
+- **Copies are the app's selection** (B187). `isle-app`'s data device
+  offers a secret selection that it zeroes when cancelled; Keychain
+  withdraws it after its period unless another copy replaced it, holding
+  the process until then, and calls `Shell1.Copied` for the island.
+- **Wi-Fi and SSH keys** (B188). `isle_secrets::wifi` reads saved
+  profiles through `isle-network` and the password by where the profile
+  keeps it; `isle_secrets::ssh` and `agent` parse keys with `ssh-key` and
+  speak the agent protocol with `ssh-agent-lib`, past gcr's proxy.
+
 ## How a file job runs
 
 - **A job is a `Work` run on a thread of its own** (B106): copy, move,

@@ -502,3 +502,31 @@ The PPT probe ran the same day (choice 11).
 - **`CPUWeight` on an app's scope** is a step beyond Activity Monitor's
   nice. If it surprises on the host, Priority falls back to nice alone and
   the decision records why.
+
+## Outcome
+
+Built and walked in the VM on 2026-10-29 in phases 19a.0–19a.14, first run
+on the host on 2026-10-30; the user counted the host run (19a.15) as
+passed on 2026-12-03 without its checklist recorded, so both GPUs per
+process beside a game, the PPT row on the real board, a game's TCP
+against `nvidia-smi pmon` and the running and hidden bars beside a game
+have no result of their own. B181–B184 record the decisions;
+ARCHITECTURE has How Monitor samples. Differences from the plan:
+
+- **The Sensors window and the launchers were built,** not cut (choice 1).
+- **The sample's cost** on the host went from 78 ms to 11–16 ms for 553
+  processes, NVML the tail: one fd scan shared by GPUs and network, slow
+  hwmon chips read on a helper thread only when old, no `status` for
+  kernel threads and no `io` for others' processes.
+- **logind's inhibitors are read by the app,** which has the bus, not by
+  `isle-sysinfo`.
+- **Spotlight finds Monitor by its entry,** so no action was added for it.
+- **The table's rows are unkeyed** (B184), after Monitor panicked on the
+  host going CPU → Memory → CPU with icons in the rows.
+
+Found on the host and fixed: the package missed the process helper; an
+app's panic ended in a segfault from `isle-app`'s data thread destroying
+its proxies on a freed display; the compositor's tests leaked a headless
+compositor when killed. Left as they are: the shared alert stacks its
+three buttons where P1 draws a row; a narrow window's columns clip rather
+than scroll sideways; Game Mode, which apps do not hear.

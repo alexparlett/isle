@@ -261,7 +261,7 @@ next: Monitor first, on `isle-sysinfo`; Cleaner on `isle-fs`; Keychain
 last. Research for all three in `apps-2026.md`. P18 was set aside before
 it.
 
-**P19a · Monitor.** Planned and reviewed 2026-10-29: `p19a-monitor.md`.
+**P19a · Monitor.** Done 2026-12-03: `p19a-monitor.md`, B181–B184.
 Activity Monitor's table by six resources over `isle-sysinfo`'s new
 readers: processes keyed by pid and start time, memory as footprint,
 disks, both GPUs (NVML, and DRM fdinfo with sysfs), TCP per process
@@ -298,8 +298,7 @@ one undo; the system's share through `isle-clean-helper`'s four fixed
 subcommands under Isle's own policy; Untouched honest on `noatime`
 disks; P19a's table, the treemap Cleaner's own. Intent: apps.md Cleaner.
 
-**P19c · Keychain.** Planned 2026-10-29, reviewed 2026-11-01 with every
-recommendation taken, building: `p19c-keychain.md`.
+**P19c · Keychain.** Done 2026-12-03: `p19c-keychain.md`, B185–B188.
 `isle-secrets`, a crate P20's vault and Spotlight's `*` scope reuse: the
 Secret Service through `oo7::dbus` on an encrypted session, lists without
 secrets and one fetch per click, kinds by schema in code, Wi-Fi from

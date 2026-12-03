@@ -2112,3 +2112,115 @@ HoldPkg, the running kernel, boot loaders, `isle-git`) is never offered for
 removal, nor a package whose removal would take one. Flathub's removal
 keeps the app's data; an AppImage goes to the Trash. Optional extras are
 offered on the app's page, never installed for you.
+
+**B181 · Monitor samples only while it is seen.** Built in P19a. The
+compositor marks a window suspended when it is parked, wholly covered by
+opaque regions on every output it touches, or under the lock, worked out
+when a redraw is queued, and tells the app through `isle_visibility_v1`
+on the titlebar manager's version 4, since winit drops xdg-shell's
+`suspended`; `isle_app::use_shown()` hears it. Monitor samples on the
+worker only while one of its windows is shown, and its graphs keep the gap.
+`isle-sysinfo` grows readers that take a root (processes, memory, disks,
+GPUs, network, sensors, power), so the System widget's sample pays nothing
+new (B130); a process is keyed by pid and start time, so a reused pid
+starts afresh, and its Memory is Activity Monitor's footprint (`RssAnon +
+RssShmem + VmSwap`). `Windows1`'s `WindowInfo` carries a pid, so a process
+holding a window takes its app's name and icon, and `Session1.Holds()`
+lists the compositor's holds with their clients' pids. Rejected: the
+`procfs` and `sysinfo` crates (neither reads fdinfo, NVML or sock_diag,
+and both read more than is shown).
+
+**B182 · Monitor reads what an unprivileged user may, and says what it
+cannot.** Built in P19a. NVIDIA's figures come from NVML, by PCI slot, its
+open module having no DRM fdinfo or hwmon; amdgpu's and Intel's from DRM
+fdinfo, once per client id, and sysfs. Per-process network is TCP through
+one `NETLINK_SOCK_DIAG` dump a sample, sockets joined to the user's
+processes by fd and to another user's by a cgroup of one; UDP, which the
+kernel counts per socket nowhere, is said in the footer. CPU package power
+is RAPL where readable, else an APU's PPT in either unit; Isle never
+loosens `energy_uj` (CVE-2020-8694). Energy impact is relative: 1 per 10
+ms of CPU a second, 1 per percent of a GPU, 1 per 100 context switches a
+second. Preventing sleep is logind's block inhibitors and the compositor's
+holds. Rejected: a privileged BPF helper for every protocol (a system
+service with `CAP_BPF`; a packet after cut-over), v1's nethogs (it sniffs
+every packet and needs capabilities).
+
+**B183 · A signal lands on the process aimed at.** Built in P19a. Quit,
+Force Quit, Stop, Continue, Send Signal and Priority open a pidfd, check
+the process's start time against the row's, and act through it, so a
+reused pid is never signalled. Refused by the kernel, Monitor runs
+`isle-process-helper` through pkexec under Isle's own policy
+(`io.github.alexparlett.Isle.Monitor.policy`, signal and priority at
+`auth_admin_keep`), which repeats the check and refuses pid 1, the
+compositor, `isle-session`, a user's systemd manager and its callers; Quit
+is disabled for the session's own. Priority sets nice (19 to −10) and,
+when the process leads an app's scope, the scope's `CPUWeight` (10 to 500)
+through the user manager, since the `cpu` controller makes nice order
+threads only within a cgroup. Rejected: nice alone, pkexec's bare
+`auth_admin` prompt naming the binary.
+
+**B184 · Apps share a table and a graph.** Built in P19a. `isle_ui::table`
+sorts, resizes and reorders columns, selects with ⌘ and ⇧, type-selects,
+discloses a hierarchy, builds only the rows that show, and holds its order
+while the pointer is over it, a key is fresh or a menu is open; its rows
+are unkeyed, since Freya loses a component's scope inside a keyed element
+that moves far. `isle_ui::graph` draws series stacked or mirrored, with
+gaps, a 1-2-5 scale, the stepped glide and a focusable summary, as one SVG
+a sample. Monitor keeps its views, columns, sort and Update Frequency in
+its `isle-state` domain, with no Settings window. Rejected: moving Files'
+list view onto the table, which carries rename, drag and spring-loading.
+
+**B185 · Keychain fetches one secret per click, over its own calls.**
+Built in P19c. `isle-secrets` lists the Secret Service's items with
+`SearchItems`, labels, attributes and dates only, and calls `GetSecret` in
+one place, `isle_secrets::fetch`, for one item, from Show, Copy or Edit;
+the value is held zeroed-on-drop and dropped when the click's work ends.
+It makes its own Secret Service calls, taking only oo7's key exchange and
+AES, since oo7 0.6 refuses go-keyring's content type, and opens an
+encrypted session where the service offers one. Lists follow the
+service's signals; a missing or frozen service is said within three
+seconds while Wi-Fi and SSH keys list on. Kinds are code: logins by schema
+or by a user and a server, Wi-Fi shown on its network, everything else an
+app's, named by the app that stored it. A storage key's delete says the
+app loses what it encrypted. No `isle-secrets` type prints a value; a
+canary test searches the logs and every file under the home for one.
+Rejected: `oo7::Keyring` (it picks the file backend when it thinks it is
+sandboxed), importing browsers' logins.
+
+**B186 · The reveal gate is Isle's own polkit action, and Keychain holds
+the grant.** Built in P19c. Show, Copy and Edit of a secret call
+`CheckAuthorization` for `io.github.alexparlett.Isle.Keychain.reveal`
+(`auth_self`, active sessions only) with Keychain's own process as the
+subject, at the first such click after opening, not at launch. Keychain
+keeps the grant until five minutes pass with no input in its windows,
+the session locks, or the process ends. It is a gate against a walked-up
+session, not a security boundary: any process of the user's can read an
+unlocked keyring, as on a Mac, and Freya keeps its own copy of a drawn
+value. Rejected: `auth_self_keep` (in the VM its grant outlived ten
+minutes with or without use, so it cannot end on idle).
+
+**B187 · A copied secret is marked, withdrawn, and outlives its window.**
+Built in P19c. A copy offers text with `x-kde-passwordManagerHint` =
+`secret`, so clipboard history skips it; `isle-app`'s secret selection
+zeroes it when cancelled and reports when another copy replaces it. After
+"Clear copied passwords after" (30 to 300 s, 60 by default), unless
+replaced, Keychain withdraws it and the compositor clears the selection.
+The process stays after the window closes and after ⌘Q until then, so a
+password copied before quitting still pastes. `Shell1.Copied` posts the
+island's "Password copied". A shown value hides after "Hide shown
+passwords after", when its window is not shown (B181), at the lock and at
+close.
+
+**B188 · Wi-Fi and SSH keys are read where each keeps its secret.** Built
+in P19c. A saved network's password comes from NetworkManager's
+`GetSecrets` for a system-owned profile, from the keyring item Isle's agent
+saved for an agent-owned one, and is said not saved otherwise; Keychain
+never asks NetworkManager on its agent's behalf, and editing a network is
+Settings' Wi-Fi. SSH keys are `~/.ssh`'s files read by `ssh-key` without a
+passphrase; "In agent" is read from gcr's inner agent when
+`SSH_AUTH_SOCK` is gcr's proxy, which lists every `.pub` whether loaded or
+not; Add to agent decrypts in process and sends `ADD_IDENTITY`, so no
+`ssh-add` sees the passphrase; a new key is Ed25519 or RSA 3072, encrypted
+as `ssh-keygen` does, 0600 in a 0700 folder; Delete moves the pair to the
+Trash with Undo, out of the agent first. Rejected: `ssh-add` and
+`ssh-keygen` as processes.

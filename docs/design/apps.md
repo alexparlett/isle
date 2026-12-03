@@ -349,7 +349,7 @@ inspection, Quit and Force Quit, plus the sensors and GPU figures a gaming machi
 **v1 lessons kept.** Inventory §5 Monitor: the five resources, the tree with totals, sensors, signals and
 renice. Inventory §6 Polling: nothing samples unseen. D13: memory is measured on the host, never the VM.
 
-**Answered in P19a** (`docs/work/rust-desktop/p19a-monitor.md` choices 7–9). Per-process network is
+**Answered in P19a** (B181–B184). Per-process network is
 TCP's per-socket counters through sock_diag, which any user may read, with UDP said to be uncounted; a
 privileged BPF helper for every protocol waits for a packet after cut-over. GPU figures come from NVML
 for NVIDIA (whose open module has no DRM fdinfo) and from DRM fdinfo with sysfs for amdgpu and Intel.
@@ -389,6 +389,11 @@ secrets, SSH keys and every password manager present, under one search.
 
 **v1 lessons kept.** D42: one vault behind providers; titles without secrets; one field on demand. D20:
 a provider's sign-in is its own CLI flow. Inventory §5: categories, generator, SSH keys with agent state.
+
+**Answered in P19c** (B185–B188). The gate is Isle's own polkit action at `auth_self`, its grant
+held by Keychain until five minutes without input, the lock or exit, and asked at the first reveal
+rather than at opening. Secrets are fetched one per click over Keychain's own Secret Service calls;
+Wi-Fi passwords come from wherever each profile keeps them; SSH keys are read and loaded in process.
 
 **Open for its packet.** Passkeys, which wait for a credential portal (D42). Certificates.
 

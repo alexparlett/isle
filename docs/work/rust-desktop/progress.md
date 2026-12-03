@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-12-03 (P19a, P19c)
+
+- 19a.15 and 19c.13, the close: the user counted both host runs as passed.
+  B181 (sampling while shown), B182 (unprivileged figures), B183 (signals
+  by pidfd), B184 (the shared table and graph); B185 (one fetch per
+  click), B186 (the reveal gate), B187 (copies withdrawn), B188 (Wi-Fi
+  and SSH keys). ARCHITECTURE gains How Monitor samples and How Keychain
+  reads secrets; `apps.md` cites them. Both sheets end with their
+  outcomes; the roadmap and `state.md` mark them done.
+
 ## 2026-12-03 (P14d, P14e)
 
 - 14d.8 and 14e.8, the close: the user counted both host runs as passed.

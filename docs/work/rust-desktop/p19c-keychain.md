@@ -581,3 +581,34 @@ Then the record:
   paste Mac users expect.
 - **oo7 0.7 moves to zbus 6.** 0.6 is pinned with the workspace's zbus 5,
   and moving both is its own change.
+
+## Outcome
+
+Built and walked in the VM on 2026-11-01 in phases 19c.0–19c.12; the user
+counted the host run (19c.13) as passed on 2026-12-03 without its
+checklist recorded, so the host's twelve items read through, a Wi-Fi
+password, `id_ed25519` through gcr and bars 1 and 2 on the host have no
+result of their own. B185–B188 record the decisions; ARCHITECTURE has How
+Keychain reads secrets; `apps.md`'s passkeys and certificates stay open.
+Differences from the plan:
+
+- **Own Secret Service calls,** not `oo7::dbus` (choice 6): oo7 0.6
+  refuses go-keyring's content type, so `isle-secrets` takes only its key
+  exchange and AES.
+- **`auth_self_keep` ruled out by measure:** in the VM its grant outlived
+  ten minutes with or without use.
+- **Change password… was built;** dragging a login out was cut (choice 1).
+  Edit's crossfade and height motion were not built.
+- **The keyring prompter was wrong since P9,** found by the walk: its
+  exchange used the 1024-bit group where gcr uses 1536, so gnome-keyring
+  dismissed every unlock, and it never sent `password-strength`, so every
+  new keyring was offered unencrypted. Fixed, with a test against an
+  exchange recorded from libgcr 4.4.1.
+- **A wiped field takes keys while focused,** in app windows and the
+  compositor's prompts, which it had not.
+
+Bars headless, release: opening with 2,000 items 111 ms (bar 300); a
+reveal with the grant held 3.6 ms (bar 100). Not walked: oo7-daemon (not
+in the guest), idle ending the grant (unit tested), an RSA key, editing an
+Apps item. Seen once and not reproduced: ⌘⌫ on a just-made key moved
+nothing.

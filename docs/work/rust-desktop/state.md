@@ -944,3 +944,7 @@
   passed, their checklists unrecorded; P6's was waived on 2026-10-07. The
   roadmap marks each done and each sheet's outcome says so. Next: P20f's
   plan for review, then P20c, P20d, P20e, P20g, P14c and P21.
+- 2026-12-06: `gaming.md` gains Instant replay and Game Mode rules 11–14
+  (apps paused or lowered while a game is in front), both unbuilt and with
+  their open points listed, from a read of NFUA OS
+  (`docs/research/rust-desktop/nfua-os.md`). They wait for a packet.

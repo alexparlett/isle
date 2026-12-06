@@ -8,15 +8,15 @@ game reaches the screen from its own buffer, drives the refresh rate, may
 tear if the user allows it, receives every key as pressed, and sees no shell.
 Around that, Isle is the system layer, not the store (D38): Steam, Heroic
 and Lutris keep their libraries, updates and saves, and Isle adds
-full-screen Spaces, Game Mode and controllers. Steam's Big Picture is the
+full-screen Spaces, Game Mode, instant replay and controllers. Steam's Big Picture is the
 console experience; Isle has no console mode of its own (B22). Display
 mechanics belong to `compositor.md`, shell surfaces to `shell.md`, Settings
 pages to `apps.md` and service crates to `platform.md`; this document says
 what gaming requires of them. How any of it is presented is the design
 process's (P1), whose open questions are under For the design process. Evidence is cited by file
 under `docs/research/rust-desktop/`: `inventory` (isle-v1-inventory.md),
-`gaming` (smithay-and-gaming.md), `macos` (macos-model.md) and `services`
-(ui-and-services.md). `Dn` is v1's `main:docs/DECISIONS.md`.
+`gaming` (smithay-and-gaming.md), `macos` (macos-model.md), `services`
+(ui-and-services.md) and `nfua` (nfua-os.md). `Dn` is v1's `main:docs/DECISIONS.md`.
 
 ## Rests on
 
@@ -122,14 +122,20 @@ The user gets: Game Mode is the Gaming Focus (B30). Like a Mac's Gaming Focus it
 8. No dim, lock or display sleep happens while a game window is in front.
 9. A shell surface shown during Game Mode opens and closes without transitions or background blur. With a windowed game in front the shell stays shown and works as normal, drawn this way (P1, gate 2).
 10. Game Mode's state is readable and settable over Isle's D-Bus interface (B10).
+11. Each app has a setting for while a game is in front: Leave running (the default), Run in the background, or Pause. Run in the background gives its scope `CPUWeight=idle`; Pause freezes its scope through systemd's cgroup freezer. Both apply only while a game window is in front, not under a manual Gaming Focus with no game, and are undone when Game Mode ends (rule 4).
+12. Only an app Isle launched into a scope of its own is held back. The game, its launcher and their ancestors, the compositor, its helpers and the session's services are never frozen or lowered, whatever the setting says.
+13. Before it freezes or lowers anything, Isle writes what it changed to state; at session start anything still recorded there is thawed and restored, so a crash never leaves an app frozen.
+14. A paused app's windows keep their last frame. Switching to one ends Game Mode, which thaws it first.
 
-Requires of `shell.md`: the Gaming Focus among the Focus modes, a visible Game Mode state, the reveal, held banners and the summary. Of `platform.md`: the power profile hold, idle inhibition.
+Requires of `shell.md`: the Gaming Focus among the Focus modes, a visible Game Mode state, the reveal, held banners and the summary. Of `platform.md`: the power profile hold, idle inhibition, systemd's `FreezeUnit`, `ThawUnit` and runtime `SetUnitProperties` on the user manager. Of `apps.md`: the per-app setting in Settings › Focus › Game Mode.
 
 v1 lessons kept: inventory §10 (the mode's profile and the summary on leaving); inventory §4 Hot zone (a peek at the top edge); inventory §10 (leaving reloaded the whole compositor profile from files instead of undoing what the mode changed).
 
 Settled in P8: Game Mode is a Focus decided by `isle-focus` (B64); rules 1, 2, 4, 6, 9 and 10 are built, and 3's profile hold. Night light's part in rule 3 comes with night light (P12), rule 8 with idle (P9).
 
 Open for its packet: whether games and Steam inhibit idle through `org.freedesktop.ScreenSaver` (served by Isle, `platform.md`) or rely on rule 8 alone.
+
+Open, rules 11 to 14 (from `nfua`, Game Mode tiers): whether a frozen Wayland client whose socket fills is disconnected by wayland-backend, and so whether Isle must stop sending to a paused client's surfaces; whether freezing an app that holds a PipeWire stream, a voice call or a download is safe enough to offer, or Pause warns for those; whether a Cmd+Tab out and back, which thaws and freezes again, needs a delay; whether to also give the game cores of its own, which depends on the host's processor; how a paused app shows in the switcher and Mission Control.
 
 ### Keys and pointer in games
 
@@ -172,7 +178,22 @@ Open for its packet: async flips on Blackwell with 615.71.09 (only an RTX 4060 m
 
 Settled in P12: fifo and commit-timing are served (NVIDIA's WSI uses fifo since 580); cursor-only motion under VRR waits for the game's frame (B87); a game that does not ask never tears, and tearing is off by default (B88); overlay planes stay off on NVIDIA regardless. Left to the host run (`docs/research/rust-desktop/p12-gaming.md`): async flips and direct scanout on Blackwell, which the plane trace shows, and whether the AOC flashes when VRR changes.
 
-### Steam's desktop client
+### Instant replay
+
+The user gets: like a console's capture button, Isle keeps the last stretch of play while a game is in front, and one chord saves it as a clip.
+
+1. Instant replay is off until turned on in Settings › Focus › Game Mode, which also sets how far back it keeps, its quality, and whether the microphone is in it.
+2. While on, it records the output of the game in front from when the game comes to the front, and drops the buffer when the game quits. It records nothing while no game is in front.
+3. The source is the compositor's own stream of that output (ARCHITECTURE, How streams are produced), read by `isle-record` (B82) with the game's audio streams and, if chosen, the microphone. Frames stay dmabufs from the compositor's render to NVENC; replay has no processor encoding, and where the hardware encoder cannot open it is unavailable and Settings says why.
+4. The buffer is held encoded, in memory, at a size known before it fills: constant quality for shorter buffers, a fixed bit rate for longer ones.
+5. The save chord writes the buffer, or a shorter stretch of it, to a clip named after the game (Games as apps) and the time, in the capture tool's save location. An OSD confirms it without revealing the island or the menu bar (Game Mode 7).
+6. Recording replay never takes the game off direct scanout, never makes the game's frame wait on the stream or the encoder, and saving drops no frame of the game (Presentation 8).
+7. Replay's state and the save are readable and callable over Isle's D-Bus interface (B10).
+
+Requires of `compositor.md`: a stream of an output that costs the game no scanout; the save chord in the keyboard filter. Of `shell.md`: how a running replay buffer shows. Of `apps.md`: replay's rows in Settings › Focus › Game Mode.
+
+Open for its packet (from `nfua`, Instant replay): whether `isle-record` hands the stream's dmabufs to NVENC without a copy through the processor, or replay needs its own encoder path; whether a replay buffer is a stream under "Every stream shows" (the privacy mark, held banners, the Recording activity) or shows as something quieter, given it runs only over a game the user chose to record; which chord saves, and whether it joins B30's fixed escape set or the escape set gains a save action instead; the lengths offered and where constant quality gives way to a fixed bit rate; whether a windowed game records only its window rather than the output; the buffer's cost on the host, measured with MangoHud frame times with and without it.
+
 
 The user gets: Steam behaves like any other app: menus where clicked that stay open, a window that minimises, no stray windows.
 
@@ -259,6 +280,8 @@ gave before.
   (`docs/work/rust-desktop/p1/structure/island.md`, `menu-bar.md`,
   `competition.md`, `notifications.md`, `focus.md`) and recorded in
   DESIGN.md at gate 6.
+- **Game Mode's held-back apps**: how the per-app setting reads in Settings, and how a paused app shows in the switcher and Mission Control. Open.
+- **Instant replay**: how a running buffer shows, how a save is confirmed, and its Settings rows. Open.
 - **Controllers**: virtual pads are named "Steam Input" and "Virtual pad from {program}"
   (P1, `structure/copy.md`). Where pad batteries show is
   answered in P1 (`docs/work/rust-desktop/p1/structure/control-centre.md`)
@@ -282,6 +305,8 @@ Measured on the host (RTX 5070 Ti, the 3440×1440 48–144 Hz monitor) unless th
 12. Xwayland on NVIDIA binds linux-drm-syncobj.
 13. Thirty minutes of pad-only play in a game never dims or locks.
 14. Controller detection, naming and battery pass in the VM with a uinput pad.
+15. With instant replay on, a full-screen game stays scanned out from its own buffer on every frame (bar 1's trace), saving a clip drops no frame of the game, and the clip plays and holds the stretch asked for.
+16. An app set to Pause is frozen while a game is in front and thawed when Game Mode ends; with the session killed while it is frozen, the next session start thaws it.
 
 ## Parity map
 

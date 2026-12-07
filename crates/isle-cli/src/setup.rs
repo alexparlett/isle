@@ -16,8 +16,12 @@ use isle_state::{
 /// What greetd ran before Isle's greeter mode (`p14a-session.md` choice 2).
 const TUIGREET: &str = "tuigreet --time --remember --remember-session --sessions /usr/share/wayland-sessions";
 
-/// Isle's greeter, as greetd runs it (`p14b-greeter.md` choice 2).
-const GREETER: &str = "isle-compositor --greeter";
+/// Isle's greeter, as greetd runs it (`p14b-greeter.md` choice 2), its output in the
+/// journal as `isle-greeter`: greetd gives it the VT for stderr.
+const GREETER: &str = "systemd-cat -t isle-greeter isle-compositor --greeter";
+
+/// The greeter's command before its output went to the journal.
+const GREETER_ON_VT: &str = "isle-compositor --greeter";
 
 const XREMAP_DROP_IN: &str = "\
 # v1's remapper rewrites Cmd chords before Isle sees them; Isle's session does without it.
@@ -315,7 +319,8 @@ mod greeter {
         };
         for (section, key, value) in &keys {
             match key_line(&text, section, key) {
-                Some((_, line)) if line == wanted(key, value) => {}
+                Some((_, line))
+                    if line == wanted(key, value) || line == wanted(key, GREETER_ON_VT) => {}
                 _ => return Err("greetd's config has been changed since; left as it is".into()),
             }
         }
@@ -511,8 +516,12 @@ fn apply_steps(env: &Env, who: Who, ids: &[&str], dir: &StateDir) -> bool {
     let mut ok = true;
     for step in STEPS.iter().filter(|s| s.who == who && ids.contains(&s.id)) {
         match (step.apply)(env) {
-            Ok(undo) => {
+            Ok(mut undo) => {
                 println!("done     {:<8} {}", step.id, step.what);
+                // Applied again: what was there before the first apply is what undo restores.
+                if let Some(earlier) = record.steps.get(step.id) {
+                    undo.extend(earlier.undo.clone());
+                }
                 let applied_at = now();
                 record
                     .steps
@@ -750,6 +759,44 @@ mod tests {
             std::fs::read_to_string(&config).unwrap(),
             "[default_session]\ncommand = \"agreety\"\n"
         );
+    }
+
+    #[test]
+    fn the_greeter_on_the_vt_moves_to_the_journal_and_undo_still_finds_tuigreet() {
+        let scratch = Scratch::new("greeter-vt");
+        let before = format!(
+            "[terminal]\nvt = 1\n\n[default_session]\ncommand = \"{TUIGREET}\"\nuser = \"greeter\"\n"
+        );
+        let config = scratch.put("root/etc/greetd/config.toml", &before);
+        scratch.put("root/usr/bin/isle-compositor", "");
+        let env = scratch.env();
+        let dir = StateDir::new(scratch.0.join("state"));
+        assert!(apply_steps(&env, Who::Root, &["greeter"], &dir));
+        let on_vt = std::fs::read_to_string(&config)
+            .unwrap()
+            .replace(GREETER, GREETER_ON_VT);
+        std::fs::write(&config, &on_vt).unwrap();
+        assert_eq!((step("greeter").check)(&env), Check::Due);
+        assert!(apply_steps(&env, Who::Root, &["greeter"], &dir));
+        assert!(std::fs::read_to_string(&config).unwrap().contains(GREETER));
+        assert!(undo_steps(&env, Who::Root, &dir));
+        assert_eq!(std::fs::read_to_string(&config).unwrap(), before);
+    }
+
+    #[test]
+    fn the_greeter_on_the_vt_undoes_without_applying_again() {
+        let scratch = Scratch::new("greeter-vt-undo");
+        let before = "[default_session]\ncommand = \"agreety\"\n";
+        let config = scratch.put("root/etc/greetd/config.toml", before);
+        scratch.put("root/usr/bin/isle-compositor", "");
+        let env = scratch.env();
+        let undo = (step("greeter").apply)(&env).unwrap();
+        let on_vt = std::fs::read_to_string(&config)
+            .unwrap()
+            .replace(GREETER, GREETER_ON_VT);
+        std::fs::write(&config, &on_vt).unwrap();
+        (step("greeter").undo)(&env, &undo).unwrap();
+        assert_eq!(std::fs::read_to_string(&config).unwrap(), before);
     }
 
     #[test]

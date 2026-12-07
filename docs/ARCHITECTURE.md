@@ -1246,6 +1246,11 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   own branch: the default settings, the shipped tokens, `start_locked`,
   `worker::spawn_greeter`, and none of a session's names, state or
   clients. `unlock` returns at once in it; the island is not drawn.
+- **Its log.** greetd gives the greeter its VT for stdout and stderr, so
+  `isle setup` writes the command as `systemd-cat -t isle-greeter
+  isle-compositor --greeter`: `journalctl -t isle-greeter` reads it.
+  Applied again over the bare command, the step keeps its first record, so
+  undo still restores the greeter from before Isle.
 - **The conversation.** `isle_auth::greetd` speaks greetd's IPC;
   `greeter.rs` owns a task on the worker that holds the connection and
   takes `Talk`s from the loop, posting each `Heard` back with the

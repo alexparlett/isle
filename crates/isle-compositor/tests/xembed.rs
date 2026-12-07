@@ -1,6 +1,7 @@
 //! X11 tray icons through `isle-xembed`: docked, shown in Control Centre's tray, never
-//! drawn, pressed, redrawn and gone with their client. Needs `--features test-hooks`,
-//! Xwayland on the path and `isle-xembed` built beside the compositor.
+//! drawn, pressed, their menus drawn over Control Centre and closed with it, redrawn and gone
+//! with their client. Needs `--features test-hooks`, Xwayland on the path and `isle-xembed`
+//! built beside the compositor.
 #![cfg(feature = "test-hooks")]
 
 mod common;
@@ -32,7 +33,7 @@ async fn item(isle: &Isle, title: &str) -> serde_json::Value {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_xembed_icon_is_a_tray_item_that_is_pressed_redrawn_and_never_drawn() {
+async fn an_xembed_icon_is_a_tray_item_that_is_pressed_redrawn_and_never_drawn_with_its_menu() {
     let mut isle = Isle::start("xembed").await;
     let icon = isle
         .x11_client(&[
@@ -71,11 +72,51 @@ async fn an_xembed_icon_is_a_tray_item_that_is_pressed_redrawn_and_never_drawn()
     isle.panel(serde_json::json!({ "tray": [key, "scroll", 2] }))
         .await;
     icon.wait_for("button 5 pressed").await;
-    // A right press on an item without a menu is the program's own menu, so Control
-    // Centre gets out of its way.
+    // A right press on an item without a menu opens the program's own menu at the pointer,
+    // drawn while Control Centre stays open. The client paints the menu's top-left corner in
+    // the icon's colour.
+    let test = isle.test().await;
+    let menu = (1700.0, 120.0);
+    let painted = (1708, 136);
+    test.pointer_to(menu.0, menu.1).await.unwrap();
     isle.panel(serde_json::json!({ "tray": [key, "secondary"] }))
         .await;
-    icon.wait_for("button 3 pressed").await;
+    icon.wait_for("menu opened at 1700 120").await;
+    wait_until(|| async {
+        isle.shot("HEADLESS-1", "xembed-menu").await.at(painted.0, painted.1) == RED
+    })
+    .await;
+    assert!(!isle.island_output().await["panel"].is_null(), "Control Centre with its menu");
+
+    // A press outside the menu, in Control Centre, closes both.
+    test.pointer_to(1600.0, 300.0).await.unwrap();
+    test.button(272, true).await.unwrap();
+    test.button(272, false).await.unwrap();
+    icon.wait_for("menu dismissed").await;
+    wait_until(|| async { isle.island_output().await["panel"].is_null() }).await;
+
+    // A press in the menu is the program's, and the menu going takes Control Centre with it.
+    icon.clear();
+    isle.open_panel(None).await;
+    test.pointer_to(menu.0, menu.1).await.unwrap();
+    isle.panel(serde_json::json!({ "tray": [key, "secondary"] }))
+        .await;
+    icon.wait_for("menu opened at 1700 120").await;
+    test.pointer_to(menu.0 + 60.0, menu.1 + 40.0).await.unwrap();
+    test.button(272, true).await.unwrap();
+    test.button(272, false).await.unwrap();
+    icon.wait_for("menu chosen").await;
+    wait_until(|| async { isle.island_output().await["panel"].is_null() }).await;
+
+    // Escape closes both.
+    icon.clear();
+    isle.open_panel(None).await;
+    test.pointer_to(menu.0, menu.1).await.unwrap();
+    isle.panel(serde_json::json!({ "tray": [key, "secondary"] }))
+        .await;
+    icon.wait_for("menu opened at 1700 120").await;
+    isle.chord(&[1]).await;
+    icon.wait_for("menu dismissed").await;
     wait_until(|| async { isle.island_output().await["panel"].is_null() }).await;
 
     isle.open_panel(None).await;

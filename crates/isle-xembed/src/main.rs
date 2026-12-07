@@ -56,6 +56,12 @@ pub enum Msg {
     Gone(String),
     Grab(Window),
     Watcher,
+    /// A press outside `window` at (x, y) on the root, which closes a menu.
+    Dismiss {
+        window: Window,
+        x: i32,
+        y: i32,
+    },
     /// A press at (x, y) on the root, or where the icon was last pressed when negative.
     Press {
         icon: Window,
@@ -135,6 +141,22 @@ async fn run() -> Result<(), String> {
             }
         })
         .map_err(|e| e.to_string())?;
+    let commands = to_main.clone();
+    std::thread::Builder::new()
+        .name("commands".into())
+        .spawn(move || {
+            for line in std::io::stdin().lines().map_while(Result::ok) {
+                match command(&line) {
+                    Some(msg) => {
+                        if commands.send(msg).is_err() {
+                            break;
+                        }
+                    }
+                    None => warn!(line, "not a command"),
+                }
+            }
+        })
+        .map_err(|e| e.to_string())?;
     let watcher = to_main.clone();
     tokio::spawn(async move {
         if let Err(err) = item::follow_watcher(watcher).await {
@@ -148,6 +170,7 @@ async fn run() -> Result<(), String> {
             Msg::Gone(why) => return Err(format!("the X display went: {why}")),
             Msg::Grab(icon) => tray.grab(icon).await,
             Msg::Watcher => tray.register_all().await,
+            Msg::Dismiss { window, x, y } => tray.dismiss(window, x, y),
             Msg::Press {
                 icon,
                 button,
@@ -158,6 +181,21 @@ async fn run() -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// A line from the compositor: `dismiss <window> <x> <y>`.
+fn command(line: &str) -> Option<Msg> {
+    let mut words = line.split_whitespace();
+    if words.next()? != "dismiss" {
+        return None;
+    }
+    let window = words.next()?.parse().ok()?;
+    let x = words.next()?.parse().ok()?;
+    let y = words.next()?.parse().ok()?;
+    words
+        .next()
+        .is_none()
+        .then_some(Msg::Dismiss { window, x, y })
 }
 
 type XResult<T> = Result<T, Box<dyn std::error::Error>>;
@@ -574,29 +612,8 @@ impl Tray {
                     .y(y - half)
                     .stack_mode(StackMode::ABOVE),
             )?;
-            let held = KeyButMask::from(0x80u16 << button);
             for _ in 0..times.max(1) {
-                for (kind, state) in [
-                    (BUTTON_PRESS_EVENT, KeyButMask::default()),
-                    (BUTTON_RELEASE_EVENT, held),
-                ] {
-                    let event = ButtonPressEvent {
-                        response_type: kind,
-                        detail: button,
-                        sequence: 0,
-                        time: CURRENT_TIME,
-                        root: self.root,
-                        event: window,
-                        child: NONE,
-                        root_x: x as i16,
-                        root_y: y as i16,
-                        event_x: half as i16,
-                        event_y: half as i16,
-                        state,
-                        same_screen: true,
-                    };
-                    conn.send_event(false, window, EventMask::NO_EVENT, event)?;
-                }
+                click(conn, self.root, window, button, (x, y), (half, half))?;
             }
             conn.get_input_focus()?.reply()?;
             Ok(())
@@ -604,6 +621,25 @@ impl Tray {
         match pressed {
             Ok(()) => debug!(icon = format!("{window:#x}"), button, x, y, "pressed"),
             Err(err) => warn!("a press did not reach the icon: {err}"),
+        }
+    }
+
+    /// Closes a program's menu with a left click at (x, y) on the root, outside it, sent
+    /// to the menu: the program never sees presses on the compositor's own surfaces.
+    fn dismiss(&mut self, window: Window, x: i32, y: i32) {
+        let conn = &self.x;
+        let sent = (|| -> XResult<()> {
+            let at = conn
+                .translate_coordinates(self.root, window, x as i16, y as i16)?
+                .reply()?;
+            let inside = (i32::from(at.dst_x), i32::from(at.dst_y));
+            click(conn, self.root, window, 1, (x, y), inside)?;
+            conn.get_input_focus()?.reply()?;
+            Ok(())
+        })();
+        match sent {
+            Ok(()) => debug!(menu = format!("{window:#x}"), x, y, "dismissed"),
+            Err(err) => warn!("a menu was not dismissed: {err}"),
         }
     }
 
@@ -622,5 +658,60 @@ impl Tray {
             let _ = bus.close().await;
         }
         info!(icon = format!("{window:#x}"), "an icon left");
+    }
+}
+
+/// A press and release of `button` sent to `window`, at `root` on the root and `inside` the
+/// window.
+fn click(
+    conn: &RustConnection,
+    root_window: Window,
+    window: Window,
+    button: u8,
+    root: (i32, i32),
+    inside: (i32, i32),
+) -> XResult<()> {
+    let held = KeyButMask::from(0x80u16 << button);
+    for (kind, state) in [
+        (BUTTON_PRESS_EVENT, KeyButMask::default()),
+        (BUTTON_RELEASE_EVENT, held),
+    ] {
+        let event = ButtonPressEvent {
+            response_type: kind,
+            detail: button,
+            sequence: 0,
+            time: CURRENT_TIME,
+            root: root_window,
+            event: window,
+            child: NONE,
+            root_x: root.0 as i16,
+            root_y: root.1 as i16,
+            event_x: inside.0 as i16,
+            event_y: inside.1 as i16,
+            state,
+            same_screen: true,
+        };
+        conn.send_event(false, window, EventMask::NO_EVENT, event)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Msg, command};
+
+    #[test]
+    fn a_dismiss_line_names_a_window_and_a_point() {
+        assert!(matches!(
+            command("dismiss 4194305 -1 120"),
+            Some(Msg::Dismiss {
+                window: 4194305,
+                x: -1,
+                y: 120
+            })
+        ));
+        assert!(command("dismiss 1 2").is_none());
+        assert!(command("dismiss 1 2 3 4").is_none());
+        assert!(command("press 1 2 3").is_none());
     }
 }

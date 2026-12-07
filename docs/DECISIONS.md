@@ -2397,7 +2397,12 @@ by XRes, as they carry no `_NET_WM_PID`) and, while the bridge is
 installed, no untitled window of Wine's `explorer.exe /desktop`, which is
 Wine's own tray and stays mapped after Wine docks with a tray that came
 back. Control Centre's right press on an item with no menu became
-ContextMenu at the pointer, then closes. Rejected: `xembedsniproxy` (it
+ContextMenu at the pointer; Control Centre stays open, and the next
+override-redirect window mapped soon after, the program's menu, is drawn
+and hit above it. A choice in the menu that unmaps it closes Control
+Centre; a press elsewhere or Escape closes both, the menu through a press
+outside it that the bridge sends to it (a synthetic Escape does not reach
+Wine). Rejected: `xembedsniproxy` (it
 ships in `plasma-workspace`), the bridge inside the compositor's window
 manager (Smithay's `X11Wm` owns its connection, and `GetImage` would wait
 on the main loop), hiding Wine's window alone (the icon stays out of

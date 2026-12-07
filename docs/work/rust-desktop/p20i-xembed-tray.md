@@ -100,9 +100,16 @@ tray window and loses the icon. The close sets it back.
     its menu are there. XTest was dropped at 20i.1: rootless Xwayland gives
     its pointer only to the X window under the Wayland pointer.
 11. **Control Centre's right press on an item with no menu is
-    `ContextMenu`,** where it was `SecondaryActivate`, and Control Centre
-    closes once the item answers, so the program's own menu is not under
-    the panel. The middle press stays `SecondaryActivate`.
+    `ContextMenu`,** where it was `SecondaryActivate`. The middle press
+    stays `SecondaryActivate`.
+11a. **The program's menu is drawn over Control Centre,** revised at the
+    user's word after the first build closed Control Centre and left the
+    menu alone mid-screen. The next override-redirect window mapped within
+    1.5 s of the right press is the menu: drawn and hit above the shell,
+    and a press in it is the program's. Its unmapping closes Control
+    Centre; a press anywhere else or Escape closes Control Centre, and the
+    compositor tells the bridge (a line on its standard input) to send the
+    menu a press just outside it, which Wine takes as a dismissal.
 
 ### The record
 
@@ -207,6 +214,17 @@ its Close quit Task Manager and the item left. The bridge killed came back
 in two seconds and Wine docked again with its empty tray window not drawn;
 the menu opened again after it. Xwayland killed: the bridge came back with
 it, started once. No panics.
+
+Revised the same day (choice 11a): the menu over Control Centre, closed
+with it. The test client's docked icon opens a menu of its own on a right
+press, and `tests/xembed.rs` checks it drawn with Control Centre open,
+closed by a press outside, by a choice and by Escape. In the VM with real
+input: Task Manager's menu opened beside its icon over a hover-opened
+Control Centre, which stayed; its entries highlighted under the pointer;
+Always on Top took effect and closed both; a press in Control Centre
+outside the menu and Escape each closed both. A press inside a
+hover-opened Control Centre now pins it, so a page that shrinks the panel
+from under the pointer no longer closes it (`shell.md` Control Centre 11).
 
 Unexplained: one right press made while a keyring prompt was up reached
 the icon (its container moved there) but showed no menu, and Task Manager

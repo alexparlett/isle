@@ -343,6 +343,13 @@ impl Isle {
                 return;
             }
         }
+        // A tray item's own menu over Control Centre, which asked for it.
+        if from <= Stage::ShellOverlay
+            && under.is_none()
+            && let Some(popup) = self.tray_popup.as_ref().and_then(|p| p.window.as_ref())
+        {
+            self.x11_elements(renderer, popup, geometry, scale, push);
+        }
         // Windows floating over a shell surface, as Quick Look over Spotlight, above it.
         let over_shell = self.floats_over_shell();
         if from <= Stage::ShellOverlay && under.is_none() {
@@ -500,6 +507,26 @@ impl Isle {
         self.wallpaper_elements(output, &mut |e| push(IsleElement::Wallpaper(e)));
     }
 
+    /// An unmanaged X11 window at the place it asks for.
+    fn x11_elements(
+        &self,
+        renderer: &mut GlesRenderer,
+        x11: &smithay::xwayland::X11Surface,
+        geometry: Rectangle<i32, Logical>,
+        scale: Scale<f64>,
+        push: &mut dyn FnMut(IsleElement),
+    ) {
+        let Some(surface) = x11.wl_surface() else {
+            return;
+        };
+        let at = (x11.last_configure().loc - geometry.loc).to_physical_precise_round(scale);
+        for element in
+            render_elements_from_surface_tree(renderer, &surface, at, scale, 1.0, Kind::Unspecified)
+        {
+            push(IsleElement::Surface(element));
+        }
+    }
+
     /// The windows at their places, with what is drawn among them: unmanaged X11 windows
     /// over them, snapshots of windows going, sheets, backdrops, morphs and the zone preview.
     #[allow(clippy::too_many_arguments)]
@@ -517,24 +544,14 @@ impl Isle {
         if under.is_none() {
             self.divider_elements(output, push);
         }
-        // X11 windows left alone, front last, at the place they ask for, over windows.
+        // X11 windows left alone, front last, at the place they ask for, over windows; a tray
+        // item's menu is drawn over the shell instead.
+        let popup = self.tray_popup.as_ref().and_then(|p| p.window.as_ref());
         for window in self.unmanaged.iter().rev().filter(|_| under.is_none()) {
-            let (Some(x11), Some(surface)) = (window.x11_surface(), {
-                use smithay::wayland::seat::WaylandFocus;
-                window.wl_surface().map(|s| s.into_owned())
-            }) else {
-                continue;
-            };
-            let at = (x11.last_configure().loc - geometry.loc).to_physical_precise_round(scale);
-            for element in render_elements_from_surface_tree(
-                renderer,
-                &surface,
-                at,
-                scale,
-                1.0,
-                Kind::Unspecified,
-            ) {
-                push(IsleElement::Surface(element));
+            if let Some(x11) = window.x11_surface()
+                && Some(x11) != popup
+            {
+                self.x11_elements(renderer, x11, geometry, scale, push);
             }
         }
         let preview = self.zone_preview.as_ref().filter(|p| &p.output == output);

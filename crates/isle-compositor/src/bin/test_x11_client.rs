@@ -8,7 +8,9 @@
 //! `--gtk-frame-extents N` (a frame of N on every side), `--shaped` (a bounding shape: the
 //! window's left half), `--argb` (a 32-bit visual, transparent but for its left half, which
 //! is painted in the colour), `--steam-game ID` (Steam's `STEAM_GAME` label), `--dock` (an
-//! XEmbed tray icon: left unmapped and docked with the tray once one owns its selection).
+//! XEmbed tray icon: left unmapped and docked with the tray once one owns its selection; a
+//! right press on it opens an override-redirect menu at the press, closed by a left press,
+//! which prints `menu chosen` inside it and `menu dismissed` outside).
 //! Commands: `fullscreen`, `unfullscreen`, `maximize`, `unmaximize`, `minimize`,
 //! `dialog` (a window transient for the first), `move-on-press`, `urgent` and `calm` (the
 //! `WM_HINTS` urgency bit), `demand` (`_NET_WM_STATE_DEMANDS_ATTENTION`), `activate`
@@ -403,6 +405,30 @@ fn main() {
                     say(index(e.requestor), format!("pasted {}", String::from_utf8_lossy(&reply.value)));
                 }
                 Event::SelectionNotify(e) => say(index(e.requestor), "pasted nothing".into()),
+                Event::ButtonPress(e) if flag("--dock") && index(e.event) > 0 => {
+                    let inside = (0..120).contains(&e.event_x) && (0..80).contains(&e.event_y);
+                    say(0, format!("menu {}", if inside { "chosen" } else { "dismissed" }));
+                    conn.destroy_window(e.event).unwrap();
+                    wins.retain(|w| *w != e.event);
+                    conn.flush().unwrap();
+                }
+                Event::ButtonPress(e) if flag("--dock") && e.detail == 3 => {
+                    say(0, "button 3 pressed".into());
+                    let menu = make(None, true, None);
+                    conn.configure_window(
+                        menu,
+                        &x11rb::protocol::xproto::ConfigureWindowAux::new()
+                            .x(i32::from(e.root_x))
+                            .y(i32::from(e.root_y))
+                            .width(120)
+                            .height(80),
+                    )
+                    .unwrap();
+                    conn.map_window(menu).unwrap();
+                    conn.flush().unwrap();
+                    wins.push(menu);
+                    say(0, format!("menu opened at {} {}", e.root_x, e.root_y));
+                }
                 Event::ButtonPress(e) => {
                     say(index(e.event), format!("button {} pressed", e.detail));
                     if move_on_press {

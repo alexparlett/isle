@@ -703,7 +703,17 @@ impl State {
                     self.open_control_centre(&output, true, page);
                 }
             }
-            IslandAction::Panel(action) => self.panel_action(action),
+            IslandAction::Panel(action) => {
+                // A press in a peek pins it, so a page that shrinks the panel from under the
+                // pointer does not close it.
+                let peeked = self.isle.island.panel.as_ref().is_some_and(|p| !p.pinned);
+                if peeked
+                    && let Some(output) = focus.as_ref().and_then(|f| self.isle.shell.output_of(f))
+                {
+                    self.open_control_centre(&output, true, None);
+                }
+                self.panel_action(action)
+            }
             IslandAction::Close => {
                 let page = self.isle.island.panel.as_ref().and_then(|p| p.page.clone());
                 let edit = self

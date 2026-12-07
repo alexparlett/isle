@@ -330,6 +330,7 @@ impl State {
     }
 
     pub fn close_control_centre(&mut self) {
+        self.dismiss_tray_popup();
         if let Some(panel) = self.isle.island.panel.take() {
             if panel.pinned {
                 self.unfocus_island();

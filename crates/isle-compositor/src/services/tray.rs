@@ -445,13 +445,20 @@ impl State {
                 );
             }
             TrayPress::Secondary if has_menu => self.open_tray_menu(key),
-            // An item without a menu of its own draws one where it was pressed.
+            // An item without a menu of its own draws one where it was pressed, over
+            // Control Centre.
             TrayPress::Secondary => {
+                // Awaited before asking: the menu can map before the answer comes.
+                if self.isle.island.panel.is_some() {
+                    self.expect_tray_popup();
+                }
                 self.isle.run_service(
                     async move { isle_tray::context_menu(&address, x, y).await },
-                    |state, result| match result {
-                        Ok(()) => state.close_control_centre(),
-                        Err(err) => debug!("a tray item's context menu: {err}"),
+                    |state, result| {
+                        if let Err(err) = result {
+                            state.isle.tray_popup = None;
+                            debug!("a tray item's context menu: {err}");
+                        }
                     },
                 );
             }

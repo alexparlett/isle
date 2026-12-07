@@ -279,6 +279,18 @@ impl State {
     /// bar's open menu closes it and is kept from the window, as on macOS. True when the press
     /// was taken.
     pub fn top_edge_press(&mut self) -> bool {
+        // A tray item's own menu takes a press inside it; one anywhere else closes the menu
+        // and Control Centre together and goes no further, as a menu does.
+        if let Some(popup) = self.tray_popup().and_then(|p| p.wl_surface()) {
+            let on_popup = matches!(
+                self.isle.seat.get_pointer().and_then(|p| p.current_focus()),
+                Some(crate::focus::Focus::Surface(s)) if s == popup
+            );
+            if !on_popup {
+                self.close_control_centre();
+            }
+            return !on_popup;
+        }
         let focus_name = self
             .isle
             .seat
@@ -322,9 +334,13 @@ impl State {
         false
     }
 
-    /// Escape while a peek is open and the pointer rests in the zone closes the peek and is
-    /// not passed to the window.
+    /// Escape while a tray item's menu is open, or while a peek is open and the pointer rests
+    /// in the zone, closes Control Centre and is not passed to the window.
     pub fn top_edge_escape(&mut self) -> bool {
+        if self.tray_popup().is_some() {
+            self.close_control_centre();
+            return true;
+        }
         let peeked = self.isle.island.panel.as_ref().is_some_and(|p| !p.pinned);
         if peeked && self.isle.top_edge.inside {
             self.close_control_centre();

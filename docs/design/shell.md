@@ -172,7 +172,7 @@ controls, then other programs' tray items.
 6. Brightness over DDC shows the requested value at once and writes debounced, since one write takes about a second (inventory §3.7 Brightness).
 7. Focus works as on macOS: named modes, Do Not Disturb among them, each with its allowed apps and people and an optional schedule; v1's quiet hours become a schedule (B30).
 8. A Gaming Focus turns on by itself whenever a detected game is in front, windowed or full screen, and off when it leaves (B30). It takes over from a Focus turned on by hand and gives it back when the game leaves.
-9. Other programs' status items (StatusNotifierItem) sit in Control Centre as its tray, in the user's order, reordered by dragging with Cmd held. A tray item's click and menu behave as the item asks (activate, secondary activate, DBusMenu menu); its menu opens as a page in the panel. An item with no menu of its own is asked for its context menu at the pointer on a secondary click, and Control Centre closes for it (B198).
+9. Other programs' status items (StatusNotifierItem) sit in Control Centre as its tray, in the user's order, reordered by dragging with Cmd held. A tray item's click and menu behave as the item asks (activate, secondary activate, DBusMenu menu); its menu opens as a page in the panel. An item with no menu of its own is asked for its context menu at the pointer on a secondary click; that menu is drawn over Control Centre like a submenu, and a choice in it, a click elsewhere or Escape closes both (B198).
 10. Media has one place in the panel, the Now Playing module; the panel's live-activity section shows a media row only when that module has been removed.
 
 v1 lessons kept

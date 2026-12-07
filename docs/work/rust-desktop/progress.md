@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-07 (P20i revised)
+
+- Wine's tray menu is drawn over Control Centre and closes with it (B198,
+  P20i choice 11a), after the first build closed Control Centre and left
+  the menu alone mid-screen. A press in a hover-opened Control Centre pins
+  it, so a tray menu page that shrinks the panel no longer closes it.
+
 ## 2026-12-07 (P20i built)
 
 - P20i, tray icons from X11 programs, planned and built (B198). Wine and

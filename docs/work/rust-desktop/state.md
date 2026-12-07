@@ -1006,6 +1006,9 @@
   nothing owned the XEmbed selection. `isle-xembed` owns it and publishes
   each icon to `isle-tray`; the compositor draws neither its windows nor
   Wine's tray. Headless test and a VM walk with Wine's Task Manager pass.
+  Revised the same day: the program's menu is drawn over Control Centre
+  and closes with it (choice 11a), and a press pins a hover-opened
+  Control Centre.
   Owed: the host run with Battle.net, then
   `HKCU\Software\Wine\Explorer\ShowSystray = 0` taken out of the
   Battle.net prefix. Next is unchanged: P12b's review.

@@ -250,10 +250,12 @@ impl XwmHandler for State {
         if self.is_xembed(&window) || self.is_wine_tray(&window) {
             return;
         }
+        self.take_tray_popup(&window);
         self.map_unmanaged(window);
     }
 
     fn unmapped_window(&mut self, _xwm: XwmId, window: X11Surface) {
+        self.tray_popup_gone(&window);
         self.forget_unmanaged(&window);
         if let Some(id) = self.x11_record(&window) {
             self.animate_leaving(id, None);
@@ -265,6 +267,7 @@ impl XwmHandler for State {
     }
 
     fn destroyed_window(&mut self, _xwm: XwmId, window: X11Surface) {
+        self.tray_popup_gone(&window);
         self.forget_unmanaged(&window);
         if let Some(surface) = self
             .x11_record(&window)

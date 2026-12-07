@@ -117,6 +117,7 @@ pub struct Isle {
     /// The XEmbed tray bridge while it runs, and its deaths since it last ran well.
     pub xembed: Option<crate::xembed::Bridge>,
     pub xembed_deaths: u32,
+    pub tray_popup: Option<crate::xembed::TrayPopup>,
     pub xwayland_source: Option<smithay::reexports::calloop::RegistrationToken>,
     pub xwayland_shell_state: smithay::wayland::xwayland_shell::XWaylandShellState,
     /// X11 windows left alone: override-redirect and untitled ones, front last.
@@ -599,6 +600,7 @@ impl Isle {
             xwayland_deaths: 0,
             xembed: None,
             xembed_deaths: 0,
+            tray_popup: None,
             xwayland_source: None,
             xwayland_shell_state,
             unmanaged: Vec::new(),
@@ -792,7 +794,8 @@ impl Isle {
                 .or_else(|| shell_at(isle_shell::Layer::Overlay));
         }
         let surface_under = || self.client_surface_under(output, origin, pos);
-        self.over_shell_under(pos)
+        self.tray_popup_under(pos)
+            .or_else(|| self.over_shell_under(pos))
             .or_else(|| shell_at(isle_shell::Layer::Overlay))
             .or_else(|| {
                 let on_layer = {
@@ -850,6 +853,16 @@ impl Isle {
             .rev()
             .filter(|w| !over_shell.contains(&crate::wm::window_id(w)))
             .find_map(|window| self.window_hit(window, pos))
+    }
+
+    /// A tray item's own menu under `pos`, drawn over Control Centre.
+    fn tray_popup_under(&self, pos: Point<f64, Logical>) -> Option<(Focus, Point<f64, Logical>)> {
+        let popup = self.tray_popup.as_ref()?.window.as_ref()?;
+        let window = self.unmanaged.iter().find(|w| w.x11_surface() == Some(popup))?;
+        let at = popup.last_configure().loc;
+        window
+            .surface_under(pos - at.to_f64(), WindowSurfaceType::ALL)
+            .map(|(s, p)| (Focus::Surface(s), (p + at).to_f64()))
     }
 
     /// A window floating over a shell surface under `pos`, front first, as they are drawn.

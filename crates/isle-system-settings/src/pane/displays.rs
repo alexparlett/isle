@@ -119,6 +119,7 @@ impl Component for Displays {
         let mut selected = use_state(|| None::<String>);
         let mut drag = use_state(|| None::<(String, (f64, f64), (f64, f64))>);
         let mut scale_other = use_state(|| false);
+        let mut map_width = use_state(|| t.size_form);
         let all = services.displays.read().state.clone();
         let lit: Vec<DisplayInfo> = all.iter().filter(|d| d.enabled).cloned().collect();
         let off: Vec<DisplayInfo> = all.iter().filter(|d| !d.enabled).cloned().collect();
@@ -131,7 +132,7 @@ impl Component for Displays {
             .and_then(|n| lit.iter().find(|d| d.name == n).cloned())
             .or_else(|| lit.first().cloned());
 
-        // The arrangement, to scale in a box the form's width.
+        // The arrangement, to scale in the map's measured width.
         let boxes: Vec<(DisplayInfo, (f64, f64), (f64, f64))> = lit
             .iter()
             .map(|d| (d.clone(), (f64::from(d.x), f64::from(d.y)), logical_size(d)))
@@ -140,7 +141,7 @@ impl Component for Displays {
         let min_y = boxes.iter().map(|b| b.1.1).fold(f64::MAX, f64::min);
         let max_x = boxes.iter().map(|b| b.1.0 + b.2.0).fold(f64::MIN, f64::max);
         let max_y = boxes.iter().map(|b| b.1.1 + b.2.1).fold(f64::MIN, f64::max);
-        let (area_w, area_h) = (f64::from(t.size_form) - 48., 200.);
+        let (area_w, area_h) = (f64::from(*map_width.read()), 200.);
         let ratio = (area_w / (max_x - min_x).max(1.)).min(area_h / (max_y - min_y).max(1.)) * 0.8;
         let offset = (
             (area_w - (max_x - min_x) * ratio) / 2. - min_x * ratio,
@@ -157,6 +158,7 @@ impl Component for Displays {
             .height(Size::px(area_h as f32))
             .corner_radius(t.radius_card)
             .background(colour(t.colour_fill))
+            .on_sized(move |e: Event<SizedEventData>| map_width.set_if_modified(e.area.width()))
             .on_capture_global_pointer_move(move |e: Event<PointerEventData>| {
                 let mut drag = drag;
                 let held = drag.peek().clone();

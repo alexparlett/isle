@@ -529,10 +529,12 @@ impl Component for PaneContent {
                     .child(
                         rect()
                             .width(Size::fill())
+                            .padding((0., t.space_xxl))
                             .cross_align(Alignment::Center)
                             .child(
                                 rect()
-                                    .width(Size::px(t.size_form))
+                                    .width(Size::fill())
+                                    .max_width(Size::px(t.size_form))
                                     .padding((t.space_xl, 0., t.space_xxxl, 0.))
                                     .spacing(t.space_xl)
                                     .map(notice, |el, notice| el.child(notice))

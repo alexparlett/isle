@@ -1,6 +1,8 @@
 # P12b · Game Mode holds apps back
 
-Planned 2026-12-07, for review.
+Planned 2026-12-07 and approved the same day. 12b.1's probes done
+2026-12-07 (Findings 7–11); choices 3, 7–10 and 12 revised by them and
+accepted by the user the same day.
 
 While a game is in front, Isle already holds the performance profile, turns
 night light off, holds banners and keeps the screen awake. Everything else
@@ -70,6 +72,45 @@ Read 2026-12-07 against the code and the host.
 6. **`isle-audio` lists each playing and recording stream with its pid**
    (`Stream.pid`), corked streams left out.
 
+From 12b.1's probes in the VM (PipeWire 1.6.11, systemd 262), 2026-12-07:
+
+7. **A frozen app is sent nothing.** Firefox and Chromium frozen for
+   thirty-three minutes behind a game in front, with the pointer moving
+   every ten seconds, a notification every two minutes, the clipboard
+   changed every three and Spotlight opened and closed every five: the
+   unread bytes on each one's Wayland socket stayed at 0 in every sample
+   (`ss -x`, every ten seconds), both stayed connected, and both drew and
+   answered pings at once when thawed. Choice 12 has nothing to hold back
+   today; it stays as a guard with a test.
+8. **Chromium and Electron move their main process out of Isle's scope.**
+   At start the browser process asks systemd for a scope of its own,
+   `app-org.chromium.Chromium-<pid>.scope`, and moves itself into it; its
+   renderers, GPU process and crash handlers stay in Isle's
+   `app-isle-chromium-….scope`. On the host Claude (`app-com.anthropic.Claude-<pid>.scope`)
+   and Proton Mail (`app-proton\x2dmail-<pid>.scope`) do the same. Freezing
+   Isle's scope alone froze the renderers and left the process that holds
+   the Wayland connection running. So an app is held back by every scope
+   holding one of its processes: Isle's, and the one it made for itself,
+   found by the process registry (`app_of_tree`) and the pid's cgroup.
+9. **Freezing a sound app stalls only its own stream.** Two `pw-cat`
+   streams and a `pacat` stream playing; one frozen for fifteen seconds:
+   its node counted errors (352, then 1008 when thawed), the other stream
+   and the output device counted none, and the frozen stream played again
+   once thawed. A frozen PulseAudio client's stream drained without
+   errors. Choice 9's rejected reason does not hold; what remains is the
+   user's own sound stopping.
+10. **The weight round-trips over D-Bus.** `SetUnitProperties(runtime,
+    CPUWeight=0)` gives `CPUWeight=idle`, `cpu.idle` 1, and enables the
+    `cpu` controller on `app.slice`; `CPUWeight=2^64-1` gives back
+    `[not set]` and systemd disables the controller again. Launched scopes
+    start `[not set]`.
+11. **A frozen app's bus names hang their callers.** A `GetAll` on frozen
+    nm-applet's tray item ran to the caller's 30 s timeout. `isle-tray`
+    and `isle-media` read every item and player one after another with
+    zbus's default 25 s timeout and no limit of their own, so one frozen
+    tray item or player holds back every other item's update for as long
+    as it is frozen. The calls are on the worker, so no frame waits.
+
 ## Choices this plan makes
 
 ### Scope
@@ -82,7 +123,9 @@ Read 2026-12-07 against the code and the host.
 3. **Left out:** giving the game cores of its own (Finding 5); IO weight,
    since `io` is not delegated to the user manager; holding back an app
    with no scope of Isle's (Finding 1), which Settings shows but cannot
-   choose; SIGSTOP for processes outside a scope.
+   choose; SIGSTOP for processes outside a scope. An app's own scopes,
+   the ones Chromium and Electron make for their main process (Finding 8),
+   are in: they are held back with Isle's scope or the hold does nothing.
 
 ### The setting
 
@@ -106,29 +149,38 @@ Read 2026-12-07 against the code and the host.
    back within the delay never freezes.
 7. **Run in the background** sets `CPUWeight=idle` on each of the app's
    scopes through `SetUnitProperties(runtime)`; releasing sets the weight
-   back to what it was read as before.
+   back to what it was read as before, `2^64-1` for a scope that had none
+   (Finding 10). An app's scopes are Isle's `app-isle-*.scope` and every
+   other scope under `app.slice` holding a process the registry gives to
+   the app (Finding 8).
 8. **Pause** calls `FreezeUnit` on each of the app's scopes and checks
    `cgroup.events` for `frozen 1`; releasing calls `ThawUnit`.
 9. **Pause stands down while sound plays or records.** An app with a
    stream in `isle-audio`'s `playing` or `recording` is lowered as Run in
    the background instead, and frozen when the stream ends if the game is
-   still in front. Rejected: freezing it anyway, since a client that stops
-   mid-cycle stalls PipeWire's graph for every app (checked in 12b.1).
+   still in front. Rejected: freezing it anyway, since the user's music or
+   call would stop. Freezing does not disturb other streams (Finding 9).
 10. **Never touched, whatever the lists say:** a scope holding the process
     of any game window or an ancestor of one (Finding 2), the scope of the
     app with keyboard focus, Isle's own processes and Xwayland, and any
-    unit not named `app-isle-*.scope`. The check runs against the live
-    cgroups at the moment of acting, not against the lists.
+    unit outside `app.slice` or not one of the app's scopes (choice 7).
+    The check runs against the live cgroups at the moment of acting, not
+    against the lists.
 11. **Thaw comes first.** Anything that ends the hold (a switch to a paused
     app, Mission Control, a notification's action, Force Quit on it, the
     session's end, the lock) releases every held app and waits for
     `ThawUnit` to answer before the focus change or the ping it brought.
     Force Quit of a paused app thaws it, then sends SIGKILL as today.
-12. **Isle sends a paused app as little as it can.** While an app is
-    frozen, Isle does not send it configures, frame callbacks or output
-    changes it would otherwise get for windows not shown; they are sent
-    once when it is thawed. Pings, selection offers and keyboard focus
-    never reach it, since it is not in front (Finding 4).
+12. **Isle sends a paused app as little as it can.** Nothing reached a
+    frozen app in thirty-three minutes (Finding 7); a test keeps it so:
+    while an app is frozen Isle sends it no configures, frame callbacks or
+    output changes for windows not shown, and sends them once when it is
+    thawed. Pings, selection offers and keyboard focus never reach it,
+    since it is not in front (Finding 4).
+12a. **No service waits on a held app.** `isle-tray` and `isle-media` give
+    each read a limit of their own, as `isle-menus` does, and skip the bus
+    names whose process Game Mode holds, reading them again when released
+    (Finding 11).
 
 ### The record
 
@@ -187,6 +239,7 @@ Read 2026-12-07 against the code and the host.
 - `isle-tokens`: `game-mode.hold-delay`.
 - `isle-system-settings`: While playing on Focus › Game Mode.
 - `isle-cli`: `isle focus` prints what is held back.
+- `isle-tray`, `isle-media`: a limit per read; held names skipped.
 - `isle-fakes`: a systemd Manager with units, freeze and properties.
 
 ## Phases
@@ -209,11 +262,21 @@ one, `pw-top` on the others (choice 9); `SetUnitProperties` with
 the worker without holding anything else up. A result that breaks a choice
 goes back to the user.
 
+Done 2026-12-07: Findings 7–11. Choices that change, for the user: 3,
+8 and 10 act on an app's own scopes as well (Finding 8); 9 stays for the
+user's sound, not PipeWire (Finding 9); 7 resets the weight with
+`2^64-1` (Finding 10); `isle-tray` and `isle-media` give each read a
+limit and skip names a held app owns (Finding 11).
+
 ### 12b.2 · The board
 
 While playing on Settings › Focus › Game Mode, its popup and footnote, a
 greyed row; the switcher with a paused app unmarked and with a caption;
 drawn from the tokens and published for the user's choice.
+
+Published 2026-12-07 as `p12b/board-1.html`, waiting on the user. It
+proposes naming the gentler action "Slow down", since the switcher already
+marks an app with no windows "Running in background".
 
 ### 12b.3 · The hold
 
@@ -222,8 +285,8 @@ release and thaw first; the record and the start. Tests.
 
 ### 12b.4 · Quiet while frozen
 
-Choice 12: what Isle holds back from a frozen client and sends on thaw,
-by what 12b.1 found. Tests.
+Choice 12's guard and its test; choice 12a in `isle-tray` and
+`isle-media`. Tests.
 
 ### 12b.5 · Settings and the CLI
 

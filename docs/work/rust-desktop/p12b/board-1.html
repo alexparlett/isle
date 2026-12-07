@@ -1,0 +1,224 @@
+<title>Game Mode holds apps back</title>
+<meta name="claude:search" content="A design board for a desktop settings page: Game Mode's While playing list, where each app is set to pause or slow down while a game is in front, with its picker and a greyed row, plus an app switcher showing a paused app with and without a mark. Switch states, accent and appearance to compare.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=Inter:opsz,wght@14..32,400..700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../p1/harness/harness.css">
+<link rel="stylesheet" href="../p1/system/components.css">
+<style>
+  .hb-qs { max-width: 90ch; }
+  .hb-qs h2 { font-size: 15px; margin: 16px 0 6px; }
+  .hb-qs p, .hb-qs li { color: var(--hb-fg-2); line-height: 1.5; }
+  .hb-qs b { color: var(--hb-fg); }
+  .hb-qs ol { padding-left: 20px; margin: 0; }
+  .hb-qs li + li { margin-top: 6px; }
+</style>
+<script src="../p1/system/phosphor.js"></script>
+<script src="../p1/harness/harness.js"></script>
+<script src="../p1/surfaces/scene.js"></script>
+<script>
+(function () {
+  // P12b choices 15 and 16: While playing on Focus › Game Mode, and a paused app in the switcher, on P13's and P7's kits.
+  const S = Scene, { h } = Isle, { el, sp, row, col, ic, appIcon } = S;
+  const add = (n, ...k) => (n.append(...k.flat(9).filter((x) => x != null && x !== false)), n);
+  const px = (n) => n + "px";
+
+  const PANES = {
+    wifi: ["Wi-Fi", "wifi-high", "blue"], bluetooth: ["Bluetooth", "bluetooth", "blue"], network: ["Network", "globe", "blue"], vpn: ["VPN", "globe", "blue"], energy: ["Energy", "lightning", "orange"],
+    general: ["General", "gear", "grey"], accessibility: ["Accessibility", "person-arms-spread", "blue"], appearance: ["Appearance", "circle-half", "graphite"], apps: ["Apps", "browsers", "indigo"], "control-centre": ["Control Centre", "squares-four", "purple"], desktop: ["Desktop", "app-window", "graphite"], displays: ["Displays", "monitor", "blue"], spotlight: ["Spotlight", "magnifying-glass", "graphite"], wallpaper: ["Wallpaper", "image", "teal"],
+    notifications: ["Notifications", "bell", "red"], sound: ["Sound", "speaker-high", "pink"], focus: ["Focus", "moon", "indigo"],
+    "lock-screen": ["Lock Screen", "lock", "graphite"], privacy: ["Privacy & Security", "hand-palm", "blue"],
+    keyboard: ["Keyboard", "keyboard", "grey"], mouse: ["Mouse", "mouse", "grey"],
+  };
+  const GROUPS = [["wifi", "bluetooth", "network", "vpn", "energy"], ["general", "accessibility", "appearance", "apps", "control-centre", "desktop", "displays", "spotlight", "wallpaper"], ["notifications", "sound", "focus"], ["lock-screen", "privacy"], ["keyboard", "mouse"]];
+  function tile(id, size) {
+    const glyph = ic(PANES[id][1], size >= 32 ? 24 : 16, true);
+    glyph.style.color = "#fff";
+    return el("", { width: px(size), height: px(size), borderRadius: px(size / 4), background: "var(--pane-" + PANES[id][2] + ")", display: "grid", placeItems: "center", flex: "none" }, glyph);
+  }
+
+  const APPS = {
+    firefox: ["Firefox", "#ff9a3c", "#e6572c", "globe"],
+    discord: ["Discord", "#7a86ff", "#5865f2", "chat-circle"],
+    proton: ["Proton Mail", "#8a6cff", "#5b3fd6", "envelope"],
+    claude: ["Claude", "#e4936a", "#c4603a", "sun"],
+    spotify: ["Spotify", "#46c46e", "#1f8f45", "play"],
+    files: ["Files", "#5fb4ff", "#2f7cf6", "folder"],
+    terminal: ["Terminal", "#4a4c52", "#2a2b30", "terminal-window"],
+    steam: ["Steam", "#2a4a7a", "#14243e", "game-controller"],
+    heroic: ["Heroic", "#3b3f8f", "#23265e", "game-controller"],
+    hades: ["Hades II", "#b8452f", "#6e1d12", "game-controller"],
+  };
+  const icon = (id, n) => appIcon(n, APPS[id][1], APPS[id][2], APPS[id][3]);
+  const NAME = (id) => APPS[id][0];
+
+  // The gentler action's name, switchable on the board: choice 2 for the user.
+  let BG = "Slow down";
+  const bgText = () => h("span", { class: "nm-bg" }, BG);
+
+  const sw = (on) => h("span", { class: "s-switch" + (on ? " on" : "") });
+  const pop = (kids, o) => { o = o || {}; const p = h("span", { class: "s-popup", style: { minWidth: px(o.w || 170), justifyContent: "space-between", boxSizing: "border-box", opacity: o.dim ? 0.45 : 1 } }, kids, h("span", { class: "chev" }, ic("caret-up-down", 10, true))); if (o.anchor) p.dataset.anchor = o.anchor; return p; };
+
+  function r(label, ctrl) {
+    return el("r", { alignItems: "center", gap: "var(--space-l)" }, col({ flex: 1, minWidth: 0 }, sp("", label)), ctrl ? row({ flex: "none" }, ctrl) : null);
+  }
+  const head = (title) => row({ padding: "0 var(--space-m)", marginBottom: "var(--space-xs)" }, sp("s-headline", title));
+  const group = (title, kids) => el("", { marginTop: "var(--space-xl)" }, title ? head(title) : null, el("s-group", {}, ...kids));
+  const foot = () => row({ height: "var(--size-control)", background: "var(--colour-window-sunken)", borderTop: "1px solid var(--colour-hairline)", padding: "0 var(--space-xs)", gap: "0", borderRadius: "0 0 var(--radius-card) var(--radius-card)" },
+    el("", { width: "20px", height: "20px", display: "grid", placeItems: "center" }, ic("plus", 12)), el("", { width: "1px", height: "12px", background: "var(--colour-hairline)", margin: "0 2px" }), el("", { width: "20px", height: "20px", display: "grid", placeItems: "center", color: "var(--colour-text-disabled)" }, ic("minus", 12)));
+  // A List row: icon and name per app, + and − beneath.
+  function list(ids, empty) {
+    const body = ids.length ? ids.map((a) => row({ height: "var(--size-row)", padding: "0 var(--space-m)", gap: "var(--space-s)" }, icon(a, 20), sp("", NAME(a), { flex: 1 })))
+      : [el("", { height: "64px", display: "grid", placeItems: "center" }, sp("s-2", empty))];
+    return el("", { paddingTop: "var(--space-xs)" }, ...body, foot());
+  }
+
+  // While playing: each app with its popup; o.outside greys one app run outside Isle's scope.
+  function whilePlaying(o) {
+    const rows = o.held.map(([a, how]) => {
+      const out = o.outside === a, hi = o.hi === a;
+      return row({ minHeight: "var(--size-row)", padding: out ? "var(--space-s) var(--space-m)" : "0 var(--space-m)", gap: "var(--space-s)", background: hi ? "color-mix(in srgb, var(--colour-accent) 10%, transparent)" : "transparent" },
+        el("", { opacity: out ? 0.45 : 1, display: "flex" }, icon(a, 20)),
+        col({ flex: 1, minWidth: 0, gap: "var(--space-xxs)" }, sp(out ? "s-2" : "", NAME(a)), out ? sp("s-callout s-2", "Open " + NAME(a) + " from Isle to hold it back.") : null),
+        pop(how === "pause" ? "Pause" : bgText(), { dim: out, anchor: a }));
+    });
+    return el("", { marginTop: "var(--space-xl)" }, head("While playing"),
+      el("s-group", {}, el("", { paddingTop: "var(--space-xs)" }, ...rows, foot())),
+      footnote(),
+    );
+  }
+  function footnote() {
+    const n = el("", { padding: "var(--space-s) var(--space-m) 0" });
+    n.append(h("span", { class: "s-callout s-2" }, "Paused apps stop until you switch to them or the game is no longer in front. An app playing or recording sound is set to ", h("span", { class: "nm-bg" }, BG), " instead."));
+    return n;
+  }
+
+  function gameMode(o) {
+    const header = row({ gap: "var(--space-m)" }, ic("game-controller", 32, false, { color: "var(--colour-text-2)" }),
+      col({ gap: "var(--space-xxs)", minWidth: 0 }, sp("s-title-2", "Game Mode"), sp("s-2", "What gets through while Game Mode is on.")));
+    const wp = whilePlaying(o);
+    return [header,
+      group("Allowed notifications", [list(["discord"], "No apps")]),
+      group(null, [r("Allow time-sensitive notifications", sw(true))]),
+      group("Turn on automatically", [r("When a game is in front", sw(true))]),
+      group("Off for these games", [list([], "No games")]),
+      wp,
+    ];
+  }
+
+  // ---- The window, as P16's rows board places it ---------------------------------------
+  const H = S.H, CX = S.CX, WX = 1270, WY = 120, WW = 900, WH = 900, BAND = 94;
+  function sidebar(sel) {
+    const inner = el("", { padding: "0 var(--space-s)", display: "flex", flexDirection: "column" },
+      row({ height: "48px", gap: "var(--space-s)", padding: "0 var(--space-s)", flex: "none" },
+        el("", { width: "32px", height: "32px", borderRadius: "50%", background: "var(--colour-fill-strong)", display: "grid", placeItems: "center", flex: "none" }, sp("s-headline", "AP")),
+        col({ gap: "0" }, sp("s-headline", "Alex Parlett"), sp("s-sub s-2", "alexparlett"))));
+    GROUPS.forEach((g) => { add(inner, el("", { height: "12px", flex: "none" })); g.forEach((id) => add(inner, el("s-side-item" + (id === sel ? " sel focused" : ""), { flex: "none" }, tile(id, 20), sp("", PANES[id][0])))); });
+    const band = el("", { position: "absolute", left: 0, right: 0, top: 0, height: px(BAND), background: "var(--colour-sidebar)", zIndex: 1 },
+      el("", { height: "var(--size-toolbar)", display: "flex", alignItems: "center", padding: "0 var(--space-l)" }, S.lights()),
+      el("s-field search", { margin: "0 var(--space-s)", height: "var(--size-control-large)" }, ic("magnifying-glass", 14), sp("ph", "Search")));
+    return el("", { position: "absolute", left: 0, top: 0, bottom: 0, width: "var(--size-sidebar)", background: "var(--colour-sidebar)", borderRight: "1px solid var(--colour-hairline)", boxSizing: "border-box" },
+      el("", { position: "absolute", left: 0, right: 0, top: px(BAND), bottom: 0, overflow: "hidden" }, inner), band);
+  }
+  function place(s, body, st, after) {
+    const tb = el("s-toolbar", { padding: "0 var(--space-l)", gap: "var(--space-s)" },
+      ic("caret-left", 20), ic("caret-right", 20, false, { color: "var(--colour-text-disabled)" }),
+      sp("s-headline", "Game Mode", { marginLeft: "var(--space-s)" }));
+    const column = add(el("", { width: "var(--size-form)", margin: "0 auto", padding: "var(--space-xl) 0 var(--space-xxxl)", display: "flex", flexDirection: "column" }), body);
+    const win = el("s s-window", { left: px(WX), top: px(WY), width: px(WW), minHeight: px(WH) }, sidebar("focus"), el("", { marginLeft: "var(--size-sidebar)" }, tb, column));
+    s.append(win);
+    if (after) after(win);
+    const hh = win.offsetHeight, y = hh > H - WY - 40 ? Math.max(24, H - 24 - hh) : WY;
+    win.style.top = px(y);
+    const cy = Math.max(0, y - 50);
+    st.crop = [WX - 110, cy, WW + 220, Math.min(H - cy, hh + 100)];
+  }
+  function menuAt(win, anchor, items) {
+    const a = win.querySelector('[data-anchor="' + anchor + '"]');
+    const ar = a.getBoundingClientRect(), wr = win.getBoundingClientRect(), k = wr.width / win.offsetWidth;
+    const m = S.menu(0, (ar.bottom - wr.top) / k + 4, items, { material: "window" });
+    m.style.zIndex = 4;
+    win.append(m);
+    m.style.left = px((ar.right - wr.left) / k - m.offsetWidth);
+  }
+  // The + sheet: the installed apps, games and launchers greyed with why.
+  function picker(win) {
+    const shade = el("", { position: "absolute", inset: 0, background: "rgba(0,0,0,0.18)", zIndex: 3, borderRadius: "var(--radius-window)" });
+    const items = [["claude", null], ["files", null], ["firefox", "Already held back"], ["hades", "A game"], ["heroic", "Starts games"], ["proton", null, true], ["spotify", null], ["steam", "Starts games"], ["terminal", null]];
+    const rows = items.map(([a, why, sel]) => row({ padding: "var(--space-xs) var(--space-s)", gap: "var(--space-s)", borderRadius: "var(--radius-row)", background: sel ? "var(--colour-accent)" : "transparent", color: sel ? "var(--colour-on-accent)" : why ? "var(--colour-text-disabled)" : "var(--colour-text)" },
+      el("", { opacity: why ? 0.45 : 1, display: "flex" }, icon(a, 20)), sp("", NAME(a), { flex: 1 }), why ? sp("s-callout", why) : null));
+    const sheet = el("s-sheet", { position: "absolute", left: "50%", top: "var(--size-toolbar)", transform: "translateX(-50%)", width: "440px", zIndex: 4, display: "flex", flexDirection: "column", gap: "var(--space-m)", boxSizing: "border-box" },
+      sp("s-headline", "Hold back while playing"),
+      el("s-field search", { height: "var(--size-control)" }, ic("magnifying-glass", 14), sp("ph", "Search apps")),
+      col({ gap: "0", maxHeight: "300px", overflow: "hidden" }, ...rows),
+      row({ justifyContent: "flex-end", gap: "var(--space-s)" }, h("span", { class: "s-btn" }, "Cancel"), h("span", { class: "s-btn primary" }, "Add")));
+    win.append(shade, sheet);
+  }
+  const scene = (id, name, note, body, after) => ({ id, name, note, render(s) { place(s, body(), this, after); } });
+
+  // ---- The switcher, as P7 built it ------------------------------------------------
+  const SWAPPS = ["hades", "firefox", "discord", "terminal", "files"];
+  function switcher(s, o) {
+    S.desktop(s);
+    const cw = 256, ch = 160, pad = 8, gap = 8, n = SWAPPS.length, sel = 1;
+    const panelW = pad * 2 + n * cw + (n - 1) * gap;
+    const p = S.box("s-glass", CX - panelW / 2, 470, panelW, null, { borderRadius: "var(--radius-panel)", padding: pad + "px", display: "flex", flexDirection: "column", gap: "var(--space-s)" });
+    const cards = row({ gap: gap + "px", alignItems: "flex-start" });
+    SWAPPS.forEach((a, i) => {
+      const paused = a === "firefox";
+      const prev = el("", { height: ch - 16 + "px", borderRadius: "var(--radius-small)", background: a === "terminal" ? "var(--colour-view)" : a === "hades" ? "linear-gradient(160deg,#3a1410,#b8452f 60%,#e89a3c)" : "var(--colour-window)", boxShadow: "inset 0 0 0 1px var(--colour-hairline)", overflow: "hidden" }, a === "hades" ? null : el("", { height: "12px", background: "var(--colour-titlebar)" }));
+      const c = el("", { width: cw + "px", padding: "var(--space-s) var(--space-s) 30px", boxSizing: "border-box", borderRadius: "var(--radius-card)", background: i === sel ? "var(--colour-fill-strong)" : "transparent", position: "relative" },
+        prev, el("", { position: "absolute", left: "50%", bottom: "6px", transform: "translateX(-50%)" }, icon(a, 48)));
+      if (paused && o.marked) c.append(row({ position: "absolute", left: "12px", top: "12px", gap: "4px" }, el("", { width: "22px", height: "22px", borderRadius: "11px", background: "var(--material-solid)", boxShadow: "var(--shadow-control)", display: "grid", placeItems: "center", color: "var(--colour-text-2)" }, ic("pause", 13, true))));
+      if (a === "discord" && o.slowed) c.append(row({ position: "absolute", left: "12px", top: "12px" }, el("", { width: "22px", height: "22px", borderRadius: "11px", background: "var(--material-solid)", boxShadow: "var(--shadow-control)", display: "grid", placeItems: "center", color: "var(--colour-text-2)" }, ic("gauge", 13, true))));
+      cards.append(c);
+    });
+    p.append(cards);
+    p.append(row({ justifyContent: "center", gap: "var(--space-s)", marginTop: "-4px" }, sp("s-headline", "Firefox"), o.marked ? sp("s-callout s-2", "Paused") : null));
+    s.append(p);
+  }
+  const SW = [CX - 820, 400, 1640, 360];
+
+  Isle.board({
+    title: "Game Mode holds apps back",
+    subtitle: "P12b choices 15 and 16: While playing on Settings › Focus › Game Mode, its picker and a greyed row, and a paused app in the switcher, at actual size.",
+    tokens: "../../../../data/tokens/tokens.kdl",
+    wallpaper: "frost",
+    selects: [
+      { id: "bgname", label: "Gentler action", value: "Slow down", options: { "Slow down": "Slow down", "Run in the background": "Run in the background" },
+        apply(screen, v) { BG = v; screen.querySelectorAll(".nm-bg").forEach((n) => { n.textContent = v; }); } },
+      { id: "accent", label: "Accent", value: "blue", options: { blue: "Blue", purple: "Purple", pink: "Pink", red: "Red", orange: "Orange", yellow: "Yellow", green: "Green", graphite: "Graphite" },
+        apply(screen, a) { screen.style.setProperty("--colour-accent", "var(--accent-" + a + "-fill)"); screen.style.setProperty("--colour-on-accent", "var(--accent-" + a + "-on)"); screen.style.setProperty("--colour-accent-text", "var(--accent-" + a + "-text)"); } },
+    ],
+    surfaces: [
+      { id: "settings", name: "Focus › Game Mode", sheet: "p12b-game-mode-apps.md", states: [
+        scene("list", "1 · While playing", "Game Mode's page gains a last group, While playing. Firefox pauses while a game is in front; Discord keeps running at the lowest priority. The footnote says what Pause does and that sound keeps an app from pausing. An app not listed is left running.",
+          () => gameMode({ held: [["firefox", "pause"], ["discord", "bg"]] })),
+        scene("popup", "2 · A row's popup", "Each row's popup chooses between the two. − removes the app, which leaves it running.",
+          () => gameMode({ held: [["firefox", "pause"], ["discord", "bg"]] }),
+          (win) => menuAt(win, "firefox", [{ label: "Pause", check: "✓" }, { label: BG }])),
+        scene("add", "3 · Adding with +", "The usual app sheet. Games, their launchers and apps already listed are greyed with why; Isle's own helpers and apps without an entry aren't listed. An added app starts at the gentler action.",
+          () => gameMode({ held: [["firefox", "pause"], ["discord", "bg"]] }), picker),
+        scene("outside", "4 · Opened outside Isle", "Proton Mail, listed, was started from a terminal, so it runs outside the scope Isle made for it. Its row stays, greyed, and says how to fix it; it is held back again once opened from Isle.",
+          () => gameMode({ held: [["firefox", "pause"], ["discord", "bg"], ["proton", "pause"]], outside: "proton" })),
+      ] },
+      { id: "switcher", name: "Switcher", sheet: "p12b-game-mode-apps.md", states: [
+        { id: "plain", name: "1 · Paused, unmarked", crop: SW, note: "Cmd+Tab from the game. Firefox is paused; its card shows its last frame with no mark. Choosing it thaws every held app before Firefox takes focus, so it is live when it appears.", render(s) { switcher(s, {}); } },
+        { id: "marked", name: "2 · Paused, marked", crop: SW, note: "The alternative: a pause mark at the card's corner, with the switcher's other marks, and “Paused” beside the name. Discord, slowed down, carries a gauge mark to match.", render(s) { switcher(s, { marked: true, slowed: true }); } },
+      ] },
+    ],
+  });
+})();
+</script>
+<section class="hb hb-qs" aria-label="Gate 12b">
+  <h2>How it works</h2>
+  <p>While a game is in front, each app on <b>While playing</b> either <b>pauses</b> (stops completely until you switch to it or the game leaves the front) or is <b>slowed down</b> (keeps running, but only on processor time the game doesn't want). Apps not on the list are left alone. Nothing the game needs is ever held back, and switching to a paused app wakes it before it shows.</p>
+  <h2>For you to answer</h2>
+  <p>Reply lgtm or name changes. Recommended:</p>
+  <ol>
+    <li><b>While playing is the last group on Game Mode's page</b>: a list with + and −, each row's popup choosing Pause or the gentler action, and the footnote under it.</li>
+    <li><b>The gentler action is called “Slow down”</b>, not “Run in the background”, since the switcher already marks an app with no windows as “Running in background”. Switch it with the Gentler action control.</li>
+    <li><b>A newly added app starts at Slow down</b>, and Pause is a choice you make.</li>
+    <li><b>The + sheet greys games, launchers and apps already listed, saying why</b>, rather than leaving them out.</li>
+    <li><b>An app opened outside Isle keeps its row, greyed</b>, with “Open {app} from Isle to hold it back.”</li>
+    <li><b>A paused app is unmarked in the switcher</b> (state 1); choosing it wakes it at once, so there's nothing to warn about.</li>
+  </ol>
+</section>

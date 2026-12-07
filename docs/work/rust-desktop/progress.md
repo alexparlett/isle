@@ -1,5 +1,19 @@
 # Progress
 
+## 2026-12-07 (P12b planned)
+
+- P12b, Game Mode holds apps back, planned in `p12b-game-mode-apps.md`
+  for review, from `gaming.md` Game Mode 11–14. Findings: launched apps
+  are `app-isle-*` scopes and a game runs in its launcher's; systemd 262
+  serves the freezer and runtime properties; wayland-backend disconnects a
+  client once its socket's send buffer fills, so a frozen app must be sent
+  little; the host's one-CCD processor makes a core split pointless.
+
+## 2026-12-06 (gaming intent)
+
+- `gaming.md` gains Instant replay and Game Mode rules 11–14, unbuilt,
+  from a read of NFUA OS (`docs/research/rust-desktop/nfua-os.md`).
+
 ## 2026-12-03 (the owed host runs)
 
 - The user counted the host runs owed by P12, P13, P14a, P14b, P15, P15b,

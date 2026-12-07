@@ -997,3 +997,6 @@
   (fetched and verified into a fresh cache from the host). Starting a
   system service through polkit was not tried in a session, and Store's
   window was not opened on any of it.
+- 2026-12-07: P12b (Game Mode holds apps back) planned for review in
+  `p12b-game-mode-apps.md`, ahead of Instant replay at the user's word.
+  Next: the user's review of P12b, then its build or P20f's review.

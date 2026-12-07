@@ -341,7 +341,10 @@ collection are `compositor.md`.
 7. Isle owns `org.kde.StatusNotifierWatcher` from session start and is the
    tray host. Item menus use the same DBusMenu client (`system-tray` 0.8.9
    or its like, `macos-model.md` §1.5). An item whose owner leaves the bus
-   disappears.
+   disappears. X11 programs that dock icons only through XEmbed, Wine and
+   Proton among them, reach the tray through `isle-xembed`, which owns the
+   XEmbed tray selection on Isle's X display and publishes each icon as an
+   item (B198).
 8. A restarted registrar or tray service owns its name again, so exporters
    and items register again.
 

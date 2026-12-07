@@ -1000,3 +1000,12 @@
 - 2026-12-07: P12b (Game Mode holds apps back) planned for review in
   `p12b-game-mode-apps.md`, ahead of Instant replay at the user's word.
   Next: the user's review of P12b, then its build or P20f's review.
+- 2026-12-07: P20i (tray icons from X11 programs) planned and built at the
+  user's word (`p20i-xembed-tray.md`, B198, B61 revised), after a white
+  tray window from Battle.net under Faugus: Wine's own tray, drawn because
+  nothing owned the XEmbed selection. `isle-xembed` owns it and publishes
+  each icon to `isle-tray`; the compositor draws neither its windows nor
+  Wine's tray. Headless test and a VM walk with Wine's Task Manager pass.
+  Owed: the host run with Battle.net, then
+  `HKCU\Software\Wine\Explorer\ShowSystray = 0` taken out of the
+  Battle.net prefix. Next is unchanged: P12b's review.

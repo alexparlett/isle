@@ -79,14 +79,14 @@ build() {
   # Two builds, so the apps' features are their own and no GPU renderer is linked into them
   # (B26).
   cargo build --frozen --release \
-    -p isle-compositor -p isle-session -p isle-cli -p isle-auth -p isle-record -p isle-providers
+    -p isle-compositor -p isle-session -p isle-cli -p isle-auth -p isle-record -p isle-providers -p isle-xembed
   cargo build --frozen --release -p isle-system-settings -p isle-files -p isle-thumbnail -p isle-monitor -p isle-process-helper -p isle-cleaner -p isle-clean-helper -p isle-keychain -p isle-store
 }
 
 package() {
   cd isle
   local target="${ISLE_TARGET_DIR:-$startdir/target}/release"
-  for bin in isle-compositor isle-session isle isle-auth isle-record isle-provider-init isle-settings isle-files isle-thumbnail isle-monitor isle-cleaner isle-keychain isle-store; do
+  for bin in isle-compositor isle-session isle isle-auth isle-record isle-xembed isle-provider-init isle-settings isle-files isle-thumbnail isle-monitor isle-cleaner isle-keychain isle-store; do
     install -Dm755 "$target/$bin" "$pkgdir/usr/bin/$bin"
   done
   install -Dm644 data/session/isle.desktop "$pkgdir/usr/share/wayland-sessions/isle.desktop"

@@ -75,6 +75,7 @@ pub fn start(state: &mut State, display: Option<u32>) -> Option<u32> {
                             info!(display = number, "Xwayland is ready");
                             state.isle.xwm = Some(wm);
                             state.isle.xwayland_deaths = 0;
+                            state.start_xembed();
                         }
                         Err(err) => error!("the X11 window manager did not start: {err}"),
                     }
@@ -220,6 +221,10 @@ impl XwmHandler for State {
     fn new_override_redirect_window(&mut self, _xwm: XwmId, _window: X11Surface) {}
 
     fn map_window_request(&mut self, _xwm: XwmId, window: X11Surface) {
+        if self.is_xembed(&window) || self.is_wine_tray(&window) {
+            let _ = window.set_mapped(true);
+            return;
+        }
         if unmanaged(&window) {
             self.map_unmanaged(window);
             return;
@@ -242,6 +247,9 @@ impl XwmHandler for State {
     }
 
     fn mapped_override_redirect_window(&mut self, _xwm: XwmId, window: X11Surface) {
+        if self.is_xembed(&window) || self.is_wine_tray(&window) {
+            return;
+        }
         self.map_unmanaged(window);
     }
 

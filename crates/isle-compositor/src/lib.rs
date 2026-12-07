@@ -101,6 +101,7 @@ mod wallpaper;
 pub mod watchdog;
 pub mod worker;
 mod wm;
+mod xembed;
 mod xwayland;
 
 use std::time::Duration;

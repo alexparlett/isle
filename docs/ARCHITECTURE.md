@@ -39,6 +39,9 @@ isle-session                      supervisor: starts the compositor in the
       ├── isle-auth               the lock's PAM conversations in a helper process,
       │                           started on the first password and kept until
       │                           unlock (B67)
+      ├── isle-xembed             the XEmbed tray on Isle's X display, its icons
+      │                           published as tray items; started with the X11
+      │                           window manager and again when it exits (B198)
       └── isle-record             a screen recording's encoder, started per
                                   recording, reading the compositor's own stream
                                   (B82)
@@ -245,7 +248,8 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   the zoom menu and the pointer panel are placed surfaces opened at a box.
 - **Xwayland.** Smithay's window manager runs Isle's X11 policy (B42); the
   X server starts with the compositor and again if it dies, on the same
-  display.
+  display. `isle-xembed` starts when the window manager is ready; none of
+  its windows is drawn, nor Wine's own tray while it is installed (B198).
 
 ## How Mission Control draws
 

@@ -37,11 +37,13 @@ impl Helper {
 
 static AUTH: OnceLock<Helper> = OnceLock::new();
 static RECORD: OnceLock<Helper> = OnceLock::new();
+static XEMBED: OnceLock<Helper> = OnceLock::new();
 
-/// Opens both; called once at start, before any update could replace them.
+/// Opens them all; called once at start, before any update could replace them.
 pub fn pin() {
     auth();
     record();
+    xembed();
 }
 
 pub fn auth() -> &'static Helper {
@@ -50,6 +52,10 @@ pub fn auth() -> &'static Helper {
 
 pub fn record() -> &'static Helper {
     RECORD.get_or_init(|| Helper::open("isle-record", Some("ISLE_RECORD_HELPER")))
+}
+
+pub fn xembed() -> &'static Helper {
+    XEMBED.get_or_init(|| Helper::open("isle-xembed", Some("ISLE_XEMBED_HELPER")))
 }
 
 /// Beside the compositor, else on `PATH`; a test build may name its own.

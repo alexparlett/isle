@@ -1,0 +1,18 @@
+[package]
+name = "isle-xembed"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "isle-xembed"
+path = "src/main.rs"
+
+[dependencies]
+futures-util.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+x11rb = { workspace = true, features = ["damage", "xfixes"] }
+zbus.workspace = true

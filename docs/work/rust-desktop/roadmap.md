@@ -314,7 +314,7 @@ Keychain.
 
 **P20 · The rest of v1.** Split 2026-11-04 at the user's choice into
 seven packets, each planned, walked and closed before the next; P20b first
-at the user's word. P20h, power, added 2026-11-11 and built at once, ahead of 20b.9. General's Software Update moved to P14c, with the
+at the user's word. P20h, power, added 2026-11-11 and built at once, ahead of 20b.9. P20i, X11 programs' tray icons, added 2026-12-07. General's Software Update moved to P14c, with the
 update path. Intent: all.
 
 **P20a · Windows.** Done 2026-12-03: `p20a-windows.md`, B154–B159.
@@ -386,6 +386,15 @@ focused app, or a paused app while it plays sound; a record in state
 thawed at start; While playing on Settings › Focus › Game Mode behind a
 board. Probes first: a frozen client's socket, PipeWire, the weight's
 round trip. Intent: gaming.md Game Mode 11–14, apps.md.
+
+**P20i · Tray icons from X11 programs.** Built 2026-12-07, host run owed:
+`p20i-xembed-tray.md`, B198. Wine and Proton dock tray icons only through XEmbed
+and, finding no tray, draw one of their own as a window (Battle.net on the
+host). A bridge, `isle-xembed`, owns `_NET_SYSTEM_TRAY_S0` on Isle's X
+display, embeds each icon out of sight and publishes it to `isle-tray` as a
+StatusNotifierItem; clicks go back as X events at the item, and Wine's
+own tray window is not drawn. B61 revised. Intent: platform.md the tray,
+shell.md Control Centre.
 
 ## Milestone M2: Isle replaces v1 on the host
 

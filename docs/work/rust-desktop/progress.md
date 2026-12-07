@@ -1,5 +1,14 @@
 # Progress
 
+## 2026-12-07 (P20i built)
+
+- P20i, tray icons from X11 programs, planned and built (B198). Wine and
+  Proton dock only through XEmbed and drew their own tray window with no
+  tray to dock with. Probes with `wine taskmgr` in the VM: Wine docks with
+  a tray that appears late but leaves its own window mapped; its icon is
+  32-bit and readable by `GetImage`; XTest presses never reach it under
+  rootless Xwayland, `SendEvent` presses do. The host run is owed.
+
 ## 2026-12-07 (P12b planned)
 
 - P12b, Game Mode holds apps back, planned in `p12b-game-mode-apps.md`

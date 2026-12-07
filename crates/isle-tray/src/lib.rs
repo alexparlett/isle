@@ -341,6 +341,10 @@ pub async fn secondary_activate(address: &Address, x: i32, y: i32) -> Result<(),
     call(address, "SecondaryActivate", &(x, y)).await
 }
 
+pub async fn context_menu(address: &Address, x: i32, y: i32) -> Result<(), Error> {
+    call(address, "ContextMenu", &(x, y)).await
+}
+
 pub async fn scroll(address: &Address, delta: i32) -> Result<(), Error> {
     call(address, "Scroll", &(delta, "vertical")).await
 }

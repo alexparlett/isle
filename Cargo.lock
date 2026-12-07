@@ -5230,6 +5230,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "isle-xembed"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "x11rb 0.13.2",
+ "zbus",
+]
+
+[[package]]
 name = "itertools"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

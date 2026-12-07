@@ -114,6 +114,9 @@ pub struct Isle {
     /// start it again.
     pub exit_error: Option<String>,
     pub xwayland_deaths: u32,
+    /// The XEmbed tray bridge while it runs, and its deaths since it last ran well.
+    pub xembed: Option<crate::xembed::Bridge>,
+    pub xembed_deaths: u32,
     pub xwayland_source: Option<smithay::reexports::calloop::RegistrationToken>,
     pub xwayland_shell_state: smithay::wayland::xwayland_shell::XWaylandShellState,
     /// X11 windows left alone: override-redirect and untitled ones, front last.
@@ -594,6 +597,8 @@ impl Isle {
             clients_started: false,
             exit_error: None,
             xwayland_deaths: 0,
+            xembed: None,
+            xembed_deaths: 0,
             xwayland_source: None,
             xwayland_shell_state,
             unmanaged: Vec::new(),

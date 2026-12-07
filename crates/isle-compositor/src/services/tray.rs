@@ -423,12 +423,15 @@ impl State {
         };
         let address = item.address.clone();
         let has_menu = item.menu.is_some();
+        // Where the press was, on the global space, for an item that opens its own menu.
+        let at = self.isle.seat.get_pointer().unwrap().current_location();
+        let (x, y) = (at.x.round() as i32, at.y.round() as i32);
         match press {
             TrayPress::Primary if item.item_is_menu && has_menu => self.open_tray_menu(key),
             TrayPress::Primary => {
                 let key = key.to_owned();
                 self.isle.run_service(
-                    async move { isle_tray::activate(&address, 0, 0).await },
+                    async move { isle_tray::activate(&address, x, y).await },
                     move |state, result| match result {
                         Ok(()) => state.close_control_centre(),
                         // An item that does not activate shows its menu instead.
@@ -442,9 +445,19 @@ impl State {
                 );
             }
             TrayPress::Secondary if has_menu => self.open_tray_menu(key),
-            TrayPress::Secondary | TrayPress::Middle => {
+            // An item without a menu of its own draws one where it was pressed.
+            TrayPress::Secondary => {
                 self.isle.run_service(
-                    async move { isle_tray::secondary_activate(&address, 0, 0).await },
+                    async move { isle_tray::context_menu(&address, x, y).await },
+                    |state, result| match result {
+                        Ok(()) => state.close_control_centre(),
+                        Err(err) => debug!("a tray item's context menu: {err}"),
+                    },
+                );
+            }
+            TrayPress::Middle => {
+                self.isle.run_service(
+                    async move { isle_tray::secondary_activate(&address, x, y).await },
                     |_, result| {
                         if let Err(err) = result {
                             debug!("a tray item's secondary activation: {err}");

@@ -7,11 +7,13 @@
 //! (Motif decorations as a number), `--type T` (`_NET_WM_WINDOW_TYPE_T`, such as `SPLASH`),
 //! `--gtk-frame-extents N` (a frame of N on every side), `--shaped` (a bounding shape: the
 //! window's left half), `--argb` (a 32-bit visual, transparent but for its left half, which
-//! is painted in the colour), `--steam-game ID` (Steam's `STEAM_GAME` label).
+//! is painted in the colour), `--steam-game ID` (Steam's `STEAM_GAME` label), `--dock` (an
+//! XEmbed tray icon: left unmapped and docked with the tray once one owns its selection).
 //! Commands: `fullscreen`, `unfullscreen`, `maximize`, `unmaximize`, `minimize`,
 //! `dialog` (a window transient for the first), `move-on-press`, `urgent` and `calm` (the
 //! `WM_HINTS` urgency bit), `demand` (`_NET_WM_STATE_DEMANDS_ATTENTION`), `activate`
-//! (`_NET_ACTIVE_WINDOW` as an application), `quit`.
+//! (`_NET_ACTIVE_WINDOW` as an application), `colour RRGGBB` (repaints an `--argb` window),
+//! `quit`.
 
 use std::{
     io::{BufRead, Write},
@@ -85,7 +87,7 @@ fn main() {
         .split_once(',')
         .map(|(x, y)| (x.parse().unwrap(), y.parse().unwrap()))
         .unwrap();
-    let colour = u32::from_str_radix(&arg("--colour", "ff3366"), 16).unwrap();
+    let colour = std::cell::Cell::new(u32::from_str_radix(&arg("--colour", "ff3366"), 16).unwrap());
 
     let (conn, screen_num) = x11rb::connect(None).expect("an X display");
     let screen = &conn.setup().roots[screen_num];
@@ -126,7 +128,7 @@ fn main() {
         .unwrap();
         (depth, visual, Some(colormap), 0)
     } else {
-        (screen.root_depth, screen.root_visual, None, colour)
+        (screen.root_depth, screen.root_visual, None, colour.get())
     };
     let make = |transient_for: Option<u32>, override_redirect: bool, title: Option<&str>| {
         let win = conn.generate_id().unwrap();
@@ -286,13 +288,40 @@ fn main() {
             )
             .unwrap();
         }
-        conn.map_window(win).unwrap();
+        if !flag("--dock") {
+            conn.map_window(win).unwrap();
+        }
         conn.flush().unwrap();
         win
     };
 
     let mut wins = vec![make(None, flag("--override-redirect"), title.as_deref())];
     say(0, format!("xid {:x}", wins[0]));
+    let xembed = atom(&conn, "_XEMBED");
+    if flag("--dock") {
+        let info = atom(&conn, "_XEMBED_INFO");
+        // Version 0, mapped.
+        conn.change_property32(PropMode::REPLACE, wins[0], info, info, &[0, 1])
+            .unwrap();
+        let selection = atom(&conn, &format!("_NET_SYSTEM_TRAY_S{screen_num}"));
+        let opcode = atom(&conn, "_NET_SYSTEM_TRAY_OPCODE");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let owner = loop {
+            let owner = conn.get_selection_owner(selection).unwrap().reply().unwrap().owner;
+            if owner != x11rb::NONE || std::time::Instant::now() > deadline {
+                break owner;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        };
+        if owner == x11rb::NONE {
+            say(0, "no tray".into());
+            return;
+        }
+        let dock = ClientMessageEvent::new(32, owner, opcode, [x11rb::CURRENT_TIME, 0, wins[0], 0, 0]);
+        conn.send_event(false, owner, EventMask::NO_EVENT, dock).unwrap();
+        conn.flush().unwrap();
+        say(0, "dock requested".into());
+    }
     let mut move_on_press = false;
     let state_message = |win: u32, action: u32, a: u32, b: u32| {
         let event = ClientMessageEvent::new(32, win, atoms.net_wm_state, [action, a, b, 1, 0]);
@@ -333,7 +362,7 @@ fn main() {
                         gc,
                         e.window,
                         &x11rb::protocol::xproto::CreateGCAux::new()
-                            .foreground(colour | 0xff00_0000),
+                            .foreground(colour.get() | 0xff00_0000),
                     )
                     .unwrap();
                     let half = x11rb::protocol::xproto::Rectangle {
@@ -394,6 +423,9 @@ fn main() {
                         .unwrap();
                         conn.flush().unwrap();
                     }
+                }
+                Event::ClientMessage(e) if e.type_ == xembed && e.data.as_data32()[1] == 0 => {
+                    say(index(e.window), "embedded".into());
                 }
                 Event::ClientMessage(e) if e.data.as_data32()[0] == atoms.wm_delete => {
                     say(index(e.window), "closed".into());
@@ -499,6 +531,11 @@ fn main() {
                             conn.flush().unwrap();
                         }
                         "quit" => return,
+                        other if other.starts_with("colour ") => {
+                            colour.set(u32::from_str_radix(&other[7..], 16).unwrap());
+                            conn.clear_area(true, win, 0, 0, 0, 0).unwrap();
+                            conn.flush().unwrap();
+                        }
                         other => say(0, format!("unknown command {other}")),
                     }
                 }

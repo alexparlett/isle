@@ -727,7 +727,7 @@ build of it), applying each signal as a delta (a missed or reordered signal
 leaves the state wrong until restart), proxies from COSMIC as a git
 dependency.
 
-**B61 · The tray is Isle's own watcher and host.** Built in P8.
+**B61 · The tray is Isle's own watcher and host (revised).** Built in P8.
 `isle-tray` owns `org.kde.StatusNotifierWatcher` before the socket is
 announced, keeps items registered by path or by well-known name until
 their owner leaves the bus, and owns the name again when its connection is
@@ -736,7 +736,7 @@ folder and then the icon theme's status and panel icons, else its pixmaps
 are written to the cache as PNG. Items sit in Control Centre in the user's
 order (`control-centre.tray`, written by Cmd+drag); their menus are
 `isle-menus`' DBusMenu client (B50), drawn as panel pages. XEmbed-only
-programs show nothing. Rejected: `system-tray` as host (the DBusMenu proxy
+programs reach it through `isle-xembed` (B198). Rejected: `system-tray` as host (the DBusMenu proxy
 B50 rejected, and the watcher on its terms).
 
 **B62 · OSDs come from the change, not the key.** Built in P8. A level
@@ -2378,3 +2378,27 @@ as the user; a mirror serving an unsigned or wrongly signed copy is
 passed over for the next. Not done: passing `--ask=4` to Get's preview,
 since `pacman -S --print` makes no conflict check to fail (pulseaudio
 over pipewire-pulse previews cleanly).
+
+**B198 · X11 programs' tray icons through a bridge of Isle's own.** Chosen
+2026-12-07 by the owner, after Battle.net under Faugus drew a white tray
+window on the host: Wine and Proton dock tray icons only through XEmbed
+and, finding no tray, draw one of their own. `isle-xembed`, a helper the
+compositor starts when its X11 window manager is ready and again after it
+exits (after a pause that doubles with each death), owns
+`_NET_SYSTEM_TRAY_S0` with a 32-bit visual, embeds each icon in a 32-pixel
+container of its own and publishes it as a StatusNotifierItem on a bus
+connection of its own, so `isle-tray` drops it when the connection closes.
+The icon is read by `GetImage` on XDamage, cut to its painted part.
+Activate, ContextMenu, SecondaryActivate and Scroll are buttons 1, 3, 2
+and 4 to 7, sent to the icon as events at the point Control Centre gives,
+since rootless Xwayland gives XTest's pointer only to the X window under
+the Wayland pointer. The compositor draws no window of the bridge's (found
+by XRes, as they carry no `_NET_WM_PID`) and, while the bridge is
+installed, no untitled window of Wine's `explorer.exe /desktop`, which is
+Wine's own tray and stays mapped after Wine docks with a tray that came
+back. Control Centre's right press on an item with no menu became
+ContextMenu at the pointer, then closes. Rejected: `xembedsniproxy` (it
+ships in `plasma-workspace`), the bridge inside the compositor's window
+manager (Smithay's `X11Wm` owns its connection, and `GetImage` would wait
+on the main loop), hiding Wine's window alone (the icon stays out of
+reach).

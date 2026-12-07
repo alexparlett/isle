@@ -260,7 +260,8 @@ falling back to it when an action fails.
     `isle-menus`' DBusMenu client (B50), drawn as panel pages. The order is a
     `control-centre` setting written by Cmd+drag. XEmbed-only programs (Wine
     and Proton) show nothing; `xembedsniproxy` bridges them for a user who
-    wants it. Rejected: `system-tray` as host (its DBusMenu proxy is the one
+    wants it. Revised by P20i (B198): they draw a tray of their own, and
+    `isle-xembed` bridges them. Rejected: `system-tray` as host (its DBusMenu proxy is the one
     B50 rejected, and it would own the watcher on its own terms).
 18. **Modules come with their sources.** P8 builds Wi-Fi, Bluetooth, Now
     Playing, Focus, VPN (NetworkManager's VPN and WireGuard connections),

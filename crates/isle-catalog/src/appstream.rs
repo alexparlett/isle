@@ -113,6 +113,8 @@ pub fn read(input: impl BufRead) -> Result<Vec<Component>, quick_xml::Error> {
     // Inside an element in another language, or one Store does not read, by depth.
     let mut skip_depth = 0usize;
     let mut depth = 0usize;
+    // The depth of the component being read: 2 in a catalogue, 1 in a package's own metainfo.
+    let mut top = 0usize;
     let mut in_description = false;
     let mut in_releases = false;
     let mut in_release = false;
@@ -141,6 +143,7 @@ pub fn read(input: impl BufRead) -> Result<Vec<Component>, quick_xml::Error> {
                 let name = e.name().as_ref().to_string();
                 match name.as_str() {
                     "component" => {
+                        top = depth;
                         in_description = false;
                         in_release = false;
                         in_releases = false;
@@ -150,10 +153,10 @@ pub fn read(input: impl BufRead) -> Result<Vec<Component>, quick_xml::Error> {
                         });
                     }
                     _ if current.is_none() => {}
-                    "id" if depth == 3 => field = Field::Id,
-                    "name" if depth == 3 => field = Field::Name,
-                    "summary" if depth == 3 => field = Field::Summary,
-                    "description" if depth == 3 => in_description = true,
+                    "id" if depth == top + 1 => field = Field::Id,
+                    "name" if depth == top + 1 => field = Field::Name,
+                    "summary" if depth == top + 1 => field = Field::Summary,
+                    "description" if depth == top + 1 => in_description = true,
                     "description" if in_release => {}
                     "p" | "li" if in_description => field = Field::Paragraph,
                     "p" | "li" if in_release => field = Field::ReleaseParagraph,

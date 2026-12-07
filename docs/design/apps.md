@@ -455,7 +455,8 @@ updated, with the catalogue each comes from always named.
    their page searches them alone (B194). Every app wears its catalogue's badge.
 2. System is every package the repositories have, an app where AppStream describes one; an app
    only CachyOS's repositories have is found by the desktop entry it installs and described by
-   Flathub's entry for it or by Isle's own list (B195). Flathub is read from AppStream. Browse and
+   Flathub's entry for it or by Isle's own list (B195); once installed, by the metainfo it ships,
+   which also describes an app built from the AUR (B197). Flathub is read from AppStream. Browse and
    Discover show apps only; search lists the system's other packages after its apps, and an
    AUR package the repositories have is never offered from the AUR. The AUR is searched through its RPC and shows its own facts
    (votes, popularity, maintainer, last updated, out of date); its results put the package named
@@ -473,7 +474,10 @@ updated, with the catalogue each comes from always named.
 6. Installed switches between Apps and Packages: every package installed on purpose
    (`pacman -Qe`), with its version and catalogue, save Isle's own. An installed app's page has
    Remove… beside Open; the AUR's page lists every package installed
-   from it, tools included, save Isle's own. Remove takes what only the app needed; an app another package needs is refused, naming it.
+   from it, tools included, save Isle's own. A package's row opens its page in the catalogue
+   (B197). A package another installed one provides, as `gvim` provides `vim`, is "Installed
+   through gvim", with no Get (B197). An installed package's page lists the background services it
+   ships, each with Start Now and at Startup (or at Login), which enables and starts it (B197). Remove takes what only the app needed; an app another package needs is refused, naming it.
    Before an AUR build, Get's sheet shows the PKGBUILD, its install script and the scripts it
    ships, for it and for every AUR package it needs, with the lines that deserve a look marked and
    why, by how much they can do, with the package's AUR record (B147, B191); the build is of

@@ -258,14 +258,106 @@ fn described<'a>(ids: &[String], flathub: &'a HashMap<String, Component>) -> Opt
     ids.iter().find_map(|id| flathub.get(&id.to_lowercase()))
 }
 
+/// Fills an offer from a component, keeping what the component leaves out.
+fn describe(o: &mut Offer, c: &Component) {
+    o.name = c.name.clone();
+    if !c.summary.is_empty() {
+        o.summary = c.summary.clone();
+    }
+    if !c.description.is_empty() {
+        o.description = c.description.clone();
+    }
+    if !c.categories.is_empty() {
+        o.categories = c.categories.clone();
+    }
+    if !c.screenshots.is_empty() {
+        o.screenshots = c.screenshots.clone();
+    }
+    o.licence = c.licence.clone().or(o.licence.take());
+    o.homepage = c.homepage.clone().or(o.homepage.take());
+    o.developer = c.developer.clone().or(o.developer.take());
+}
+
+/// Each installed package's name and its folder in pacman's local database under `root`.
+pub fn local_packages(root: &Path) -> Vec<(String, PathBuf)> {
+    std::fs::read_dir(root.join("var/lib/pacman/local"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let desc = std::fs::read_to_string(e.path().join("desc")).ok()?;
+            let name = desc.lines().skip_while(|l| *l != "%NAME%").nth(1)?.to_string();
+            Some((name, e.path()))
+        })
+        .collect()
+}
+
+/// The files a package in the local database owns, relative to the root; folders left out.
+pub fn files_of(dir: &Path) -> Vec<String> {
+    std::fs::read_to_string(dir.join("files"))
+        .unwrap_or_default()
+        .lines()
+        .skip_while(|l| *l != "%FILES%")
+        .skip(1)
+        .take_while(|l| !l.is_empty())
+        .filter(|l| !l.ends_with('/'))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The app each installed package describes in its own AppStream metainfo, by package name.
+pub fn installed_metainfo(root: &Path) -> HashMap<String, Component> {
+    let mut out = HashMap::new();
+    for (name, dir) in local_packages(root) {
+        let app = files_of(&dir)
+            .iter()
+            .filter(|f| f.starts_with("usr/share/metainfo/") || f.starts_with("usr/share/appdata/"))
+            .filter(|f| f.ends_with(".xml"))
+            .filter_map(|f| crate::appstream::read_file(&root.join(f)).ok())
+            .flatten()
+            .find(|c| c.is_app() && !c.name.is_empty());
+        if let Some(c) = app {
+            out.insert(name, c);
+        }
+    }
+    out
+}
+
+/// An installed package's app as its own metainfo describes it, for a package no catalogue
+/// describes, such as one built from the AUR.
+pub fn installed_offer(kind: Kind, package: &str, version: &str, c: &Component) -> Offer {
+    let mut o = Offer {
+        kind,
+        id: c.id.clone(),
+        install: package.to_string(),
+        name: String::new(),
+        summary: String::new(),
+        description: Vec::new(),
+        icon: None,
+        categories: Vec::new(),
+        screenshots: Vec::new(),
+        licence: None,
+        homepage: None,
+        developer: None,
+        version: Some(version.to_string()),
+        aur: None,
+        app: true,
+        verified: false,
+    };
+    describe(&mut o, c);
+    o
+}
+
 /// The system's catalogue. `appstream` is what Arch's AppStream describes; `listed` every package
 /// the repositories have; `desktops` the desktop entries of packages AppStream doesn't describe;
-/// `flathub` Flathub's components with the folder or address their icons are under.
+/// `flathub` Flathub's components with the folder or address their icons are under; `installed`
+/// the metainfo installed packages ship, by package, which describes them over Flathub's.
 pub fn catalogue(
     appstream: Vec<Offer>,
     listed: &[Listed],
     desktops: &HashMap<String, Vec<String>>,
     flathub: &[(Component, Icons)],
+    installed: &HashMap<String, Component>,
 ) -> Vec<Offer> {
     let described_here: HashSet<String> = appstream.iter().map(|o| o.install.clone()).collect();
     let by_id: HashMap<String, Component> = flathub
@@ -313,8 +405,10 @@ pub fn catalogue(
         };
         let known = KNOWN.iter().find(|(p, ..)| *p == l.name);
         let ids = desktops.get(&l.name);
+        let own = installed.get(&l.name);
         let mut claims: Vec<String> = ids.into_iter().flatten().map(|i| key(i)).collect();
         claims.extend(known.map(|(_, name, _)| name.to_lowercase()));
+        claims.extend(own.map(|c| key(&c.id)));
         if claims.is_empty() || claims.iter().any(|c| claimed.contains(c)) {
             out.push(o);
             continue;
@@ -333,17 +427,14 @@ pub fn catalogue(
             if let Some(c) = described(ids, &by_id) {
                 let key = c.id.trim_end_matches(".desktop").to_lowercase();
                 o.icon = icons_of.get(&key).and_then(|i| i.of(c));
-                o.name = c.name.clone();
-                if !c.summary.is_empty() {
-                    o.summary = c.summary.clone();
-                }
-                o.description = c.description.clone();
-                o.categories = c.categories.clone();
-                o.screenshots = c.screenshots.clone();
-                o.licence = c.licence.clone();
-                o.homepage = c.homepage.clone();
-                o.developer = c.developer.clone();
+                describe(&mut o, c);
             }
+        }
+        if let Some(c) = own {
+            if ids.is_none() {
+                o.id = c.id.clone();
+            }
+            describe(&mut o, c);
         }
         if let Some((_, name, category)) = known {
             if o.name == l.name {
@@ -517,11 +608,21 @@ cachyos/krita-git 6.0-1
             remote_icon: Some("https://dl.flathub.org/x.png".into()),
             ..Component::default()
         };
+        let own = HashMap::from([(
+            "sunshine".to_string(),
+            Component {
+                id: "dev.lizardbyte.app.Sunshine".into(),
+                name: "Sunshine".into(),
+                description: vec!["Its own words.".into()],
+                ..Component::default()
+            },
+        )]);
         let all = catalogue(
             vec![krita],
             &parse_listed(SS),
             &desktops,
             &[(sunshine, Icons::Remote)],
+            &own,
         );
         let get = |n: &str| all.iter().find(|o| o.install == n).unwrap();
         assert_eq!(all.iter().filter(|o| o.install == "krita").count(), 1);
@@ -545,5 +646,36 @@ cachyos/krita-git 6.0-1
             Some(Path::new("https://dl.flathub.org/x.png"))
         );
         assert_eq!(sun.categories, ["Game"]);
+        // What the installed package says of itself over Flathub's words, Flathub's kept
+        // where it says nothing.
+        assert_eq!(sun.description, ["Its own words."]);
+    }
+
+    #[test]
+    fn an_installed_package_s_own_metainfo() {
+        let root = std::env::temp_dir().join(format!("isle-metainfo-{}", std::process::id()));
+        let db = root.join("var/lib/pacman/local/faugus-launcher-1.8-1");
+        std::fs::create_dir_all(&db).unwrap();
+        std::fs::create_dir_all(root.join("usr/share/metainfo")).unwrap();
+        std::fs::write(db.join("desc"), "%NAME%\nfaugus-launcher\n\n%VERSION%\n1.8-1\n").unwrap();
+        std::fs::write(
+            db.join("files"),
+            "%FILES%\nusr/\nusr/share/metainfo/\nusr/share/metainfo/io.github.Faugus.faugus-launcher.metainfo.xml\n\n%BACKUP%\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("usr/share/metainfo/io.github.Faugus.faugus-launcher.metainfo.xml"),
+            r#"<?xml version="1.0"?><component type="desktop-application"><id>io.github.Faugus.faugus-launcher</id>
+<name>Faugus Launcher</name><name xml:lang="pt">Lançador</name><summary>Runs Windows games</summary>
+<description><p>A launcher.</p></description><categories><category>Game</category></categories></component>"#,
+        )
+        .unwrap();
+        let got = installed_metainfo(&root);
+        std::fs::remove_dir_all(&root).unwrap();
+        let c = &got["faugus-launcher"];
+        assert_eq!((c.name.as_str(), c.summary.as_str()), ("Faugus Launcher", "Runs Windows games"));
+        let o = installed_offer(Kind::Aur, "faugus-launcher", "1.8-1", c);
+        assert_eq!((o.id.as_str(), o.categories.as_slice()), ("io.github.Faugus.faugus-launcher", &["Game".to_string()][..]));
+        assert_eq!(o.description, ["A launcher."]);
     }
 }

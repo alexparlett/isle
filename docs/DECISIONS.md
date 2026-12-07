@@ -2361,3 +2361,20 @@ Popularity and Last Updated a click away. A run that failed or was
 refused offers Try Again, which asks for the same run, pins and all;
 one that was stopped or needs a fresh review does not. Rejected: editing
 IgnorePkg from Store, which belongs to pacman.conf and its owner.
+
+**B197 · Store reads what an installed package says of itself.** Chosen
+2026-12-07 by the owner, after CachyOS's Package Installer's issues #124,
+#231 and #147. An installed package's own AppStream metainfo, found
+through pacman's local database, describes its app over Flathub's words
+and Isle's list, and describes an app built from the AUR, which nothing
+else does. An installed package's page lists the services it ships that
+can be enabled, with Start Now and at Startup (or at Login for a user
+unit), which is `systemctl enable --now`, a system unit's password asked
+through polkit; it offers no Stop. A package another installed package provides is "Installed
+through" that one, with no Get that would remove it. Installed's package
+rows open the package's catalogue entry. CachyOS's file database is
+kept only when `gpgv` finds it signed by a key in pacman's keyring, read
+as the user; a mirror serving an unsigned or wrongly signed copy is
+passed over for the next. Not done: passing `--ask=4` to Get's preview,
+since `pacman -S --print` makes no conflict check to fail (pulseaudio
+over pipewire-pulse previews cleanly).

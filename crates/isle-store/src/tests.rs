@@ -86,6 +86,8 @@ struct Scene {
     status: serde_json::Value,
     /// Offers besides [`catalogue`]'s.
     more: Vec<Offer>,
+    provided: HashMap<String, String>,
+    services: HashMap<String, Vec<crate::services::Service>>,
 }
 
 thread_local! {
@@ -162,6 +164,8 @@ fn draw(scene: Scene) -> TestingRunner {
                 ]),
                 show_packages: use_state(|| scene.packages),
                 core: Rc::new(["base".to_string()].into()),
+                provided: Rc::new(scene.provided.clone()),
+                services: Rc::new(scene.services.clone()),
                 status: Rc::new(scene.status.clone()),
                 plans: Rc::new(scene.plans.clone()),
                 shots: Rc::default(),
@@ -220,6 +224,8 @@ fn scene(page: Page) -> Scene {
         packages: false,
         status: serde_json::Value::Null,
         more: Vec::new(),
+        provided: HashMap::new(),
+        services: HashMap::new(),
     }
 }
 
@@ -644,4 +650,62 @@ fn an_app_page_says_flathub_verified_it_and_ignore_pkg_holds_it() {
     for wanted in ["Verified", "Its Developer, verified by Flathub", "5.3-1 held back by IgnorePkg"] {
         assert!(l.iter().any(|x| x == wanted), "{wanted:?} in {l:?}");
     }
+}
+
+#[test]
+fn a_package_another_provides_is_installed_through_it() {
+    let vim = offer(Kind::Cachyos, "vim", "vim", "vim");
+    let test = draw(Scene {
+        provided: HashMap::from([("vim".to_string(), "gvim".to_string())]),
+        more: vec![vim.clone()],
+        ..scene(Page::App(Box::new(vim)))
+    });
+    let l = labels(&test);
+    for wanted in ["Installed through gvim", "Through gvim, which provides it"] {
+        assert!(l.iter().any(|x| x == wanted), "{wanted:?} in {l:?}");
+    }
+    assert!(!l.iter().any(|x| x == "Get" || x == "Remove…"), "{l:?}");
+}
+
+#[test]
+fn an_installed_package_s_services_start_now_and_at_startup() {
+    use crate::services::Service;
+    let service = |unit: &str, user: bool, description: &str, enabled: bool| Service {
+        unit: unit.into(),
+        user,
+        description: description.into(),
+        enabled,
+    };
+    let mut test = draw(Scene {
+        services: HashMap::from([(
+            "base".to_string(),
+            vec![
+                service("lactd.service", false, "AMDGPU Control Daemon", false),
+                service("sunshine.service", true, "Game stream host", true),
+            ],
+        )]),
+        ..scene(Page::App(Box::new(pages::bare(Kind::Cachyos, "base", "Version 3-3"))))
+    });
+    let l = labels(&test);
+    for wanted in [
+        "Background Services",
+        "AMDGPU Control Daemon",
+        "lactd.service · Off",
+        "sunshine.service · Starts at login",
+    ] {
+        assert!(l.iter().any(|x| x == wanted), "{wanted:?} in {l:?}");
+    }
+    assert!(!l.iter().any(|x| x == "Start Now and at Login"), "{l:?}");
+    asked();
+    click(&mut test, "Start Now and at Startup");
+    let a = asked();
+    assert!(a.contains(&r#"StartService("base", "lactd.service", false)"#.to_string()), "{a:?}");
+}
+
+#[test]
+fn an_installed_package_s_row_is_its_catalogue_entry() {
+    let test = draw(Scene { packages: true, ..scene(Page::Installed) });
+    let l = labels(&test);
+    let at = l.iter().position(|x| x == "krita").unwrap_or_else(|| panic!("krita in {l:?}"));
+    assert_eq!(l[at + 2], "Version 5.2-1 · Krita's summary", "{l:?}");
 }

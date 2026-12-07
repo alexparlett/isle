@@ -1297,9 +1297,12 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   collections for System and Flathub, every repository package from
   `pacman -Ss`, CachyOS's `.files` database for the desktop entries of
   apps AppStream lacks, with Flathub's catalogue describing them
-  (`isle-catalog::system`, B195), the AUR's RPC on demand, and the
-  AppImages `isle-apps` registered; installed packages come from pacman
-  (`-Qe`, and `-Qm` for the AUR's). Store reads and plans off its window's
+  (`isle-catalog::system`, B195) and an installed package's own metainfo,
+  found through pacman's local database, over Flathub's (B197), the AUR's
+  RPC on demand, and the AppImages `isle-apps` registered; installed
+  packages come from pacman (`-Qe`, and `-Qm` for the AUR's). The `.files`
+  database is kept only when `gpgv` finds it signed by a key in pacman's
+  keyring (B197). Store reads and plans off its window's
   thread; icons in JPEG XL are made PNG and screenshots kept under
   `~/.cache/isle/store/`.
 - **Get and Remove go through `Updates1`** (B180): the sheet's lists come
@@ -1317,6 +1320,11 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   reads CachyOS's update notice when the repositories have updates;
   `isle-updates::devel` lists `-git` packages whose source has moved past
   the commit they were built from, by `git ls-remote`.
+- **A package's services** (B197). `isle-store::services` reads the
+  enable-able `.service` units an installed package owns, system and
+  user, and `systemctl is-enabled` for each; Start is `systemctl [--user]
+  enable --now`, a system unit's password asked by the session's polkit
+  agent.
 
 ## Rules the layout enforces
 

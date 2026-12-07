@@ -989,3 +989,11 @@
   or Last Updated choice, and Try Again on a failed or refused run. Scene
   and unit tests only; Store's window was not opened on them, and Try
   Again's banner is not in the scene harness.
+- 2026-12-07: B197: installed packages' own metainfo (Faugus,
+  ProtonPlus, LACT, Btrfs Assistant and ChatGPT described on the host),
+  a package's background services with Start, "Installed through" a
+  provider (`rust` through `rustup` on the host), Installed's package rows
+  opening their entry, and the `.files` database checked by `gpgv`
+  (fetched and verified into a fresh cache from the host). Starting a
+  system service through polkit was not tried in a session, and Store's
+  window was not opened on any of it.

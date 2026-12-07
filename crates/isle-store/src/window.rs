@@ -317,6 +317,8 @@ impl freya::prelude::App for StoreWindow {
         let show_packages = use_state(|| false);
         let show_system = use_state(|| false);
         let mut core = use_state(|| Rc::new(HashSet::<String>::new()));
+        let mut provided = use_state(|| Rc::new(HashMap::<String, String>::new()));
+        let mut services = use_state(|| Rc::new(HashMap::<String, Vec<crate::services::Service>>::new()));
         let mut icons = use_state(|| Rc::new(HashMap::<PathBuf, Option<PathBuf>>::new()));
         let mut shots = use_state(|| Rc::new(HashMap::<String, Option<PathBuf>>::new()));
         let mut aur_found = use_state(|| Rc::new(None::<(String, Result<Vec<Offer>, String>)>));
@@ -359,6 +361,7 @@ impl freya::prelude::App for StoreWindow {
                                 if was_running && !running {
                                     data.ask(Ask::Rescan);
                                     plans.set(Rc::new(HashMap::new()));
+                                    services.set(Rc::new(HashMap::new()));
                                     asked.borrow_mut().clear();
                                     if next["progress"]["state"] == "Done"
                                         && let Some(part) = queue.borrow_mut().pop_front()
@@ -376,6 +379,12 @@ impl freya::prelude::App for StoreWindow {
                             Event::Foreign(list) => foreign.set(Rc::new(list)),
                             Event::Explicit(list) => explicit.set(Rc::new(list)),
                             Event::Core(set) => core.set(Rc::new(set)),
+                            Event::Provided(map) => provided.set(Rc::new(map)),
+                            Event::Services(package, found) => {
+                                let mut all = (**services.read()).clone();
+                                all.insert(package, found);
+                                services.set(Rc::new(all));
+                            }
                             Event::Images(found) => images.set(found),
                             Event::Offers(list) => offers.set(Rc::new(list)),
                             Event::Icons(made) => {
@@ -549,6 +558,8 @@ impl freya::prelude::App for StoreWindow {
             explicit: explicit.read().clone(),
             show_packages,
             core: core.read().clone(),
+            provided: provided.read().clone(),
+            services: services.read().clone(),
             status: Rc::new(s.clone()),
             plans: plans.read().clone(),
             shots: shots.read().clone(),

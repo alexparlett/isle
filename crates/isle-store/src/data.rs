@@ -1,10 +1,10 @@
 //! Store's worker: follows `Updates1`, reads the installed apps and the catalogues, works out
 //! what Get and Remove do, and carries the window's asks to the compositor.
 
-use std::collections::HashSet;
-use std::path::PathBuf;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
-use isle_catalog::catalogue::{self, Offer};
+use isle_catalog::catalogue::{self, Kind, Offer};
 use isle_catalog::system;
 
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
@@ -13,6 +13,7 @@ use tracing::warn;
 
 use crate::installed::{self, App};
 use crate::plan::{self, Plan};
+use crate::services::{self, Service};
 
 pub enum Event {
     /// `Updates1.Status`, read again on every change.
@@ -26,6 +27,10 @@ pub enum Event {
     Explicit(Vec<(String, String)>),
     /// The packages Store never removes.
     Core(HashSet<String>),
+    /// Names no installed package has but one provides, with the package providing each.
+    Provided(HashMap<String, String>),
+    /// The services an installed package ships, by package.
+    Services(String, Vec<Service>),
     /// CachyOS's and Flathub's apps.
     Offers(Vec<Offer>),
     /// Catalogue icons made drawable: the catalogue's file and the drawable one.
@@ -61,6 +66,11 @@ pub enum Ask {
     /// The review of AUR packages to update, by key, with the versions installed.
     PlanUpdate(String, Vec<String>, std::collections::HashMap<String, String>),
     PlanRemove(String, String, String),
+    /// The services a package ships.
+    Services(String),
+    /// Enables and starts a package's service: the package, the unit, and whether it is a
+    /// user unit.
+    StartService(String, String, bool),
 }
 
 #[derive(Clone)]
@@ -168,6 +178,22 @@ fn packages() -> HashSet<String> {
         .collect()
 }
 
+/// Names no installed package has but one provides: `vim` when `gvim` is installed.
+fn provided() -> HashMap<String, String> {
+    let all = plan::installed_claims(Path::new("/"));
+    let names: HashSet<&str> = all.iter().map(|c| c.name.as_str()).collect();
+    let mut out = HashMap::new();
+    for c in &all {
+        for p in &c.provides {
+            let n = plan::bare_name(p);
+            if !names.contains(n) {
+                out.entry(n.to_string()).or_insert_with(|| c.name.clone());
+            }
+        }
+    }
+    out
+}
+
 fn foreign() -> Vec<(String, String)> {
     listed("-Qm")
 }
@@ -200,13 +226,43 @@ fn cache(kind: &str) -> PathBuf {
 }
 
 fn offers() -> Vec<Offer> {
-    let root = std::path::Path::new("/");
+    let root = Path::new("/");
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
     let desktops = system::desktop_entries_file(&cache("files").join(FILES));
     let flathub = system::flathub_components(&home, root, &cache("flathub").join("appstream.xml.gz"));
-    let mut all = system::catalogue(catalogue::repositories(root), &system::listed_here(), &desktops, &flathub);
+    let own = system::installed_metainfo(root);
+    let mut all = system::catalogue(catalogue::repositories(root), &system::listed_here(), &desktops, &flathub, &own);
+    // An app built from the AUR is described by its own metainfo, as the AUR describes none.
+    all.extend(
+        foreign()
+            .iter()
+            .filter_map(|(n, v)| own.get(n).map(|c| system::installed_offer(Kind::Aur, n, v, c))),
+    );
     all.extend(catalogue::flathub(&home, root));
     all
+}
+
+/// pacman's keyring, from `GPGDir` in its configuration.
+fn keyring(conf: &str) -> PathBuf {
+    let dir = conf
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("GPGDir"))
+        .filter_map(|r| r.trim_start().strip_prefix('='))
+        .map(|d| d.trim().to_string())
+        .next()
+        .unwrap_or_else(|| "/etc/pacman.d/gnupg/".into());
+    Path::new(&dir).join("pubring.kbx")
+}
+
+/// Whether `sig` is a good signature of `file` by a key in pacman's keyring.
+fn signed(file: &Path, sig: &Path, conf: &str) -> bool {
+    std::process::Command::new("gpgv")
+        .arg("--keyring")
+        .arg(keyring(conf))
+        .arg(sig)
+        .arg(file)
+        .output()
+        .is_ok_and(|o| o.status.success())
 }
 
 /// The repository whose packages Arch's AppStream doesn't describe, and its file database.
@@ -248,13 +304,19 @@ async fn refresh_descriptions() -> bool {
     let synced = modified(&root.join(format!("var/lib/pacman/sync/{REPO}.db")));
     if synced.is_some() && modified(&files) < synced {
         let conf = std::fs::read_to_string("/etc/pacman.conf").unwrap_or_default();
-        // The next mirror when one fails or refuses, as pacman goes on to the next.
+        let (new, sig) = (files.with_file_name(format!("{FILES}.new")), files.with_file_name(format!("{FILES}.sig")));
+        // The next mirror when one fails, refuses or serves a file the repository didn't sign.
         for server in system::mirrors(&conf, REPO, |p| std::fs::read_to_string(p).ok()).iter().take(5) {
-            if download(&format!("{server}/{FILES}"), &files).await {
+            if download(&format!("{server}/{FILES}"), &new).await
+                && download(&format!("{server}/{FILES}.sig"), &sig).await
+                && signed(&new, &sig, &conf)
+                && std::fs::rename(&new, &files).is_ok()
+            {
                 fetched = true;
                 break;
             }
         }
+        let _ = std::fs::remove_file(&new);
     }
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
     let local = catalogue::flathub_places(&home, root)
@@ -366,6 +428,21 @@ fn side(ask: Ask, events: &UnboundedSender<Event>) -> Option<Ask> {
                 let _ = events.unbounded_send(Event::Plan(key, plan::remove(&catalogue, &id)));
             });
         }
+        Ask::Services(package) => {
+            tokio::task::spawn_blocking(move || {
+                let found = services::here(&package);
+                let _ = events.unbounded_send(Event::Services(package, found));
+            });
+        }
+        Ask::StartService(package, unit, user) => {
+            tokio::task::spawn_blocking(move || {
+                if let Err(why) = services::start(&unit, user) {
+                    let _ = events.unbounded_send(Event::Failed(why));
+                }
+                let found = services::here(&package);
+                let _ = events.unbounded_send(Event::Services(package, found));
+            });
+        }
         other => return Some(other),
     }
     None
@@ -437,6 +514,7 @@ async fn run(
     let _ = events.unbounded_send(Event::Foreign(foreign()));
     let _ = events.unbounded_send(Event::Explicit(explicit()));
     let _ = events.unbounded_send(Event::Core(plan::core_here()));
+    let _ = events.unbounded_send(Event::Provided(provided()));
     {
         let events = events.clone();
         tokio::task::spawn_blocking(move || {
@@ -500,9 +578,12 @@ async fn run(
             let _ = events.unbounded_send(Event::Packages(packages()));
             let _ = events.unbounded_send(Event::Foreign(foreign()));
             let _ = events.unbounded_send(Event::Explicit(explicit()));
+            let _ = events.unbounded_send(Event::Provided(provided()));
             let events = events.clone();
+            // What a package just installed says of itself joins the catalogue.
             tokio::task::spawn_blocking(move || {
                 let _ = events.unbounded_send(Event::Images(images()));
+                let _ = events.unbounded_send(Event::Offers(offers()));
             });
             continue;
         }
@@ -514,6 +595,24 @@ async fn run(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn pacman_s_keyring_from_its_configuration() {
+        assert_eq!(super::keyring("[options]\nArchitecture = auto\n"), std::path::Path::new("/etc/pacman.d/gnupg/pubring.kbx"));
+        assert_eq!(super::keyring("[options]\nGPGDir = /k/\n"), std::path::Path::new("/k/pubring.kbx"));
+    }
+
+    #[test]
+    fn a_file_no_key_signed_is_refused() {
+        let dir = std::env::temp_dir().join(format!("isle-signed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (file, sig) = (dir.join("f"), dir.join("f.sig"));
+        std::fs::write(&file, "data").unwrap();
+        std::fs::write(&sig, "<html>302 Found</html>").unwrap();
+        let ok = super::signed(&file, &sig, "");
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(!ok);
+    }
+
     /// `cargo test -- --ignored system_catalogue_here --nocapture`: this computer's system
     /// catalogue, after fetching what describes it.
     #[tokio::test]
@@ -523,6 +622,14 @@ mod tests {
         let all = tokio::task::spawn_blocking(super::offers).await.unwrap();
         let system: Vec<_> = all.iter().filter(|o| o.kind == isle_catalog::catalogue::Kind::Cachyos).collect();
         println!("system offers {} apps {}", system.len(), system.iter().filter(|o| o.app).count());
+        let aur: Vec<_> = all.iter().filter(|o| o.kind == isle_catalog::catalogue::Kind::Aur).map(|o| &o.name).collect();
+        println!("installed AUR apps described {aur:?}");
+        for name in ["faugus-launcher", "protonplus", "lact", "btrfs-assistant", "chatgpt-desktop-bin"] {
+            let o = system.iter().find(|o| o.install == name);
+            println!("{name}: {:?}", o.map(|o| (&o.name, o.app, &o.categories, o.description.len())));
+        }
+        let provided = super::provided();
+        println!("provided {} e.g. vim {:?} rust {:?}", provided.len(), provided.get("vim"), provided.get("rust"));
         for name in ["heroic-games-launcher", "sunshine", "vesktop-bin", "brave-bin", "localsend", "bash", "krita"] {
             let o = system.iter().find(|o| o.install == name);
             println!("{name}: {:?}", o.map(|o| (&o.name, o.app, &o.categories, &o.icon, o.summary.chars().take(40).collect::<String>())));

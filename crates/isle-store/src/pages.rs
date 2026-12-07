@@ -226,6 +226,10 @@ pub struct Ctx {
     pub show_packages: State<bool>,
     /// The packages Store offers no Remove for.
     pub core: Rc<HashSet<String>>,
+    /// Names no installed package has but one provides, with the package providing each.
+    pub provided: Rc<HashMap<String, String>>,
+    /// The services each installed package ships, once asked for.
+    pub services: Rc<HashMap<String, Vec<crate::services::Service>>>,
     pub status: Rc<Value>,
     pub plans: Rc<HashMap<String, Plan>>,
     /// Screenshots fetched, or `None` for one that could not be.
@@ -302,6 +306,14 @@ impl Ctx {
         }
     }
 
+    /// The installed package that stands in for `o`'s, as `gvim` does for `vim`.
+    pub fn provider(&self, o: &Offer) -> Option<&String> {
+        matches!(o.kind, Kind::Cachyos | Kind::Aur)
+            .then(|| self.provided.get(&o.install))
+            .flatten()
+            .filter(|_| !self.packages.contains(&o.install))
+    }
+
     /// The run working on `o`, Get's or Remove's: its fraction done.
     fn busy(&self, o: &Offer) -> Option<(bool, f32)> {
         let run = &self.status["progress"];
@@ -366,6 +378,9 @@ impl Ctx {
                     fill: colour(t.colour_accent),
                 })
                 .into_element();
+        }
+        if let Some(p) = self.provider(o) {
+            return note(&self.theme, format!("Installed through {p}"));
         }
         let b = if self.is_installed(o) {
             match self.installed_app(o) {
@@ -464,6 +479,61 @@ impl Ctx {
     }
 
     /// Asks for `o`'s plan once.
+    /// The services an installed package ships, each with Start when it isn't on (B197).
+    fn services_of(&self, o: &Offer, asked: &RefCell<HashSet<String>>, out: &mut Vec<Element>) {
+        if !matches!(o.kind, Kind::Cachyos | Kind::Aur) || !self.packages.contains(&o.install) {
+            return;
+        }
+        let Some(list) = self.services.get(&o.install) else {
+            if asked.borrow_mut().insert(format!("services:{}", o.install)) {
+                self.data.ask(Ask::Services(o.install.clone()));
+            }
+            return;
+        };
+        if list.is_empty() {
+            return;
+        }
+        let theme = &self.theme;
+        let t = &theme.tokens;
+        out.push(section(theme, "Background Services", None));
+        for s in list {
+            let when = if s.user { "login" } else { "startup" };
+            let state = if s.enabled { format!("Starts at {when}") } else { "Off".to_owned() };
+            let start = (!s.enabled).then(|| {
+                let (ctx, package, unit, user) = (self.clone(), o.install.clone(), s.unit.clone(), s.user);
+                Button::new(format!("Start Now and at {}", if s.user { "Login" } else { "Startup" }))
+                    .small()
+                    .enabled(!self.running())
+                    .on_press(move |_| ctx.ask(Ask::StartService(package.clone(), unit.clone(), user)))
+                    .into_element()
+            });
+            out.push(
+                rect()
+                    .width(Size::fill())
+                    .horizontal()
+                    .content(Content::flex())
+                    .cross_align(Alignment::Center)
+                    .spacing(t.space_m)
+                    .padding((t.space_xs, 0.))
+                    .border(hairline_below(theme))
+                    .child(
+                        rect()
+                            .width(Size::flex(1.))
+                            .spacing(t.space_xxs)
+                            .child(text::line(
+                                theme,
+                                text::Style::Body,
+                                colour(t.colour_text),
+                                if s.description.is_empty() { s.unit.clone() } else { s.description.clone() },
+                            ))
+                            .child(note(theme, format!("{} · {state}", s.unit))),
+                    )
+                    .maybe_child(start)
+                    .into_element(),
+            );
+        }
+    }
+
     pub fn want_plan(&self, o: &Offer, asked: &RefCell<HashSet<String>>) {
         let k = get_key(o);
         if !self.plans.contains_key(&k) && asked.borrow_mut().insert(k.clone()) {
@@ -888,6 +958,7 @@ impl Ctx {
         let kind = match app.catalogue {
             Catalogue::Cachyos => Kind::Cachyos,
             Catalogue::Flathub => Kind::Flathub,
+            Catalogue::Aur => Kind::Aur,
             _ => return offer_for(app),
         };
         let bare = |id: &str| id.trim_end_matches(".desktop").to_string();
@@ -937,7 +1008,7 @@ impl Ctx {
                     } else {
                         Kind::Cachyos
                     };
-                    bare(kind, name, &format!("Version {version}"))
+                    self.package_entry(kind, name, version)
                 })
                 .collect();
             out.push(note(
@@ -958,6 +1029,19 @@ impl Ctx {
             out.push(self.row(o));
         }
         out
+    }
+
+    /// An installed package's row: its catalogue entry under the package's name, with the
+    /// version installed leading its summary.
+    fn package_entry(&self, kind: Kind, name: &str, version: &str) -> Offer {
+        let Some(o) = self.find(kind, name) else {
+            return bare(kind, name, &format!("Version {version}"));
+        };
+        let summary = match o.summary.as_str() {
+            "" => format!("Version {version}"),
+            s => format!("Version {version} · {s}"),
+        };
+        Offer { name: name.to_string(), summary, ..o.clone() }
     }
 
     fn installed_from(&self, c: Catalogue, out: &mut Vec<Element>) {
@@ -982,7 +1066,7 @@ impl Ctx {
             out.push(self.row(&self.offer_of(a)));
         }
         for (name, version) in tools {
-            out.push(self.row(&bare(Kind::Aur, name, &format!("Version {version}"))));
+            out.push(self.row(&self.package_entry(Kind::Aur, name, version)));
         }
     }
 
@@ -1176,7 +1260,7 @@ impl Ctx {
         let plan = self.plans.get(&get_key(o));
         let installed = self.is_installed(o);
         let size_line = match plan {
-            _ if installed => String::new(),
+            _ if installed || self.provider(o).is_some() => String::new(),
             None => "Working out its size…".to_owned(),
             Some(p) if p.refused.is_some() => p.refused.clone().unwrap_or_default(),
             Some(p) => {
@@ -1358,6 +1442,8 @@ impl Ctx {
             }
         }
 
+        self.services_of(o, asked, &mut out);
+
         out.push(section(theme, "Information", None));
         let mut facts: Vec<(&str, String)> = vec![("Catalogue", catalogue_of(o.kind).name().into())];
         facts.push((
@@ -1381,6 +1467,9 @@ impl Ctx {
             && let Some((_, v)) = installed
         {
             facts.push(("Installed", v.clone()));
+        }
+        if let Some(p) = self.provider(o) {
+            facts.push(("Installed", format!("Through {p}, which provides it")));
         }
         if let Some(p) = self.status["held"]
             .as_array()

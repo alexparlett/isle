@@ -7,6 +7,7 @@ mod installed;
 mod pages;
 mod plan;
 mod scan;
+mod services;
 #[cfg(test)]
 mod tests;
 mod window;

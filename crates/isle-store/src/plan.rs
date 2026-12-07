@@ -24,8 +24,20 @@ pub struct Plan {
     /// The extras no repository has, which only the AUR builds.
     pub extras_from_aur: HashSet<String>,
     pub note: Option<String>,
-    /// An AUR package's build script and install script, read before it is built.
+    /// The scripts of the AUR packages it builds, or what changed in them, read before.
     pub scripts: Vec<Script>,
+    /// The AUR checkouts reviewed, dependencies first: all an AUR run builds.
+    pub pins: Vec<isle_updates::Pin>,
+    /// Installed packages the run removes, each with the new package that conflicts with it.
+    pub replaces: Vec<(String, String)>,
+}
+
+/// A package's name with the names it provides and conflicts with, versions dropped.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Claims {
+    pub name: String,
+    pub provides: Vec<String>,
+    pub conflicts: Vec<String>,
 }
 
 /// A script an AUR build runs, with the lines that deserve a closer look.
@@ -41,76 +53,12 @@ pub struct Script {
 pub struct Flag {
     pub line: usize,
     pub why: &'static str,
+    pub level: crate::scan::Level,
 }
 
-/// The lines of a PKGBUILD or install script that do something a package rarely needs:
-/// running fetched or hidden code, reaching outside the package, or acting as root itself.
+/// The lines of a PKGBUILD that deserve a closer look ([`crate::scan`]).
 pub fn review(text: &str) -> Vec<Flag> {
-    let word = |l: &str, w: &str| {
-        l.split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '_'))
-            .any(|t| t == w)
-    };
-    let mut out = Vec::new();
-    // Inside a list of package names (`depends=(…)` and its kin), which name tools, not run them.
-    let mut names = false;
-    for (i, raw) in text.lines().enumerate() {
-        let l = raw.trim();
-        let opens = ["depends=", "makedepends=", "checkdepends=", "optdepends=", "provides=", "conflicts=", "replaces="]
-            .iter()
-            .any(|k| l.starts_with(k));
-        if opens {
-            names = !l.contains(')');
-            continue;
-        }
-        if names {
-            names = !l.contains(')');
-            continue;
-        }
-        if l.is_empty() || l.starts_with('#') || l.starts_with("url=") {
-            continue;
-        }
-        let fetches = word(l, "curl") || word(l, "wget");
-        let why = if fetches
-            && l.split('|').skip(1).any(|p| {
-                let p = p.trim_start().trim_start_matches("sudo ");
-                ["sh", "bash", "zsh", "python", "python3", "perl"]
-                    .iter()
-                    .any(|s| p == *s || p.starts_with(&format!("{s} ")))
-            }) {
-            Some("Runs a script fetched from the network")
-        } else if fetches || l.contains("git clone") {
-            Some("Downloads while it builds, outside the sources it lists and checks")
-        } else if word(l, "sudo") || word(l, "pkexec") || l.starts_with("su ") {
-            Some("Asks for root by itself")
-        } else if l.contains("base64 -d") || l.contains("base64 --decode") || l.contains("xxd -r") {
-            Some("Decodes hidden text")
-        } else if word(l, "eval") {
-            Some("Runs text it puts together as a command")
-        } else if l.contains("/dev/tcp") || l.contains("/dev/udp") || word(l, "nc") || word(l, "ncat") || word(l, "socat") {
-            Some("Opens a network connection")
-        } else if word(l, "chmod")
-            && (l.contains("777") || l.contains("+s") || l.split_whitespace().any(|t| t.len() == 4 && t.starts_with(['4', '2', '6']) && t.chars().all(|c| c.is_ascii_digit())))
-        {
-            Some("Makes files writable by anyone, or run as their owner")
-        } else if l.contains("$HOME") || l.contains("~/") || l.contains("/home/") {
-            Some("Reaches into home folders")
-        } else if word(l, "rm")
-            && l.contains("-r")
-            && l.split_whitespace().any(|t| t == "/" || t == "/*" || t.starts_with("/usr") || t.starts_with("/etc") || t.starts_with("/boot"))
-        {
-            Some("Removes files outside the package")
-        } else if l.contains("systemctl enable") || l.contains("systemctl start") {
-            Some("Starts a service by itself")
-        } else if l.contains("http://") && !l.contains("https://") {
-            Some("Fetches over unencrypted http")
-        } else {
-            None
-        };
-        if let Some(why) = why {
-            out.push(Flag { line: i + 1, why });
-        }
-    }
-    out
+    crate::scan::lines(text, true)
 }
 
 /// The install script a PKGBUILD names, with `$pkgname` filled in.
@@ -133,6 +81,20 @@ impl Plan {
     /// The packages besides the app's own.
     pub fn others(&self, own: &str) -> usize {
         self.packages.iter().filter(|p| p.name != own).count()
+    }
+
+    /// `part` as this plan runs it: removing what it conflicts with, which the plan shows, and
+    /// building only the AUR checkouts it reviewed.
+    pub fn run_part(&self, part: String) -> String {
+        let part = match part.strip_prefix("install:").and_then(|rest| rest.split_once(':')) {
+            Some((catalogue, id)) if !self.replaces.is_empty() => format!("install:{catalogue}+replace:{id}"),
+            _ => part,
+        };
+        if self.pins.is_empty() {
+            part
+        } else {
+            format!("{part};{}", isle_updates::aur::pins_word(&self.pins))
+        }
     }
 }
 
@@ -248,7 +210,7 @@ fn run(program: &str, args: &[&str]) -> Option<(bool, String, String)> {
 }
 
 /// Of `deps`, those nothing installed provides (`pacman -T`).
-fn missing(deps: &[String]) -> Vec<String> {
+pub(crate) fn missing(deps: &[String]) -> Vec<String> {
     if deps.is_empty() {
         return Vec::new();
     }
@@ -260,36 +222,107 @@ fn missing(deps: &[String]) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// `pacman -Si`'s blocks, one per package.
+pub fn parse_claims(info: &str) -> Vec<Claims> {
+    let names = |block: &str, field: &str| -> Vec<String> {
+        info_field(block, field)
+            .iter()
+            .filter(|w| *w != "None")
+            .map(|w| bare_name(w).to_owned())
+            .collect()
+    };
+    info.split("\n\n")
+        .filter_map(|block| {
+            let name = info_field(block, "Name").into_iter().next()?;
+            Some(Claims {
+                name,
+                provides: names(block, "Provides"),
+                conflicts: names(block, "Conflicts With"),
+            })
+        })
+        .collect()
+}
+
+/// An installed package's `desc` in pacman's local database.
+pub fn parse_desc(desc: &str) -> Claims {
+    let mut c = Claims::default();
+    let mut section = "";
+    for line in desc.lines() {
+        if line.starts_with('%') && line.ends_with('%') {
+            section = line;
+            continue;
+        }
+        if line.is_empty() {
+            continue;
+        }
+        match section {
+            "%NAME%" => c.name = line.to_owned(),
+            "%PROVIDES%" => c.provides.push(bare_name(line).to_owned()),
+            "%CONFLICTS%" => c.conflicts.push(bare_name(line).to_owned()),
+            _ => {}
+        }
+    }
+    c
+}
+
+/// Every installed package's claims, from the local database under `root`.
+pub fn installed_claims(root: &std::path::Path) -> Vec<Claims> {
+    std::fs::read_dir(root.join("var/lib/pacman/local"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| std::fs::read_to_string(e.path().join("desc")).ok())
+        .map(|d| parse_desc(&d))
+        .collect()
+}
+
+/// The installed packages installing `new` removes, each with the new package it conflicts with:
+/// either names the other, by name or by what it provides. One being updated is not removed.
+pub fn replaced(new: &[Claims], installed: &[Claims]) -> Vec<(String, String)> {
+    let names = |c: &Claims| -> Vec<String> {
+        std::iter::once(c.name.clone()).chain(c.provides.iter().cloned()).collect()
+    };
+    let mut out = Vec::new();
+    for old in installed.iter().filter(|o| !new.iter().any(|n| n.name == o.name)) {
+        for n in new {
+            let hits = |a: &Claims, b: &Claims| a.conflicts.iter().any(|c| names(b).contains(c));
+            if (hits(n, old) || hits(old, n)) && !out.iter().any(|(o, _): &(String, String)| *o == old.name) {
+                out.push((old.name.clone(), n.name.clone()));
+            }
+        }
+    }
+    out
+}
+
 /// A dependency's name without its version: `obs-studio>=28` is `obs-studio`.
-fn bare_name(dep: &str) -> &str {
+pub(crate) fn bare_name(dep: &str) -> &str {
     dep.split(['>', '<', '=']).next().unwrap_or(dep)
 }
 
-/// What installing `lacking` brings: the repositories' packages with what they need and their
-/// sizes, then those only the AUR has, which paru builds.
-fn in_repos(name: &str) -> bool {
+pub(crate) fn in_repos(name: &str) -> bool {
     run("pacman", &["-Sp", "--print-format", "%n", name]).is_some_and(|(ok, _, _)| ok)
 }
 
-fn resolve(lacking: &[String]) -> Vec<Package> {
-    let names: Vec<&str> = lacking.iter().map(|d| bare_name(d)).collect();
-    let (repo, aur): (Vec<&str>, Vec<&str>) = names.iter().partition(|n| in_repos(n));
-    let mut out = Vec::new();
-    if !repo.is_empty() {
-        let args: Vec<&str> = ["-S", "--print", "--print-format", "%n %v %s"]
-            .into_iter()
-            .chain(repo.iter().copied())
-            .collect();
-        if let Some((true, printed, _)) = run("pacman", &args) {
-            out.extend(parse_print(&printed));
-        }
+/// What installing `names` from the repositories brings, with what they need and their sizes.
+pub(crate) fn resolve_in_repos(names: &[String]) -> Vec<Package> {
+    if names.is_empty() {
+        return Vec::new();
     }
-    out.extend(aur.into_iter().map(|name| Package {
-        name: name.to_string(),
-        version: "from the AUR".into(),
-        size: None,
-    }));
-    out
+    let args: Vec<&str> = ["-S", "--print", "--print-format", "%n %v %s"]
+        .into_iter()
+        .chain(names.iter().map(String::as_str))
+        .collect();
+    match run("pacman", &args) {
+        Some((true, printed, _)) => parse_print(&printed),
+        _ => Vec::new(),
+    }
+}
+
+/// What installing `packages` from the repositories removes on this computer.
+fn repo_replaces(packages: &[Package]) -> Vec<(String, String)> {
+    let args: Vec<&str> = std::iter::once("-Si").chain(packages.iter().map(|p| p.name.as_str())).collect();
+    let Some((_, info, _)) = run("pacman", &args) else { return Vec::new() };
+    replaced(&parse_claims(&info), &installed_claims(std::path::Path::new("/")))
 }
 
 fn pacman_get(package: &str) -> Plan {
@@ -305,6 +338,11 @@ fn pacman_get(package: &str) -> Plan {
                 packages.insert(0, own);
             }
             plan.packages = packages;
+            plan.replaces = repo_replaces(&plan.packages);
+            let core = core_here();
+            if let Some((old, new)) = plan.replaces.iter().find(|(old, _)| core.contains(old)) {
+                plan.refused = Some(format!("{new} would replace {old}, which the system needs."));
+            }
         }
         Some((false, _, err)) => plan.refused = Some(err.trim().to_string()),
         None => plan.refused = Some("pacman could not be run.".into()),
@@ -321,123 +359,16 @@ fn pacman_get(package: &str) -> Plan {
     plan
 }
 
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "PascalCase")]
-struct AurInfo {
-    #[serde(default)]
-    depends: Vec<String>,
-    #[serde(default)]
-    make_depends: Vec<String>,
-    #[serde(default)]
-    opt_depends: Vec<String>,
-    version: String,
-    #[serde(default)]
-    package_base: Option<String>,
-}
-
-/// A file of an AUR package's repository, as the AUR shows it.
-async fn aur_file(base: &str, file: &str) -> Option<String> {
-    let reply = isle_catalog::catalogue::aur_client()
-        .get("https://aur.archlinux.org/cgit/aur.git/plain/".to_string() + file)
-        .query(&[("h", base)])
-        .timeout(std::time::Duration::from_secs(15))
-        .send()
+/// What getting `targets` from the AUR, or updating them from the versions in `installed`,
+/// brings: read from checkouts of their repositories off the async threads.
+pub async fn aur(targets: Vec<String>, installed: std::collections::HashMap<String, String>) -> Plan {
+    let runtime = tokio::runtime::Handle::current();
+    tokio::task::spawn_blocking(move || crate::aur::review(&crate::aur::Here { runtime }, &targets, &installed))
         .await
-        .ok()?
-        .error_for_status()
-        .ok()?;
-    reply.text().await.ok()
-}
-
-#[derive(serde::Deserialize)]
-struct AurReply {
-    #[serde(default)]
-    results: Vec<AurInfo>,
-}
-
-async fn aur_get(package: &str) -> Plan {
-    let mut plan = Plan {
-        note: Some("Built on this computer from a script anyone can publish; neither CachyOS nor Arch checks it.".into()),
-        ..Plan::default()
-    };
-    let reply = async {
-        isle_catalog::catalogue::aur_client()
-            .get("https://aur.archlinux.org/rpc/v5/info")
-            .query(&[("arg[]", package)])
-            .timeout(std::time::Duration::from_secs(15))
-            .send()
-            .await
-            .map_err(|e| e.to_string())?
-            .json::<AurReply>()
-            .await
-            .map_err(|e| e.to_string())
-    }
-    .await;
-    let info = match reply {
-        Ok(r) => r.results.into_iter().next(),
-        Err(e) => {
-            plan.refused = Some(format!("The AUR could not be reached: {e}"));
-            return plan;
-        }
-    };
-    let Some(info) = info else {
-        plan.refused = Some(format!("The AUR has no package named {package}."));
-        return plan;
-    };
-    plan.packages.push(Package {
-        name: package.to_string(),
-        version: info.version,
-        size: None,
-    });
-    let deps: Vec<String> = info
-        .depends
-        .iter()
-        .chain(&info.make_depends)
-        .cloned()
-        .collect();
-    let found = tokio::task::spawn_blocking(move || resolve(&missing(&deps)))
-        .await
-        .unwrap_or_default();
-    plan.packages.extend(found);
-    let base = info.package_base.clone().unwrap_or_else(|| package.to_string());
-    if let Some(pkgbuild) = aur_file(&base, "PKGBUILD").await {
-        let install = install_script(&pkgbuild, package);
-        plan.scripts.push(Script {
-            name: "PKGBUILD".into(),
-            flags: review(&pkgbuild),
-            text: pkgbuild,
-        });
-        if let Some(name) = install
-            && let Some(text) = aur_file(&base, &name).await
-        {
-            plan.scripts.push(Script {
-                flags: review(&text),
-                name,
-                text,
-            });
-        }
-    }
-    let extras: Vec<(String, String)> = info
-        .opt_depends
-        .iter()
-        .map(|o| {
-            let (n, why) = o.split_once(": ").unwrap_or((o, ""));
-            (bare_name(n).to_string(), why.to_string())
+        .unwrap_or_else(|e| Plan {
+            refused: Some(e.to_string()),
+            ..Plan::default()
         })
-        .collect();
-    let names: Vec<String> = extras.iter().map(|(n, _)| n.clone()).collect();
-    let wanted: HashSet<String> = missing(&names).into_iter().collect();
-    plan.extras = extras
-        .into_iter()
-        .filter(|(n, _)| wanted.contains(n))
-        .collect();
-    plan.extras_from_aur = plan
-        .extras
-        .iter()
-        .map(|(n, _)| n.clone())
-        .filter(|n| !in_repos(n))
-        .collect();
-    plan
 }
 
 fn flathub_get(app: &str) -> Plan {
@@ -478,7 +409,7 @@ fn flathub_get(app: &str) -> Plan {
 /// What getting `offer` brings.
 pub async fn get(offer: Offer) -> Plan {
     match offer.kind {
-        Kind::Aur => aur_get(&offer.install).await,
+        Kind::Aur => aur(vec![offer.install], Default::default()).await,
         Kind::Cachyos => tokio::task::spawn_blocking(move || pacman_get(&offer.install))
             .await
             .unwrap_or_default(),
@@ -670,6 +601,33 @@ package() {
         assert_eq!(got.len(), 2);
         assert_eq!(got[0].size, Some(98423311));
         assert_eq!(got[1].version, "5.116.0-1");
+    }
+
+    /// `ISLE_GET=name cargo test -- --ignored get_here --nocapture`: Get's plan on this computer.
+    #[test]
+    #[ignore]
+    fn get_here() {
+        let name = std::env::var("ISLE_GET").unwrap();
+        let plan = pacman_get(&name);
+        println!("refused {:?}\nreplaces {:?}\npart {}", plan.refused, plan.replaces, plan.run_part(format!("install:cachyos:{name}")));
+    }
+
+    #[test]
+    fn what_a_conflict_removes() {
+        let info = "Repository      : extra\nName            : wine-staging\nProvides        : wine=10.0\nConflicts With  : wine\n\nRepository      : extra\nName            : libfoo\nProvides        : None\nConflicts With  : None\n";
+        let new = parse_claims(info);
+        assert_eq!(new[0].conflicts, ["wine"]);
+        assert!(new[1].conflicts.is_empty());
+        let wine = parse_desc("%NAME%\nwine\n\n%VERSION%\n10.0-1\n\n%PROVIDES%\nlibwine.so=1-64\n\n");
+        let pulse = parse_desc("%NAME%\npulseaudio\n\n%CONFLICTS%\npipewire-pulse\n\n");
+        let other = parse_desc("%NAME%\nother\n\n");
+        assert_eq!(replaced(&new, &[wine.clone(), other.clone()]), [("wine".to_string(), "wine-staging".to_string())]);
+        // An installed package that names the new one is removed too.
+        let pp = Claims { name: "pipewire-pulse".into(), ..Claims::default() };
+        assert_eq!(replaced(std::slice::from_ref(&pp), &[pulse]), [("pulseaudio".to_string(), "pipewire-pulse".to_string())]);
+        // An update of an installed package removes nothing.
+        let newer_wine = Claims { name: "wine".into(), conflicts: vec!["wine".into()], ..Claims::default() };
+        assert!(replaced(&[newer_wine], &[wine, other]).is_empty());
     }
 
     #[test]

@@ -1269,8 +1269,10 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   wake; `isle-updates::check` runs `checkupdates`, `git ls-remote` of
   Isle's branch against the installed `isle-git`'s commit, `flatpak
   remote-ls --updates` and `paru -Qua --mode=a`, each skipped when its tool
-  is missing, and never while a run or pacman's lock is live. `Updates1`
-  publishes the list with the System section's packages (B149).
+  is missing, and never while a run or pacman's lock is live. What
+  IgnorePkg holds back, which `checkupdates` drops, is found by `pacman -Qu`
+  against checkupdates' database and reported apart as `held` (B196).
+  `Updates1` publishes the list with the System section's packages (B149).
 - **A run is a part in a unit.** `Updates1.Install` takes parts (`system`,
   `isle`, `flathub[:id]`, `aur[:name]`, `install:` and `remove:`
   `<catalogue>:<id>`), starts `isle update run` through `systemd-run --user
@@ -1292,16 +1294,29 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
 ## How Store reads its catalogues
 
 - **One model, four sources** (B179). `isle-catalog` reads AppStream's
-  collections for System and Flathub, the AUR's RPC on demand, and the
+  collections for System and Flathub, every repository package from
+  `pacman -Ss`, CachyOS's `.files` database for the desktop entries of
+  apps AppStream lacks, with Flathub's catalogue describing them
+  (`isle-catalog::system`, B195), the AUR's RPC on demand, and the
   AppImages `isle-apps` registered; installed packages come from pacman
   (`-Qe`, and `-Qm` for the AUR's). Store reads and plans off its window's
   thread; icons in JPEG XL are made PNG and screenshots kept under
   `~/.cache/isle/store/`.
 - **Get and Remove go through `Updates1`** (B180): the sheet's lists come
   from pacman's `--print`, the AUR's info and `flatpak remote-info` run as
-  the user, then the part runs as every update does. An AUR Get fetches the
-  PKGBUILD and its install script first and marks the lines worth a look
-  (B147).
+  the user, then the part runs as every update does. An AUR Get or update
+  fetches each package base it needs into a git checkout under
+  `~/.cache/isle/store/aur/`, reads the scripts at the fetched commit and
+  marks the lines worth a look by level (B147, B191, `isle-store::scan`);
+  the part carries those commits, and the run checks them out, copies them
+  into a PKGBUILD repository of its own and installs from it alone with
+  `paru -S --mode=pkgbuilds` (B189). A Get's plan reads conflicts against
+  pacman's local database; the part's `+replace` lets that run's pacman
+  remove what the sheet named (B193).
+- **What the check adds for Store** (B190, B192). `isle-updates::notice`
+  reads CachyOS's update notice when the repositories have updates;
+  `isle-updates::devel` lists `-git` packages whose source has moved past
+  the commit they were built from, by `git ls-remote`.
 
 ## Rules the layout enforces
 

@@ -14,6 +14,7 @@ use isle_tokens::Theme;
 use isle_ui::{AppIcon, Button, Glyph, button::Kind as ButtonKind, colour, text};
 use serde_json::Value;
 
+use crate::scan::Level;
 use crate::{
     data::{Ask, Data},
     installed::{App, Catalogue},
@@ -47,15 +48,14 @@ pub const CATEGORIES: &[(&str, &str, &str, &[&str])] = &[
 /// Discover's features, a list Isle ships: a catalogue and what installs the app.
 const FEATURED: &[(Kind, &str)] = &[
     (Kind::Cachyos, "steam"),
-    (Kind::Flathub, "com.heroicgameslauncher.hgl"),
+    (Kind::Cachyos, "heroic-games-launcher"),
     (Kind::Cachyos, "krita"),
     (Kind::Cachyos, "blender"),
-    (Kind::Flathub, "com.obsproject.Studio"),
-    (Kind::Flathub, "com.discordapp.Discord"),
+    (Kind::Cachyos, "obs-studio"),
     (Kind::Cachyos, "lutris"),
-    (Kind::Flathub, "com.usebottles.bottles"),
-    (Kind::Flathub, "com.spotify.Client"),
-    (Kind::Flathub, "md.obsidian.Obsidian"),
+    (Kind::Cachyos, "gimp"),
+    (Kind::Cachyos, "kdenlive"),
+    (Kind::Cachyos, "inkscape"),
 ];
 
 /// A page shows this many apps before Show More.
@@ -98,12 +98,48 @@ fn same_app(a: &Offer, b: &Offer) -> bool {
         || a.name.to_lowercase() == b.name.to_lowercase()
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum AurSort {
+    #[default]
+    Votes,
+    Popularity,
+    Updated,
+}
+
+impl AurSort {
+    pub fn name(self) -> &'static str {
+        match self {
+            AurSort::Votes => "Votes",
+            AurSort::Popularity => "Popularity",
+            AurSort::Updated => "Last Updated",
+        }
+    }
+}
+
+/// The AUR's results for `term`: the package named as typed first, then by `by`, most first.
+pub fn sort_aur(list: &mut [&Offer], term: &str, by: AurSort) {
+    let key = |o: &Offer| {
+        let f = o.aur.clone().unwrap_or_default();
+        match by {
+            AurSort::Votes => f.votes as f64,
+            AurSort::Popularity => f.popularity,
+            AurSort::Updated => f.last_modified as f64,
+        }
+    };
+    list.sort_by(|a, b| {
+        (b.install == term)
+            .cmp(&(a.install == term))
+            .then(key(b).total_cmp(&key(a)))
+    });
+}
+
 /// Get goes straight to its run, with no sheet, when the app brings nothing else and nothing
 /// needs saying first.
 pub fn straight(o: &Offer, plan: &Plan, system_waiting: bool) -> bool {
     plan.refused.is_none()
         && plan.note.is_none()
         && plan.others(&o.install) == 0
+        && plan.replaces.is_empty()
         && !(o.kind == Kind::Cachyos && system_waiting)
 }
 
@@ -115,6 +151,24 @@ pub fn install_part(o: &Offer) -> String {
 pub enum Sheet {
     Get(Offer),
     Remove(Offer),
+    /// AUR packages to update, reviewed before they are built; `then` are the parts Update
+    /// Everything runs before them.
+    UpdateAur { names: Vec<String>, then: Vec<String> },
+    /// CachyOS's update notice before `parts`, which update the system; `aur` are reviewed
+    /// after it, when Update Everything has any.
+    Notice { parts: Vec<String>, aur: Vec<String> },
+}
+
+pub fn update_key(names: &[String]) -> String {
+    format!("update:aur:{}", names.join(","))
+}
+
+/// The AUR run an update review starts: one package, or all of them.
+pub fn update_part(names: &[String]) -> String {
+    match names {
+        [one] => format!("aur:{one}"),
+        _ => "aur".into(),
+    }
 }
 
 /// An offer for an app installed with no catalogue entry, so its page can still be shown.
@@ -148,6 +202,8 @@ pub fn bare(kind: Kind, install: &str, summary: &str) -> Offer {
         developer: None,
         version: None,
         aur: None,
+        app: true,
+        verified: false,
     }
 }
 
@@ -183,6 +239,8 @@ pub struct Ctx {
     pub failed: State<Option<String>>,
     /// The Get whose plan, when it comes, may start the run with no sheet.
     pub pending_get: Rc<RefCell<Option<String>>>,
+    /// Update Everything's parts still to run, one after another.
+    pub queue: Rc<RefCell<std::collections::VecDeque<String>>>,
     pub narrow: State<Option<Kind>>,
     /// The search an app's page was opened from: a new one shows results again.
     pub opened_from: State<Option<String>>,
@@ -190,6 +248,8 @@ pub struct Ctx {
     pub reviewing: State<Option<String>>,
     pub query: String,
     pub narrowing: State<bool>,
+    /// How the AUR's results are ordered, after the one named as typed.
+    pub aur_sort: State<AurSort>,
     pub system_waiting: bool,
 }
 
@@ -249,9 +309,10 @@ impl Ctx {
             return None;
         }
         let part = run["part"].as_str().unwrap_or_default();
+        let part = part.split(';').next().unwrap_or(part);
+        let part = part.replace("+updates", "").replace("+replace", "");
         let w = word(o.kind);
-        let installing = part == format!("install:{w}:{}", o.install)
-            || part == format!("install:{w}+updates:{}", o.install);
+        let installing = part == format!("install:{w}:{}", o.install);
         let removing = part == format!("remove:{w}:{}", o.install);
         if !installing && !removing {
             return None;
@@ -342,6 +403,66 @@ impl Ctx {
         sheet.set(Some(Sheet::Get(o.clone())));
     }
 
+    /// CachyOS's update notice not yet accepted.
+    pub fn notice(&self) -> Option<String> {
+        self.status["notice"]["body"].as_str().map(str::to_owned)
+    }
+
+    /// What a system update says first: the notice, or that it couldn't be read.
+    pub fn notice_lines(&self) -> Vec<Element> {
+        let theme = &self.theme;
+        match self.notice() {
+            Some(body) => vec![warning(theme, &format!("CachyOS's update notice: {body}"))],
+            None if self.status["notice_failed"] == true => vec![note(
+                theme,
+                "CachyOS's update notice couldn't be read. If one is published, the update accepts it unseen.",
+            )],
+            None => Vec::new(),
+        }
+    }
+
+    /// Runs `parts` one after another; with `aur`, their review comes first and they run
+    /// before its build.
+    pub fn run_parts(&self, parts: Vec<String>, aur: Vec<String>) {
+        if !aur.is_empty() {
+            self.update_aur(aur, parts);
+            return;
+        }
+        let mut parts: std::collections::VecDeque<String> = parts.into();
+        if let Some(first) = parts.pop_front() {
+            *self.queue.borrow_mut() = parts;
+            self.ask(Ask::Install(first));
+        }
+    }
+
+    /// A system update: through the notice's sheet when one is waiting.
+    pub fn update_system(&self, parts: Vec<String>, aur: Vec<String>) {
+        if self.notice().is_some() {
+            let mut sheet = self.sheet;
+            sheet.set(Some(Sheet::Notice { parts, aur }));
+        } else {
+            self.run_parts(parts, aur);
+        }
+    }
+
+    /// Update's review of AUR packages: the sheet, and the plan of what changed in each.
+    pub fn update_aur(&self, names: Vec<String>, then: Vec<String>) {
+        let key = update_key(&names);
+        if !self.plans.contains_key(&key) {
+            let installed = self.status["pending"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|p| p["source"] == "Aur")
+                .filter_map(|p| Some((p["name"].as_str()?.to_owned(), p["from"].as_str()?.to_owned())))
+                .filter(|(n, _)| names.contains(n))
+                .collect();
+            self.ask(Ask::PlanUpdate(key, names.clone(), installed));
+        }
+        let mut sheet = self.sheet;
+        sheet.set(Some(Sheet::UpdateAur { names, then }));
+    }
+
     /// Asks for `o`'s plan once.
     pub fn want_plan(&self, o: &Offer, asked: &RefCell<HashSet<String>>) {
         let k = get_key(o);
@@ -393,7 +514,8 @@ impl Ctx {
                                         colour(t.colour_text),
                                         o.name.clone(),
                                     ))
-                                    .child(badge(theme, catalogue_of(o.kind))),
+                                    .child(badge(theme, catalogue_of(o.kind)))
+                                    .maybe_child(o.verified.then(|| crate::window::verified(theme))),
                             )
                             .child(text::line(
                                 theme,
@@ -487,10 +609,11 @@ impl Ctx {
             .into_element()
     }
 
+    /// The system's apps in `cats`: Flathub and the AUR are browsed on their own pages (B194).
     fn in_category(&self, cats: &[&str]) -> Vec<&Offer> {
         self.offers
             .iter()
-            .filter(|o| o.categories.iter().any(|c| cats.contains(&c.as_str())))
+            .filter(|o| o.kind == Kind::Cachyos && o.categories.iter().any(|c| cats.contains(&c.as_str())))
             .collect()
     }
 
@@ -561,7 +684,7 @@ impl Ctx {
         let t = &theme.tokens;
         let mut out = vec![
             title(theme, "Browse"),
-            note(theme, "Apps from the system and Flathub by what they are for. The AUR has no categories: search it."),
+            note(theme, "Apps from the system's repositories by what they are for. Flathub and the AUR have pages of their own."),
         ];
         let tiles: Vec<Element> = CATEGORIES
             .iter()
@@ -643,7 +766,7 @@ impl Ctx {
         let list = self.in_category(cats);
         let mut out = vec![
             title(theme, name),
-            note(theme, format!("{} apps from the system and Flathub", list.len())),
+            note(theme, format!("{} apps from the system's repositories", list.len())),
         ];
         self.listed(list, &mut out);
         out
@@ -703,35 +826,59 @@ impl Ctx {
                 )
                 .into_element(),
         ];
-        let kind = match c {
-            Catalogue::Cachyos => Some(Kind::Cachyos),
-            Catalogue::Flathub => Some(Kind::Flathub),
-            _ => None,
-        };
         match c {
-            Catalogue::Cachyos | Catalogue::Flathub => {
-                let list: Vec<&Offer> = self
-                    .offers
-                    .iter()
-                    .filter(|o| Some(o.kind) == kind)
-                    .collect();
-                if list.is_empty() && c == Catalogue::Flathub {
+            Catalogue::Cachyos => {}
+            Catalogue::Flathub => {
+                let count = self.offers.iter().filter(|o| o.kind == Kind::Flathub).count();
+                if count == 0 && !self.offers.is_empty() {
                     out.push(section(theme, "Flathub isn't set up", None));
                     out.push(para(theme, "Install flatpak from System, then add Flathub in Terminal: flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo", t.colour_text_2));
-                } else if list.is_empty() {
-                    out.push(note(theme, "Reading the catalogue…"));
                 } else {
-                    out.push(section(theme, &format!("{} apps", list.len()), None));
-                    self.listed(list, &mut out);
+                    out.push(note(
+                        theme,
+                        format!(
+                            "Search its {count} app{} with the search field: they aren't in Discover or Browse.",
+                            if count == 1 { "" } else { "s" }
+                        ),
+                    ));
                 }
+                self.waiting(c, &mut out);
+                self.installed_from(c, &mut out);
             }
             Catalogue::Aur => {
                 out.push(note(theme, "The AUR has thousands of packages and no pictures: search for one by name."));
+                self.waiting(c, &mut out);
                 self.installed_from(c, &mut out);
             }
             Catalogue::AppImages => self.installed_from(c, &mut out),
         }
         out
+    }
+
+    /// The catalogue's updates waiting, with the way to them.
+    fn waiting(&self, c: Catalogue, out: &mut Vec<Element>) {
+        let source = match c {
+            Catalogue::Flathub => "Flathub",
+            Catalogue::Aur => "Aur",
+            _ => return,
+        };
+        let n = self.status["pending"]
+            .as_array()
+            .map_or(0, |l| l.iter().filter(|p| p["source"] == source).count());
+        if n == 0 {
+            return;
+        }
+        let ctx = self.clone();
+        out.push(section(
+            &self.theme,
+            &format!("{n} update{} waiting", if n == 1 { "" } else { "s" }),
+            Some(
+                Button::new("Show Updates")
+                    .kind(ButtonKind::Plain)
+                    .on_press(move |_| ctx.go(Page::Updates))
+                    .into_element(),
+            ),
+        ));
     }
 
     /// The catalogue's entry for an installed app, or one made from what is installed.
@@ -892,7 +1039,7 @@ impl Ctx {
             let mut found: Vec<Offer> = self
                 .offers
                 .iter()
-                .filter(|o| o.kind == kind && isle_catalog::catalogue::matches(o, &q))
+                .filter(|o| o.kind == kind && o.app && isle_catalog::catalogue::matches(o, &q))
                 .cloned()
                 .collect();
             // Installed apps the catalogue does not list are found too.
@@ -931,12 +1078,59 @@ impl Ctx {
                 );
             }
         }
+        // The system's packages that aren't apps, after its apps (B195).
+        if wants(Kind::Cachyos) && q.len() >= 2 {
+            let mut found: Vec<&Offer> = self
+                .offers
+                .iter()
+                .filter(|o| o.kind == Kind::Cachyos && !o.app && isle_catalog::catalogue::matches(o, &q))
+                .collect();
+            found.sort_by_key(|o| (o.install != q, !o.install.starts_with(&q), o.install.clone()));
+            if !found.is_empty() {
+                any = true;
+                out.push(section(theme, &format!("Packages · {}", found.len()), None));
+                let cap = if narrow.is_some() { 100 } else { 8 };
+                for o in found.iter().take(cap) {
+                    out.push(self.row(o));
+                }
+                if found.len() > cap && narrow.is_none() {
+                    let mut n = self.narrow;
+                    out.push(
+                        Button::new(format!("All {} packages", found.len()))
+                            .kind(ButtonKind::Plain)
+                            .on_press(move |_| n.set(Some(Kind::Cachyos)))
+                            .into_element(),
+                    );
+                }
+            }
+        }
         if wants(Kind::Aur) && q.len() >= 2 {
-            match self.aur.as_ref() {
-                Some((term, Ok(list))) if term.to_lowercase() == q => {
+            // What the system's repositories have is theirs, never built from the AUR (B195).
+            let in_repos = |o: &&Offer| self.offers.iter().any(|s| s.kind == Kind::Cachyos && s.install == o.install);
+            let answer = self.aur.as_ref().as_ref().map(|(t, got)| {
+                let got: Result<Vec<&Offer>, &String> =
+                    got.as_ref().map(|l| l.iter().filter(|o| !in_repos(o)).collect());
+                (t, got)
+            });
+            match answer {
+                Some((term, Ok(mut list))) if term.to_lowercase() == q => {
+                    let by = *self.aur_sort.read();
+                    sort_aur(&mut list, &q, by);
                     if !list.is_empty() {
                         any = true;
-                        out.push(section(theme, &format!("AUR · {}", list.len()), None));
+                        let sorts = [AurSort::Votes, AurSort::Popularity, AurSort::Updated].map(|k| {
+                            let mut s = self.aur_sort;
+                            Button::new(k.name())
+                                .small()
+                                .kind(if k == by { ButtonKind::Default } else { ButtonKind::Plain })
+                                .on_press(move |_| s.set(k))
+                                .into_element()
+                        });
+                        out.push(section(
+                            theme,
+                            &format!("AUR · {}", list.len()),
+                            Some(rect().horizontal().spacing(t.space_xxs).children(sorts).into_element()),
+                        ));
                         out.push(note(theme, "Built on this computer from community scripts nobody checks."));
                         let cap = if narrow.is_some() { 100 } else { 8 };
                         for o in list.iter().take(cap) {
@@ -1046,7 +1240,8 @@ impl Ctx {
                         ))
                         .child(para(theme, &o.summary, t.colour_text_2))
                         .maybe_child(o.developer.clone().map(|d| note(theme, d)))
-                        .child(badge(theme, catalogue_of(o.kind))),
+                        .child(badge(theme, catalogue_of(o.kind)))
+                        .maybe_child(o.verified.then(|| crate::window::verified(theme))),
                 )
                 // Installed: Remove… beside Open. Otherwise Get, with what it brings under it.
                 .child(match remove {
@@ -1071,7 +1266,7 @@ impl Ctx {
         let elsewhere: Vec<&Offer> = self
             .offers
             .iter()
-            .filter(|x| x.kind != o.kind && same_app(x, o))
+            .filter(|x| x.kind != o.kind && x.app && same_app(x, o))
             .collect();
         if !elsewhere.is_empty() {
             let mut row = rect()
@@ -1180,11 +1375,24 @@ impl Ctx {
         if let Some(v) = packaged.or_else(|| o.version.clone()) {
             facts.push(("Version", v));
         }
+        // What pacman installed, which for a -git package is ahead of the AUR's version.
+        let installed = self.foreign.iter().chain(self.explicit.iter()).find(|(n, _)| *n == o.install);
+        if o.kind != Kind::Flathub
+            && let Some((_, v)) = installed
+        {
+            facts.push(("Installed", v.clone()));
+        }
+        if let Some(p) = self.status["held"]
+            .as_array()
+            .and_then(|l| l.iter().find(|p| p["name"] == o.install.as_str()))
+        {
+            facts.push(("Update", format!("{} held back by IgnorePkg", p["to"].as_str().unwrap_or_default())));
+        }
         if let Some(p) = plan.filter(|p| p.total() > 0) {
             facts.push(("Download", plan::size(p.total())));
         }
         if let Some(d) = &o.developer {
-            facts.push(("Developer", d.clone()));
+            facts.push(("Developer", if o.verified { format!("{d}, verified by Flathub") } else { d.clone() }));
         }
         if let Some(l) = &o.licence {
             facts.push(("Licence", l.clone()));
@@ -1232,7 +1440,6 @@ impl Ctx {
     /// The Get or Remove sheet over the window.
     pub fn sheet(&self, sheet: &Sheet) -> Element {
         let theme = &self.theme;
-        let t = &theme.tokens;
         let mut close = self.sheet;
         let cancel = (
             "Cancel".to_string(),
@@ -1241,6 +1448,8 @@ impl Ctx {
         let (o, removing) = match sheet {
             Sheet::Get(o) => (o, false),
             Sheet::Remove(o) => (o, true),
+            Sheet::UpdateAur { names, then } => return self.update_sheet(names, then),
+            Sheet::Notice { parts, aur } => return self.notice_sheet(parts, aur),
         };
         let k = if removing { remove_key(o) } else { get_key(o) };
         let Some(plan) = self.plans.get(&k) else {
@@ -1315,45 +1524,11 @@ impl Ctx {
             )
         };
         let mut body = vec![isle_ui::alert_text(&title, &message)];
-        let list: Vec<Element> = plan
-            .packages
-            .iter()
-            .map(|p| {
-                rect()
-                    .width(Size::fill())
-                    .horizontal()
-                    .content(Content::flex())
-                    .padding((t.space_xxs, 0.))
-                    .child(rect().width(Size::flex(1.)).child(text::line(
-                        theme,
-                        text::Style::Callout,
-                        colour(t.colour_text),
-                        p.name.clone(),
-                    )))
-                    .child(note(
-                        theme,
-                        [p.version.clone(), p.size.map(plan::size).unwrap_or_default()]
-                            .into_iter()
-                            .filter(|s| !s.is_empty())
-                            .collect::<Vec<_>>()
-                            .join(" · "),
-                    ))
-                    .into_element()
-            })
-            .collect();
-        if !list.is_empty() {
-            body.push(
-                isle_ui::scroll_area(theme)
-                    .width(Size::fill())
-                    .max_height(Size::px(220.))
-                    .child(
-                        rect()
-                            .width(Size::fill())
-                            .padding((0., t.space_l, 0., 0.))
-                            .children(list),
-                    )
-                    .into_element(),
-            );
+        if let Some(list) = self.package_list(plan) {
+            body.push(list);
+        }
+        for (old, new) in plan.replaces.iter().filter(|_| !removing) {
+            body.push(warning(theme, &format!("It removes {old}, which can't be installed alongside {new}.")));
         }
         if let Some(n) = &plan.note {
             body.push(if o.kind == Kind::Aur && !removing {
@@ -1364,6 +1539,7 @@ impl Ctx {
         }
         if with_updates {
             body.push(note(theme, "The system has updates waiting. They are installed with it, so nothing is left half-updated."));
+            body.extend(self.notice_lines());
         }
         if aur_blocked {
             body.push(note(theme, "Update the system first, on the Updates page: the AUR builds against the system as it is."));
@@ -1384,7 +1560,7 @@ impl Ctx {
                 ],
             );
         }
-        let flagged: usize = plan.scripts.iter().map(|s| s.flags.len()).sum();
+        let flagged = plan.scripts.iter().flat_map(|s| &s.flags).filter(|f| f.level >= Level::Look).count();
         if !removing && !plan.scripts.is_empty() {
             body.push(self.scripts(&plan.scripts));
         } else if !removing && o.kind == Kind::Aur {
@@ -1394,7 +1570,7 @@ impl Ctx {
         let part = if removing {
             format!("remove:{}:{}", word(o.kind), o.install)
         } else {
-            install_part(o)
+            plan.run_part(install_part(o))
         };
         let label = match (removing, with_updates) {
             (true, _) => "Remove",
@@ -1429,6 +1605,153 @@ impl Ctx {
         )
     }
 
+    /// The packages a plan touches, each with its version and size.
+    fn package_list(&self, plan: &Plan) -> Option<Element> {
+        let theme = &self.theme;
+        let t = &theme.tokens;
+        let list: Vec<Element> = plan
+            .packages
+            .iter()
+            .map(|p| {
+                rect()
+                    .width(Size::fill())
+                    .horizontal()
+                    .content(Content::flex())
+                    .padding((t.space_xxs, 0.))
+                    .child(rect().width(Size::flex(1.)).child(text::line(
+                        theme,
+                        text::Style::Callout,
+                        colour(t.colour_text),
+                        p.name.clone(),
+                    )))
+                    .child(note(
+                        theme,
+                        [p.version.clone(), p.size.map(plan::size).unwrap_or_default()]
+                            .into_iter()
+                            .filter(|s| !s.is_empty())
+                            .collect::<Vec<_>>()
+                            .join(" · "),
+                    ))
+                    .into_element()
+            })
+            .collect();
+        (!list.is_empty()).then(|| {
+            isle_ui::scroll_area(theme)
+                .width(Size::fill())
+                .max_height(Size::px(220.))
+                .child(
+                    rect()
+                        .width(Size::fill())
+                        .padding((0., t.space_l, 0., 0.))
+                        .children(list),
+                )
+                .into_element()
+        })
+    }
+
+    /// CachyOS's update notice, read before the system updates, since the update accepts it.
+    fn notice_sheet(&self, parts: &[String], aur: &[String]) -> Element {
+        let mut close = self.sheet;
+        let mut body = vec![isle_ui::alert_text(
+            "Before the system updates",
+            "CachyOS published a notice for this update. Read it now: the update accepts it for you.",
+        )];
+        body.extend(self.notice_lines());
+        let (ctx, parts, aur) = (self.clone(), parts.to_vec(), aur.to_vec());
+        isle_ui::sheet(
+            560.,
+            body,
+            vec![
+                ("Cancel".to_string(), EventHandler::new(move |_| close.set(None))),
+                (
+                    "Update".to_string(),
+                    EventHandler::new(move |_| {
+                        let mut s = ctx.sheet;
+                        s.set(None);
+                        ctx.run_parts(parts.clone(), aur.clone());
+                    }),
+                ),
+            ],
+        )
+    }
+
+    /// Update's review of AUR packages: what each brings and what changed in its scripts, then
+    /// a run of exactly the commits shown.
+    fn update_sheet(&self, names: &[String], then: &[String]) -> Element {
+        let theme = &self.theme;
+        let mut close = self.sheet;
+        let mut reviewing = self.reviewing;
+        let cancel = (
+            "Cancel".to_string(),
+            EventHandler::new(move |_| {
+                reviewing.set(None);
+                close.set(None);
+            }),
+        );
+        let title = match names {
+            [one] => format!("Update {one}?"),
+            _ if !then.is_empty() => "Update Everything?".to_string(),
+            _ => format!("Update {} packages from the AUR?", names.len()),
+        };
+        let Some(plan) = self.plans.get(&update_key(names)) else {
+            return isle_ui::sheet(
+                460.,
+                vec![
+                    isle_ui::alert_text(&title, "Reading what changed…"),
+                    rect().width(Size::fill()).center().child(isle_ui::Spinner::new(24., "Loading")).into_element(),
+                ],
+                vec![cancel],
+            );
+        };
+        if let Some(why) = &plan.refused {
+            return isle_ui::sheet(
+                460.,
+                vec![isle_ui::alert_text(&title, why)],
+                vec![("OK".to_string(), EventHandler::new(move |_| close.set(None)))],
+            );
+        }
+        let message = if then.is_empty() {
+            "Built on this computer from the AUR. Read what changed before you go on."
+        } else {
+            "The rest updates first. Then these are built from the AUR as you see them here."
+        };
+        let mut body = vec![isle_ui::alert_text(&title, message)];
+        body.extend(self.package_list(plan));
+        if let Some(n) = &plan.note {
+            body.push(warning(theme, n));
+        }
+        body.push(self.scripts(&plan.scripts));
+        let flagged = plan.scripts.iter().flat_map(|s| &s.flags).filter(|f| f.level >= Level::Look).count();
+        let label = match (then.is_empty(), flagged) {
+            (false, _) => "Update Everything",
+            (true, 0) => "Update",
+            (true, _) => "Update Anyway",
+        };
+        let mut parts: std::collections::VecDeque<String> = then.iter().cloned().collect();
+        parts.push_back(plan.run_part(update_part(names)));
+        let ctx = self.clone();
+        isle_ui::sheet(
+            640.,
+            body,
+            vec![
+                cancel,
+                (
+                    label.into(),
+                    EventHandler::new(move |_| {
+                        let (mut s, mut r) = (ctx.sheet, ctx.reviewing);
+                        s.set(None);
+                        r.set(None);
+                        let mut parts = parts.clone();
+                        if let Some(first) = parts.pop_front() {
+                            *ctx.queue.borrow_mut() = parts;
+                            ctx.ask(Ask::Install(first));
+                        }
+                    }),
+                ),
+            ],
+        )
+    }
+
     /// An AUR package's scripts in Get's sheet: each with what was flagged in it and Show,
     /// which opens it with those lines marked and why.
     fn scripts(&self, scripts: &[plan::Script]) -> Element {
@@ -1438,7 +1761,22 @@ impl Ctx {
         let mut out = rect().width(Size::fill()).spacing(t.space_xs);
         for script in scripts {
             let shown = open.as_deref() == Some(script.name.as_str());
-            let flagged = script.flags.len();
+            let count = |level: Level| script.flags.iter().filter(|f| f.level == level).count();
+            let (harm, look, notes) = (count(Level::Danger), count(Level::Look), count(Level::Note));
+            let worst = script.flags.iter().map(|f| f.level).max();
+            let mut said = Vec::new();
+            if harm > 0 {
+                said.push(if harm == 1 { "1 line that can do harm".to_string() } else { format!("{harm} lines that can do harm") });
+            }
+            if look > 0 {
+                said.push(if look == 1 { "1 line to look at".to_string() } else { format!("{look} lines to look at") });
+            }
+            if notes > 0 {
+                said.push(if notes == 1 { "1 note".to_string() } else { format!("{notes} notes") });
+            }
+            if said.is_empty() {
+                said.push("nothing unusual".into());
+            }
             let mut reviewing = self.reviewing;
             let name = script.name.clone();
             out = out.child(
@@ -1448,20 +1786,17 @@ impl Ctx {
                     .content(Content::flex())
                     .cross_align(Alignment::Center)
                     .spacing(t.space_s)
-                    .child(Glyph::new(
-                        if flagged > 0 { "warning" } else { "check-circle" },
-                        t.size_glyph_small,
-                        colour(if flagged > 0 { t.colour_warn } else { t.colour_ok }),
-                    ))
+                    .child(match worst {
+                        Some(Level::Danger) => Glyph::new("warning", t.size_glyph_small, colour(t.colour_danger)),
+                        Some(Level::Look) => Glyph::new("warning", t.size_glyph_small, colour(t.colour_warn)),
+                        Some(Level::Note) => Glyph::new("info", t.size_glyph_small, colour(t.colour_text_2)),
+                        None => Glyph::new("check-circle", t.size_glyph_small, colour(t.colour_ok)),
+                    })
                     .child(rect().width(Size::flex(1.)).child(text::line(
                         theme,
                         text::Style::Callout,
                         colour(t.colour_text),
-                        match flagged {
-                            0 => format!("{} · nothing unusual", script.name),
-                            1 => format!("{} · 1 line to look at", script.name),
-                            n => format!("{} · {n} lines to look at", script.name),
-                        },
+                        format!("{} · {}", script.name, said.join(" · ")),
                     )))
                     .child(
                         Button::new(if shown { "Hide" } else { "Show" })
@@ -1477,7 +1812,8 @@ impl Ctx {
                     .lines()
                     .enumerate()
                     .map(|(i, l)| {
-                        let flag = script.flags.iter().find(|f| f.line == i + 1);
+                        let here: Vec<&plan::Flag> = script.flags.iter().filter(|f| f.line == i + 1).collect();
+                        let level = here.iter().map(|f| f.level).max();
                         let code = label()
                             .font_family("JetBrains Mono")
                             .font_size(text::metrics(theme, text::Style::Footnote).0)
@@ -1487,11 +1823,21 @@ impl Ctx {
                         rect()
                             .width(Size::fill())
                             .padding((0., t.space_xs))
-                            .maybe(flag.is_some(), |el| el.background(colour(t.colour_warn).with_a(48)))
+                            .maybe(level.is_some(), |el| {
+                                el.background(match level {
+                                    Some(Level::Danger) => colour(t.colour_danger).with_a(56),
+                                    Some(Level::Look) => colour(t.colour_warn).with_a(48),
+                                    _ => colour(t.colour_fill_strong),
+                                })
+                            })
                             .child(code)
-                            .maybe_child(flag.map(|f| {
-                                text::line(theme, text::Style::Footnote, colour(t.colour_warn_text), format!("      {}", f.why))
-                                    .into_element()
+                            .children(here.iter().map(|f| {
+                                let ink = match f.level {
+                                    Level::Danger => t.colour_danger_text,
+                                    Level::Look => t.colour_warn_text,
+                                    Level::Note => t.colour_text_2,
+                                };
+                                text::line(theme, text::Style::Footnote, colour(ink), format!("      {}", f.why)).into_element()
                             }))
                             .into_element()
                     })
@@ -1632,6 +1978,8 @@ mod tests {
             developer: None,
             version: None,
             aur: None,
+            app: true,
+            verified: false,
         }
     }
 
@@ -1662,6 +2010,23 @@ mod tests {
             ..Default::default()
         });
         assert!(!straight(&o, &more, false));
+    }
+
+    #[test]
+    fn the_aur_s_package_named_as_typed_comes_first_then_the_order_asked() {
+        let aur = |name: &str, votes: u64, popularity: f64, last_modified: u64| Offer {
+            aur: Some(isle_catalog::catalogue::AurFacts { votes, popularity, last_modified, ..Default::default() }),
+            ..offer(Kind::Aur, name, name)
+        };
+        let (exact, voted, recent) = (aur("paru", 1, 0.1, 1), aur("paru-bin", 900, 2.0, 5), aur("paru-git", 50, 9.0, 9));
+        let order = |by| {
+            let mut l = vec![&recent, &voted, &exact];
+            sort_aur(&mut l, "paru", by);
+            l.iter().map(|o| o.install.as_str()).collect::<Vec<_>>()
+        };
+        assert_eq!(order(AurSort::Votes), ["paru", "paru-bin", "paru-git"]);
+        assert_eq!(order(AurSort::Popularity), ["paru", "paru-git", "paru-bin"]);
+        assert_eq!(order(AurSort::Updated), ["paru", "paru-git", "paru-bin"]);
     }
 
     #[test]

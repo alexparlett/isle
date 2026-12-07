@@ -4532,6 +4532,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "tar",
  "thiserror 2.0.21",
  "tokio",
 ]
@@ -5102,6 +5103,7 @@ dependencies = [
  "isle-tokens",
  "isle-ui",
  "isle-updates",
+ "regex",
  "reqwest",
  "serde",
  "serde_json",

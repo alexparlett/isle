@@ -99,6 +99,7 @@ async fn start(name: &str, owed: bool) -> Isle {
                     dir.join("bin/checkupdates").display().to_string(),
                 ),
                 ("ISLE_CLI".into(), cli.display().to_string()),
+                ("ISLE_AUR_CHECKOUTS".into(), dir.join("aur").display().to_string()),
                 ("ISLE_UPDATE_DIRECT".into(), "1".into()),
                 (
                     "ISLE_UPDATES_ROOT".into(),
@@ -245,6 +246,68 @@ async fn with_isle_up_to_date_the_run_is_pacman_alone() {
     wait_until(|| async { state(&isle).await == "Done" }).await;
     let ran = std::fs::read_to_string(isle.dir.join("bin/ran")).unwrap();
     assert_eq!(ran.trim(), "pacman -Syu --noconfirm --noprogressbar");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_aur_builds_only_the_checkouts_store_reviewed() {
+    let isle = start("updates-aur", false).await;
+    let updates = UpdatesProxy::new(&isle.bus).await.unwrap();
+    // Nothing waits in the repositories, so the AUR may build.
+    script(&isle.dir.join("bin/checkupdates"), "#!/bin/sh\nexit 2\n");
+    std::fs::write(isle.dir.join("bin/mode"), "ok").unwrap();
+    updates.check().await.unwrap();
+    assert_eq!(
+        updates.install("aur:xremap-hypr-bin").await.unwrap(),
+        "Review it in Store first: packages from the AUR are built only as reviewed there."
+    );
+
+    let checkout = isle.dir.join("aur/xremap-hypr-bin");
+    std::fs::create_dir_all(&checkout).unwrap();
+    let git = |args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .args(args)
+            .current_dir(&checkout)
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@t")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@t")
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    };
+    git(&["init", "-q"]);
+    std::fs::write(checkout.join("PKGBUILD"), "pkgname=xremap-hypr-bin\n").unwrap();
+    std::fs::write(checkout.join(".SRCINFO"), "pkgbase = xremap-hypr-bin\n\npkgname = xremap-hypr-bin\n").unwrap();
+    git(&["add", "."]);
+    git(&["commit", "-qm", "one"]);
+    let commit = git(&["rev-parse", "HEAD"]);
+
+    let part = format!("aur:xremap-hypr-bin;xremap-hypr-bin={commit}");
+    assert_eq!(updates.install(&part).await.unwrap(), "");
+    wait_until(|| async { state(&isle).await == "Done" }).await;
+    let ran = std::fs::read_to_string(isle.dir.join("bin/ran")).unwrap();
+    assert_eq!(
+        ran.trim(),
+        "paru -S --mode=pkgbuilds --noconfirm --skipreview --noprogressbar --sudo pkexec \
+         --aururl http://127.0.0.1:1 --aurrpcurl http://127.0.0.1:1/rpc isle-reviewed/xremap-hypr-bin"
+    );
+    // paru builds from copies of the reviewed checkouts, named in its config.
+    let build = isle.dir.join("aur-build");
+    assert!(build.join("repo/xremap-hypr-bin/PKGBUILD").is_file());
+    assert!(std::fs::read_to_string(build.join("paru.conf")).unwrap().starts_with("[isle-reviewed]"));
+    wait_until(|| async { note(&isle, "xremap-hypr-bin was updated").await.is_some() }).await;
+
+    // A commit the checkout doesn't have is never built.
+    std::fs::remove_file(isle.dir.join("bin/ran")).unwrap();
+    let part = format!("aur:xremap-hypr-bin;xremap-hypr-bin={}", "0".repeat(40));
+    assert_eq!(updates.install(&part).await.unwrap(), "");
+    wait_until(|| async { state(&isle).await == "Failed" }).await;
+    assert_eq!(
+        status(&isle).await["progress"]["reason"],
+        "xremap-hypr-bin wasn't reviewed in Store at this version."
+    );
+    assert!(!isle.dir.join("bin/ran").exists());
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -636,7 +636,29 @@ fn update_run(part: &str) -> ExitCode {
     };
     let tools = isle_updates::Tools::from_env();
     let mut envs = Vec::new();
-    if tools.paru.is_some() && (part.builds_isle() || matches!(part, isle_updates::Part::Aur(_))) {
+    let progress = isle_updates::progress_path();
+    let mut targets = Vec::new();
+    if let Some(pins) = part.aur_pins() {
+        use isle_updates::aur;
+        let root = std::env::var_os("ISLE_UPDATES_ROOT").map_or_else(|| "/".into(), std::path::PathBuf::from);
+        let checkouts = aur::checkouts();
+        let prepared = aur::check_out(&checkouts, pins).and_then(|dirs| {
+            let conf = aur::prepare(&checkouts.with_file_name("aur-build"), &dirs)?;
+            Ok((conf, dirs))
+        });
+        match prepared {
+            Ok((conf, dirs)) => {
+                targets = aur::targets(part.aur_target(), &dirs, |n| isle_updates::installed_version(&root, n).is_some());
+                if targets.is_empty() {
+                    let why = "None of the packages reviewed for this run is installed.";
+                    return ExitCode::from(isle_updates::fail(&progress, &part.word(), why) as u8);
+                }
+                envs.push(("PARU_CONF".into(), conf.into_os_string()));
+            }
+            Err(why) => return ExitCode::from(isle_updates::fail(&progress, &part.word(), &why) as u8),
+        }
+    }
+    if tools.paru.is_some() && part.builds_isle() {
         let dir = home("XDG_CACHE_HOME", ".cache").join("isle/updates");
         // The branch's own PKGBUILD, so an app added since this Isle was built is built too;
         // this Isle's copy when the branch cannot be reached.
@@ -653,12 +675,7 @@ fn update_run(part: &str) -> ExitCode {
             Err(err) => eprintln!("isle: paru's config for Isle: {err}"),
         }
     }
-    let code = isle_updates::run(
-        &tools.run_argv(&part),
-        &envs,
-        &isle_updates::progress_path(),
-        &part.word(),
-    );
+    let code = isle_updates::run(&tools.run_argv(&part, &targets), &envs, &progress, &part.word());
     ExitCode::from(code.clamp(0, 255) as u8)
 }
 
@@ -672,6 +689,9 @@ fn print_update_status(status: &str) {
             p["to"].as_str().unwrap_or_default(),
             p["source"].as_str().unwrap_or_default()
         );
+    }
+    if let Some(body) = s["notice"]["body"].as_str() {
+        println!("\nCachyOS's update notice, accepted by the next system update:\n{body}\n");
     }
     if let Some(e) = s["check_error"].as_str() {
         println!("Couldn't check for updates: {e}");

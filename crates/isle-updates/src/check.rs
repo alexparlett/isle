@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 
 use crate::ISLE_PACKAGE;
+use crate::aur::{self, Pin};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Source {
@@ -33,17 +34,27 @@ pub struct Check {
     pub system: crate::System,
     /// Seconds since the epoch.
     pub checked_at: u64,
+    /// CachyOS's update notice not yet accepted, shown before the system updates.
+    #[serde(default)]
+    pub notice: Option<crate::notice::Notice>,
+    /// The notice could not be read, so one may be waiting unseen.
+    #[serde(default)]
+    pub notice_failed: bool,
+    /// Updates `IgnorePkg` holds back, which no run installs (B196).
+    #[serde(default)]
+    pub held: Vec<Pending>,
 }
 
 /// What a run updates: the repositories, Isle's own build, or both in one run, for Software
-/// Update; a Flathub app or all of them, an AUR package or all of them, for Store.
+/// Update; a Flathub app or all of them, an AUR package or all of them, for Store. An AUR part
+/// carries the commits Store reviewed, which are all it builds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Part {
     System,
     Isle,
     Both,
     Flathub(Option<String>),
-    Aur(Option<String>),
+    Aur(Option<String>, Vec<Pin>),
     /// Get: an app from a catalogue (`cachyos`, `flathub`, `aur`), the repositories' with
     /// their updates when any are waiting, since installing against a stale system is a
     /// partial upgrade.
@@ -51,6 +62,9 @@ pub enum Part {
         catalogue: String,
         id: String,
         with_updates: bool,
+        /// Removes the installed packages it conflicts with, which Store showed.
+        replace: bool,
+        pins: Vec<Pin>,
     },
     /// Remove: a package with what only it needed, or a Flatpak app.
     Remove { catalogue: String, id: String },
@@ -60,8 +74,16 @@ pub enum Part {
 
 impl Part {
     /// `system`, `isle`, `both`, `flathub[:<app id>]`, `aur[:<package>]`,
-    /// `install:<catalogue>[+updates]:<id>`, `remove:<catalogue>:<id>` or `appimage:<path>`.
+    /// `install:<catalogue>[+updates][+replace]:<id>`, `remove:<catalogue>:<id>` or `appimage:<path>`;
+    /// an AUR part ends `;<base>=<commit>,…`, dependencies first.
     pub fn parse(word: &str) -> Option<Part> {
+        let (word, pins) = match word.split_once(';') {
+            Some((w, pins)) if w == "aur" || w.starts_with("aur:") || w.starts_with("install:aur:") => {
+                (w, aur::parse_pins(pins)?)
+            }
+            Some(_) => return None,
+            None => (word, Vec::new()),
+        };
         let (kind, one) = match word.split_once(':') {
             Some((k, one)) if !one.is_empty() => (k, Some(one.to_string())),
             _ => (word, None),
@@ -79,18 +101,22 @@ impl Part {
         }
         if kind == "install" {
             let (catalogue, id) = one?.split_once(':').map(|(c, i)| (c.to_string(), i.to_string()))?;
+            let (catalogue, replace) = match catalogue.strip_suffix("+replace") {
+                Some(c) => (c.to_string(), true),
+                None => (catalogue, false),
+            };
             let (catalogue, with_updates) = match catalogue.strip_suffix("+updates") {
                 Some(c) => (c.to_string(), true),
                 None => (catalogue, false),
             };
-            return (!id.is_empty()).then_some(Part::Install { catalogue, id, with_updates });
+            return (!id.is_empty()).then_some(Part::Install { catalogue, id, with_updates, replace, pins });
         }
         match (kind, one) {
             ("system", None) => Some(Part::System),
             ("isle", None) => Some(Part::Isle),
             ("both", None) => Some(Part::Both),
             ("flathub", one) => Some(Part::Flathub(one)),
-            ("aur", one) => Some(Part::Aur(one)),
+            ("aur", one) => Some(Part::Aur(one, pins)),
             _ => None,
         }
     }
@@ -102,11 +128,13 @@ impl Part {
             Part::Both => "both".into(),
             Part::Flathub(None) => "flathub".into(),
             Part::Flathub(Some(id)) => format!("flathub:{id}"),
-            Part::Aur(None) => "aur".into(),
-            Part::Aur(Some(name)) => format!("aur:{name}"),
-            Part::Install { catalogue, id, with_updates } => format!(
-                "install:{catalogue}{}:{id}",
-                if *with_updates { "+updates" } else { "" }
+            Part::Aur(None, pins) => format!("aur{}", pinned(pins)),
+            Part::Aur(Some(name), pins) => format!("aur:{name}{}", pinned(pins)),
+            Part::Install { catalogue, id, with_updates, replace, pins } => format!(
+                "install:{catalogue}{}{}:{id}{}",
+                if *with_updates { "+updates" } else { "" },
+                if *replace { "+replace" } else { "" },
+                pinned(pins)
             ),
             Part::Remove { catalogue, id } => format!("remove:{catalogue}:{id}"),
             Part::AppImage(path) => format!("appimage:{path}"),
@@ -117,6 +145,34 @@ impl Part {
     pub fn builds_isle(&self) -> bool {
         matches!(self, Part::Isle | Part::Both)
     }
+
+    /// The reviewed checkouts an AUR part builds; `None` for every other part.
+    pub fn aur_pins(&self) -> Option<&[Pin]> {
+        match self {
+            Part::Aur(_, pins) => Some(pins),
+            Part::Install { catalogue, pins, .. } if catalogue == "aur" => Some(pins),
+            _ => None,
+        }
+    }
+
+    /// The AUR package a run names, if it names one.
+    pub fn aur_target(&self) -> Option<&str> {
+        match self {
+            Part::Aur(name, _) => name.as_deref(),
+            Part::Install { catalogue, id, .. } if catalogue == "aur" => Some(id),
+            _ => None,
+        }
+    }
+
+    /// The word without its pins: what Store matches a run against.
+    pub fn bare_word(&self) -> String {
+        let w = self.word();
+        w.split_once(';').map_or(w.clone(), |(bare, _)| bare.to_string())
+    }
+}
+
+fn pinned(pins: &[Pin]) -> String {
+    if pins.is_empty() { String::new() } else { format!(";{}", aur::pins_word(pins)) }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -146,6 +202,43 @@ pub fn parse_updates(text: &str, source: Source) -> Vec<Pending> {
         .collect()
 }
 
+/// `pacman.conf`'s `IgnorePkg` patterns.
+pub fn ignore_patterns(pacman_conf: &str) -> Vec<String> {
+    pacman_conf
+        .lines()
+        .filter_map(|l| l.split('#').next()?.split_once('='))
+        .filter(|(k, _)| k.trim() == "IgnorePkg")
+        .flat_map(|(_, v)| v.split_whitespace().map(str::to_owned))
+        .collect()
+}
+
+/// Whether `name` matches a pacman glob: `*` any run, `?` any one character.
+pub fn glob(pattern: &str, name: &str) -> bool {
+    fn go(p: &[u8], n: &[u8]) -> bool {
+        match (p.first(), n.first()) {
+            (None, None) => true,
+            (Some(b'*'), _) => go(&p[1..], n) || (!n.is_empty() && go(p, &n[1..])),
+            (Some(b'?'), Some(_)) => go(&p[1..], &n[1..]),
+            (Some(a), Some(b)) if a == b => go(&p[1..], &n[1..]),
+            _ => false,
+        }
+    }
+    go(pattern.as_bytes(), name.as_bytes())
+}
+
+/// Splits `pending` into what may be installed and what `IgnorePkg` holds back: a line pacman
+/// or paru marks `[ignored]`, or a name the patterns match.
+pub fn hold_back(text: &str, source: Source, patterns: &[String]) -> (Vec<Pending>, Vec<Pending>) {
+    let marked: Vec<String> = text
+        .lines()
+        .filter(|l| l.contains("[ignored]"))
+        .filter_map(|l| l.split_whitespace().next().map(str::to_owned))
+        .collect();
+    parse_updates(text, source)
+        .into_iter()
+        .partition(|p| !marked.contains(&p.name) && !patterns.iter().any(|g| glob(g, &p.name)))
+}
+
 /// The commit `git ls-remote` names for `refs/heads/<branch>`, or for HEAD without a branch.
 pub fn parse_ls_remote(text: &str, branch: Option<&str>) -> Option<String> {
     let want = branch.map_or("HEAD".to_string(), |b| format!("refs/heads/{b}"));
@@ -156,7 +249,7 @@ pub fn parse_ls_remote(text: &str, branch: Option<&str>) -> Option<String> {
 }
 
 /// The version of an installed package, from pacman's local database without running pacman.
-pub(crate) fn installed_version(root: &Path, package: &str) -> Option<String> {
+pub fn installed_version(root: &Path, package: &str) -> Option<String> {
     let prefix = format!("{package}-");
     std::fs::read_dir(root.join("var/lib/pacman/local"))
         .ok()?
@@ -240,8 +333,9 @@ impl Tools {
     /// The run. The system is `pacman -Syu` through pkexec. Isle's build is paru in PKGBUILD
     /// mode, naming Isle's package, which paru rebuilds only when named until it has installed
     /// it once; both together are one paru in repository and PKGBUILD mode, so one process asks
-    /// once and the AUR is never looked at. Without paru, Isle cannot be built.
-    pub fn run_argv(&self, part: &Part) -> Vec<std::ffi::OsString> {
+    /// once and the AUR is never looked at. Without paru, Isle cannot be built. An AUR part
+    /// installs `aur_targets` from the repository of what was reviewed.
+    pub fn run_argv(&self, part: &Part, aur_targets: &[String]) -> Vec<std::ffi::OsString> {
         const PARU: [&str; 5] = [
             "--noconfirm",
             "--skipreview",
@@ -261,6 +355,9 @@ impl Tools {
                 .unwrap_or_else(|| "paru".into())
                 .into_os_string()
         };
+        if part.aur_pins().is_some() {
+            return aur::build_argv(paru(), aur_targets);
+        }
         let (first, words): (std::ffi::OsString, Vec<&str>) = match (&self.paru, part) {
             (_, Part::Flathub(one)) => (
                 flatpak(),
@@ -270,7 +367,6 @@ impl Tools {
                 ]
                 .concat(),
             ),
-            (_, Part::Aur(None)) => (paru(), [&["-Sua", "--mode=a"][..], &PARU].concat()),
             (_, Part::AppImage(path)) => (
                 appimage_tool()
                     .map_or_else(|| "appimageupdatetool".into(), PathBuf::into_os_string),
@@ -292,7 +388,7 @@ impl Tools {
                     ),
                 },
             },
-            (_, Part::Install { catalogue, id, with_updates }) => match catalogue.as_str() {
+            (_, Part::Install { catalogue, id, with_updates, replace, .. }) => match catalogue.as_str() {
                 "flathub" => (
                     flatpak(),
                     vec![
@@ -304,27 +400,17 @@ impl Tools {
                         id.as_str(),
                     ],
                 ),
-                // `-a` takes the target alone from the AUR; its dependencies come from the
-                // repositories where they are.
-                "aur" => (paru(), [&["-S", "-a"][..], &PARU, &[id.as_str()]].concat()),
                 _ => {
                     let sync = if *with_updates { "-Syu" } else { "-S" };
+                    // pacman's answer to removing a conflicting package turned to yes.
+                    let ask: &[&str] = if *replace { &["--ask=4"] } else { &[] };
+                    let words = [&[sync, "--needed", "--noconfirm", "--noprogressbar"][..], ask, &[id.as_str()]].concat();
                     match &self.pacman {
-                        Some(pacman) => (
-                            pacman.clone().into_os_string(),
-                            vec![sync, "--needed", "--noconfirm", "--noprogressbar", id.as_str()],
-                        ),
-                        None => (
-                            "pkexec".into(),
-                            vec!["pacman", sync, "--needed", "--noconfirm", "--noprogressbar", id.as_str()],
-                        ),
+                        Some(pacman) => (pacman.clone().into_os_string(), words),
+                        None => ("pkexec".into(), [&["pacman"][..], &words].concat()),
                     }
                 }
             },
-            (_, Part::Aur(Some(name))) => (
-                paru(),
-                [&["-S", "--mode=a"][..], &PARU, &[name.as_str()]].concat(),
-            ),
             (Some(paru), Part::Both) => (
                 paru.clone().into_os_string(),
                 [&["-Syu", "--mode=rp"][..], &PARU, &[ISLE_PACKAGE]].concat(),
@@ -421,10 +507,23 @@ pub async fn check(tools: &Tools, now: u64) -> Result<Check, CheckError> {
     if !matches!(out.status.code(), Some(0 | 2)) {
         return Err(CheckError::Failed(reason(&out)));
     }
-    let mut pending = parse_updates(&String::from_utf8_lossy(&out.stdout), Source::Repositories);
-
     let root =
         std::env::var_os("ISLE_UPDATES_ROOT").map_or_else(|| PathBuf::from("/"), PathBuf::from);
+    let conf = std::fs::read_to_string(root.join("etc/pacman.conf")).unwrap_or_default();
+    let patterns = ignore_patterns(&conf);
+    let (mut pending, mut held) =
+        hold_back(&String::from_utf8_lossy(&out.stdout), Source::Repositories, &patterns);
+    // checkupdates drops what IgnorePkg holds; its copy of the databases still lists it.
+    if !patterns.is_empty() {
+        let db = std::env::var_os("CHECKUPDATES_DB").map(PathBuf::from).unwrap_or_else(|| {
+            let tmp = std::env::var_os("TMPDIR").map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
+            tmp.join(format!("checkup-db-{}", unsafe { libc::getuid() }))
+        });
+        if let Ok(out) = output("pacman", &["-Qu", "--dbpath", &db.to_string_lossy()]).await {
+            let (_, ignored) = hold_back(&String::from_utf8_lossy(&out.stdout), Source::Repositories, &patterns);
+            held.extend(ignored);
+        }
+    }
     // Only paru can build Isle, so without it Isle's commit is not looked at.
     if tools.paru.is_some()
         && let Some(isle) = isle_update(&root).await?
@@ -444,18 +543,53 @@ pub async fn check(tools: &Tools, now: u64) -> Result<Check, CheckError> {
         {
             return Err(CheckError::Failed(reason(&out)));
         }
-        pending.extend(
-            parse_updates(&text, Source::Aur)
-                .into_iter()
-                .filter(|p| p.name != ISLE_PACKAGE),
-        );
+        let (aur, aur_held) = hold_back(&text, Source::Aur, &patterns);
+        pending.extend(aur.into_iter().filter(|p| p.name != ISLE_PACKAGE));
+        held.extend(aur_held);
+        // paru -Qua compares the AUR's versions, which a -git package's new commits don't move.
+        let foreign = output("pacman", &["-Qm"]).await?;
+        let installed: Vec<(String, String)> = String::from_utf8_lossy(&foreign.stdout)
+            .lines()
+            .filter_map(|l| l.split_once(' ').map(|(n, v)| (n.to_owned(), v.trim().to_owned())))
+            .collect();
+        let listed: Vec<String> = pending.iter().chain(&held).map(|p| p.name.clone()).collect();
+        let (devel, devel_held): (Vec<Pending>, Vec<Pending>) = crate::devel::updates(&root, &installed, &listed)
+            .await
+            .into_iter()
+            .partition(|p| !patterns.iter().any(|g| glob(g, &p.name)));
+        pending.extend(devel);
+        held.extend(devel_held);
     }
     let system = crate::system::summarise(&root, &pending);
+    let waiting = pending.iter().any(|p| p.source == Source::Repositories);
+    let (notice, notice_failed) = if waiting && crate::notice::applies(&conf) {
+        match notice_answer().await {
+            Some(answer) => (crate::notice::pending(answer, &crate::notice::seen(&root)), false),
+            None => (None, true),
+        }
+    } else {
+        (None, false)
+    };
     Ok(Check {
         pending,
         system,
         checked_at: now,
+        notice,
+        notice_failed,
+        held,
     })
+}
+
+/// CachyOS's notice server's answer, from `ISLE_UPDATE_NOTICE_URL` in tests; `None` when it
+/// gave none that could be read.
+async fn notice_answer() -> Option<Option<crate::notice::Notice>> {
+    let url = std::env::var("ISLE_UPDATE_NOTICE_URL").unwrap_or_else(|_| crate::notice::URL.into());
+    let out = output("curl", &["-sS", "-m", "10", "--max-filesize", "65536", "-w", "\n%{http_code}", &url])
+        .await
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let (body, status) = text.rsplit_once('\n')?;
+    crate::notice::parse(status.trim().parse().ok()?, body)
 }
 
 /// Flathub's apps with a newer build: `remote-ls --updates` gives the new version, `list` the
@@ -684,15 +818,36 @@ mod tests {
             "aur:xremap-hypr-bin",
             "install:cachyos:krita",
             "install:cachyos+updates:krita",
+            "install:cachyos+updates+replace:wine-staging",
             "install:flathub:com.obsproject.Studio",
             "install:aur:obs-vkcapture",
             "remove:cachyos:krita",
             "remove:flathub:com.obsproject.Studio",
             "appimage:/home/u/Applications/Obsidian.AppImage",
+            "aur;libfoo=0123456789abcdef0123456789abcdef01234567",
+            "aur:obs-vkcapture;obs-vkcapture=0123456789abcdef0123456789abcdef01234567",
+            "install:aur:obs-vkcapture;libfoo=0123456789abcdef0123456789abcdef01234567,obs-vkcapture=89abcdef0123456789abcdef0123456789abcdef",
         ] {
             assert_eq!(Part::parse(w).unwrap().word(), w);
         }
         assert_eq!(Part::parse("nothing"), None);
+        // Only an AUR part carries pins, and only whole ones.
+        assert_eq!(Part::parse("system;libfoo=0123456789abcdef0123456789abcdef01234567"), None);
+        assert_eq!(Part::parse("aur:x;libfoo=0123"), None);
+        let part = Part::parse("install:aur:x;x=0123456789abcdef0123456789abcdef01234567").unwrap();
+        assert_eq!(part.bare_word(), "install:aur:x");
+        assert_eq!(part.aur_pins().map(<[Pin]>::len), Some(1));
+        assert_eq!(Part::parse("install:aur:x").unwrap().aur_pins(), Some(&[][..]));
+        assert_eq!(Part::parse("install:cachyos:krita").unwrap().aur_pins(), None);
+        let tools = Tools { checkupdates: "c".into(), pacman: None, paru: None, flatpak: None };
+        let argv = |w: &str| -> Vec<String> {
+            tools.run_argv(&Part::parse(w).unwrap(), &[]).iter().map(|a| a.to_string_lossy().into_owned()).collect()
+        };
+        assert_eq!(
+            argv("install:cachyos+replace:wine-staging"),
+            ["pkexec", "pacman", "-S", "--needed", "--noconfirm", "--noprogressbar", "--ask=4", "wine-staging"]
+        );
+        assert!(!argv("install:cachyos:krita").contains(&"--ask=4".to_string()));
     }
 
     #[test]
@@ -713,6 +868,18 @@ mod tests {
         );
         assert_eq!(parse_ls_remote(text, None).as_deref(), Some("aaa"));
         assert_eq!(parse_ls_remote(text, Some("gone")), None);
+    }
+
+    #[test]
+    fn what_ignore_pkg_holds_back() {
+        let conf = "[options]\nIgnorePkg = linux-cachyos nvidia-*  # pinned\n#IgnorePkg = nope\nIgnorePkg=mesa\n";
+        let patterns = ignore_patterns(conf);
+        assert_eq!(patterns, ["linux-cachyos", "nvidia-*", "mesa"]);
+        assert!(glob("nvidia-*", "nvidia-utils") && glob("lib?", "libx") && !glob("nvidia-*", "nvidia"));
+        let text = "glibc 2.44-1 -> 2.44-2\nnvidia-utils 1 -> 2\nfoo-git r1 -> r2 [ignored]\n";
+        let (go, held) = hold_back(text, Source::Aur, &patterns);
+        assert_eq!(go.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["glibc"]);
+        assert_eq!(held.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["nvidia-utils", "foo-git"]);
     }
 
     #[test]

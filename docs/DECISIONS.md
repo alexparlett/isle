@@ -2224,3 +2224,140 @@ not; Add to agent decrypts in process and sends `ADD_IDENTITY`, so no
 as `ssh-keygen` does, 0600 in a 0700 folder; Delete moves the pair to the
 Trash with Undo, out of the agent first. Rejected: `ssh-add` and
 `ssh-keygen` as processes.
+
+**B189 · An AUR build is of the commits Store showed.** Chosen 2026-12-07,
+revising B147's review, from a read of CachyOS's Package Installer since
+its preview. B147 read the PKGBUILD from the AUR's web view and then let
+paru fetch its own copy, so a push between the two went in unseen, an
+AUR-only dependency was built unread, and updates (`paru -Sua`) were never
+read at all. Store now keeps a git checkout of each package base it
+reviews in `~/.cache/isle/store/aur/<base>`, fetches into it without
+touching the work tree, and reads the files at the fetched commit: the
+`.SRCINFO` for what the package needs, and the PKGBUILD, its install
+scripts and the scripts it ships for the sheet. Each AUR package it
+needs, by name or by what it provides, is fetched and read the same way;
+one neither the repositories nor the AUR has refuses Get, naming it. An
+update shows what changed since the installed version (the commit whose
+`.SRCINFO` gives that version), flagged on the lines it adds, or the
+scripts whole when the history lacks that version; Update All and Update
+Everything review every AUR package in one sheet first. The run's part
+carries the pins, `;<base>=<commit>,…` dependencies first; the compositor
+refuses an AUR part without them, the run checks each checkout out at its
+commit (one it lacks fails the run before paru starts) and copies them,
+without `.git`, into a PKGBUILD repository of its own, `isle-reviewed`
+(paru does not follow a linked folder). paru installs the packages the
+run names from that repository alone (`-S --mode=pkgbuilds`), so what
+they need is built from it and marked as a dependency, with the AUR's
+addresses pointed at nothing, so it cannot fetch a recipe nobody read.
+An update names the pinned packages already installed. git runs with no
+hooks or filters. Rejected: walking one sheet per package through
+Update All, and keeping the pins in a file beside the checkouts, which
+would let any later run build whatever was last reviewed.
+Rejected: `paru -B -i` on the folders, which installs every package
+explicitly and every package of a split base; `git archive` into the
+repository, which expands `export-subst` from the commit message, text
+the review never showed.
+
+**B190 · CachyOS's update notice is read before the system updates.**
+Chosen 2026-12-07, from CachyOS's Package Installer. CachyOS's pacman asks
+the user to accept a notice (`iso-stats.cachyos.org/api/v2/last_update_notice`)
+before a system update and keeps the accepted id in
+`/var/lib/pacman/local/CACHY_UPDATE_NOTICE`; under `--noconfirm` it is
+accepted unread. Where `pacman.conf` has a `cachyos` repository, the check
+fetches it (10 s, 64 KiB) whenever the repositories have updates and puts
+an unaccepted one in the status. Store shows it on a sheet before any run
+that updates the system (Update, Update Everything, Get with updates),
+and Get's sheet repeats it; `isle update status` prints it. A notice that
+cannot be read is said, not treated as none.
+
+**B191 · A script's lines are flagged by what they can do.** Chosen
+2026-12-07, revising B147's flags. The review flags lines at three
+levels: harm (piping a download into a shell, decoding into one, a
+reverse shell, reading credentials, `rm -rf` of `/` or home), look
+(downloads, network connections, root, writes outside the package,
+autostart, services, setuid, TLS checks off, `eval`) and note (an inline
+script, an unpinned VCS source, weak checksums only). Rules run on
+whole commands, not words, so `curl` on a comment line or in a variable name is
+not a download. A PKGBUILD's sources are flagged too: a bare IP or
+throwaway host, a remote file with no checksum or `SKIP`. The AUR record
+is a script of its own: orphaned or less than 30 days old is look, adopted
+is a note. Install Anyway follows harm and look; notes only inform.
+
+**B192 · A `-git` package's update is its source's newest commit.**
+Chosen 2026-12-07, from CachyOS's Package Installer (#106). The AUR's
+version of a VCS package moves only when someone pushes, so `paru -Qua`
+never lists one whose source moved on. The check reads each installed
+`-git` package's `.SRCINFO` from the AUR (by its base), takes its first
+git source and the branch it follows (none when it is pinned to a tag or
+commit), and lists it when `git ls-remote` gives a commit the installed
+version (`r<n>.g<hash>` or `r<n>.<hash>`) was not built from, as "latest
+commit <hash>". Isle's own package is left to Software Update. Rejected:
+paru's `--devel`, which keeps its own database of what it last built.
+
+**B193 · Get says what it removes.** Chosen 2026-12-07, from CachyOS's
+Package Installer (#215). pacman asks before removing an installed package
+a new one conflicts with and `--noconfirm` answers no, so Get of, say,
+`gvim` over `vim` failed. Store reads the conflicts and provides of what
+it installs (`pacman -Si`) against the local database, both ways; the
+sheet says "It removes vim, which can't be installed alongside gvim", Get
+never goes straight through, and the part gains `+replace`, which adds
+`--ask=4` to that run's pacman alone. A conflict with a package the
+system needs refuses Get. An AUR package that would replace one is
+refused, naming it: its build runs through paru, which gives no such
+answer.
+
+**B194 · Discover and Browse are the system's; Flathub and the AUR have
+pages of their own.** Chosen 2026-12-07 by the owner, revising P14e's
+choice 4 and 14e.5, after CachyOS's Package Installer, which keeps each
+source to its own page. Discover's features and Browse's categories hold
+only apps from the system's repositories, so an app is listed once and
+who stands behind it is plain from where it is found. The sidebar's
+Catalogues are Flathub, the AUR and AppImages; System's page went, since
+Discover and Browse are it. Flathub's page is like the AUR's: how to set
+it up when it isn't, the updates waiting with Show Updates, what is
+installed from it, and search, which from a catalogue's page is narrowed
+to that catalogue ("Search Flathub") and can be widened from its pop-up.
+Search from anywhere else still covers every catalogue, grouped, so an
+app found only on Flathub is still found by name. Rejected: keeping
+Flathub in Discover and Browse with the system's copy preferred, and
+Flathub categories of its own, which CachyOS doesn't have either.
+
+**B195 · System is every repository package, described where something
+can.** Chosen 2026-12-07 by the owner, revising P14e's choice 5, after
+CachyOS's Package Installer. Arch's AppStream describes only Arch's
+repositories, so 158 apps only CachyOS's `cachyos` repository has
+(Heroic, Brave, VSCodium, Sunshine, LocalSend) were nowhere in Store, and
+their AUR namesakes were offered for building instead. System is now
+every package `pacman -Ss` lists, each once from its first repository,
+in four layers: Arch's AppStream where it describes the package; else an
+app when CachyOS's file database says it installs a desktop entry (Store
+fetches `cachyos.files` from the repository's mirrors, in pacman's order,
+whenever pacman's `cachyos.db` is newer, 6.5 MB, unsigned, since it only
+decides what is listed); described by the Flathub component whose id is
+that desktop entry's (flatpak's copy where Flathub is set up, else
+Flathub's own catalogue fetched weekly, with its icons' addresses); and
+Isle's list in `isle-catalog::system` naming and filing the popular ones
+still undescribed. An app is one package's: AppStream's, else the first
+to claim its desktop entry or name, a plain name before its `-bin` and
+`-git` variants, which stay packages. Browse and Discover show apps;
+search lists the other packages after the system's apps; an AUR result
+the repositories have is dropped from the AUR's group. Rejected: a
+hand-kept list alone, which goes stale and misses what nobody listed;
+matching Flathub by homepage, which paired `krokiet` with Czkawka.
+
+**B196 · Store says who vouched, what is held back, and can try again.**
+Chosen 2026-12-07 by the owner, after CachyOS's Package Installer and its
+issue tracker (#195 sorting the AUR, #205 retrying a failed run). A
+Flathub app its developer verified, read from AppStream's
+`flathub::verification::verified`, wears a Verified mark on its row and
+page, and its Developer fact says "verified by Flathub". An update
+IgnorePkg holds back, which `checkupdates` drops without a word, is
+found by `pacman -Qu` against checkupdates' own database and by matching
+IgnorePkg's patterns against the AUR's and `-git` updates; the check
+reports them as `held`, Updates lists them under Held Back with no
+Update, and the app's page says which version is held. The AUR's search
+results put the package named as typed first, then sort by votes, with
+Popularity and Last Updated a click away. A run that failed or was
+refused offers Try Again, which asks for the same run, pins and all;
+one that was stopped or needs a fresh review does not. Rejected: editing
+IgnorePkg from Store, which belongs to pacman.conf and its owner.

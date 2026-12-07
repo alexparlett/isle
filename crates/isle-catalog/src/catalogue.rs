@@ -26,7 +26,8 @@ pub struct Offer {
     pub name: String,
     pub summary: String,
     pub description: Vec<String>,
-    /// The catalogue's own icon, possibly JPEG XL; `icons::drawable` makes it drawable.
+    /// The catalogue's own icon, possibly JPEG XL, or an `https://` address to fetch it from;
+    /// `icons::drawable` makes a file drawable.
     pub icon: Option<PathBuf>,
     pub categories: Vec<String>,
     pub screenshots: Vec<String>,
@@ -36,6 +37,10 @@ pub struct Offer {
     pub version: Option<String>,
     /// The AUR's own facts: votes, popularity, last change, out of date.
     pub aur: Option<AurFacts>,
+    /// An app, as against a package with no app of its own (a library, a tool, a driver).
+    pub app: bool,
+    /// Flathub checked that the app's developer publishes it there (B196).
+    pub verified: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -63,6 +68,8 @@ fn offer(kind: Kind, c: Component, install: String, icons: &Path) -> Offer {
         developer: c.developer,
         version: c.release.map(|(v, _)| v),
         aur: None,
+        app: true,
+        verified: c.verified,
     }
 }
 
@@ -84,14 +91,17 @@ pub fn repositories(root: &Path) -> Vec<Offer> {
     out
 }
 
-/// Flathub, from the appstream flatpak keeps for the remote, the user's first, then the
-/// system's.
-pub fn flathub(home: &Path, root: &Path) -> Vec<Offer> {
-    let places = [
+/// Where flatpak keeps Flathub's appstream: the user's remote first, then the system's.
+pub fn flathub_places(home: &Path, root: &Path) -> [PathBuf; 2] {
+    [
         home.join(".local/share/flatpak/appstream/flathub/x86_64/active"),
         root.join("var/lib/flatpak/appstream/flathub/x86_64/active"),
-    ];
-    for dir in places {
+    ]
+}
+
+/// Flathub, from the appstream flatpak keeps for the remote.
+pub fn flathub(home: &Path, root: &Path) -> Vec<Offer> {
+    for dir in flathub_places(home, root) {
         let Ok(all) = appstream::read_file(&dir.join("appstream.xml.gz")) else {
             continue;
         };
@@ -161,6 +171,8 @@ pub fn parse_aur(json: &str) -> Result<Vec<Offer>, String> {
                 out_of_date: p.out_of_date.is_some(),
                 maintainer: p.maintainer,
             }),
+            app: true,
+            verified: false,
         })
         .collect();
     out.sort_by(|a, b| {

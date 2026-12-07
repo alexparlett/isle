@@ -31,6 +31,8 @@ fn offer(kind: Kind, id: &str, install: &str, name: &str) -> Offer {
         developer: Some("Its Developer".into()),
         version: Some("1.0".into()),
         aur: None,
+        app: true,
+        verified: false,
     }
 }
 
@@ -81,6 +83,9 @@ struct Scene {
     plans: HashMap<String, Plan>,
     system_waiting: bool,
     packages: bool,
+    status: serde_json::Value,
+    /// Offers besides [`catalogue`]'s.
+    more: Vec<Offer>,
 }
 
 thread_local! {
@@ -133,6 +138,7 @@ fn draw(scene: Scene) -> TestingRunner {
             let failed = use_state(|| None::<String>);
             let narrow = use_state(|| None::<Kind>);
             let narrowing = use_state(|| false);
+            let aur_sort = use_state(pages::AurSort::default);
             let opened_from = use_state(|| None::<String>);
             let reviewing = use_state(|| None::<String>);
             let data = use_hook(|| {
@@ -142,7 +148,7 @@ fn draw(scene: Scene) -> TestingRunner {
             });
             let ctx = Ctx {
                 theme: isle_ui::use_theme(),
-                offers: Rc::new(catalogue()),
+                offers: Rc::new(catalogue().into_iter().chain(scene.more.clone()).collect()),
                 icons: Rc::default(),
                 wanted: Rc::default(),
                 shots_wanted: Rc::default(),
@@ -156,7 +162,7 @@ fn draw(scene: Scene) -> TestingRunner {
                 ]),
                 show_packages: use_state(|| scene.packages),
                 core: Rc::new(["base".to_string()].into()),
-                status: Rc::new(serde_json::Value::Null),
+                status: Rc::new(scene.status.clone()),
                 plans: Rc::new(scene.plans.clone()),
                 shots: Rc::default(),
                 aur: Rc::new(Some((
@@ -170,8 +176,10 @@ fn draw(scene: Scene) -> TestingRunner {
                 limit,
                 failed,
                 pending_get: Rc::default(),
+                queue: Rc::default(),
                 narrow,
                 narrowing,
+                aur_sort,
                 opened_from,
                 reviewing,
                 query: scene.query.clone(),
@@ -182,6 +190,8 @@ fn draw(scene: Scene) -> TestingRunner {
                 _ if !scene.query.is_empty() => ctx.search(&scene.query),
                 Page::App(o) => ctx.app(&o, &asked_plans),
                 Page::Discover => ctx.discover(),
+                Page::Category(key) => ctx.category(key),
+                Page::Catalogue(c) => ctx.catalogue(c),
                 Page::Installed => ctx.installed(),
                 _ => Vec::new(),
             };
@@ -208,6 +218,8 @@ fn scene(page: Page) -> Scene {
         plans: HashMap::new(),
         system_waiting: false,
         packages: false,
+        status: serde_json::Value::Null,
+        more: Vec::new(),
     }
 }
 
@@ -296,6 +308,30 @@ fn get_lists_the_packages_and_takes_the_waiting_updates() {
 }
 
 #[test]
+fn get_says_what_it_replaces_and_the_run_removes_it() {
+    let plan = Plan {
+        replaces: vec![("krita-stable".into(), "krita".into())],
+        ..krita_plan()
+    };
+    let mut test = draw(Scene {
+        plans: HashMap::from([(pages::get_key(&krita()), plan.clone())]),
+        sheet: Some(Sheet::Get(krita())),
+        ..scene(Page::App(Box::new(krita())))
+    });
+    let l = labels(&test);
+    let wanted = "It removes krita-stable, which can't be installed alongside krita.";
+    assert!(l.iter().any(|x| x == wanted), "{l:?}");
+    assert!(!pages::straight(&krita(), &Plan { packages: vec![package("krita", 1)], ..plan }, false));
+    asked();
+    click(&mut test, "Install");
+    assert!(
+        asked().iter().any(|a| a == r#"Install("install:cachyos+replace:krita")"#),
+        "{:?}",
+        asked()
+    );
+}
+
+#[test]
 fn the_aur_waits_for_the_system() {
     let o = obs_capture();
     let plan = Plan {
@@ -357,6 +393,10 @@ fn an_aur_build_shows_its_scripts_and_what_deserves_a_look() {
                 flags: Vec::new(),
             },
         ],
+        pins: vec![
+            isle_updates::Pin { base: "libfoo".into(), commit: "1".repeat(40) },
+            isle_updates::Pin { base: "obs-vkcapture".into(), commit: "2".repeat(40) },
+        ],
         ..Plan::default()
     };
     let mut test = draw(Scene {
@@ -366,7 +406,7 @@ fn an_aur_build_shows_its_scripts_and_what_deserves_a_look() {
     });
     let l = labels(&test);
     for wanted in [
-        "PKGBUILD · 1 line to look at",
+        "PKGBUILD · 1 line that can do harm",
         "obs-vkcapture.install · nothing unusual",
         "Install Anyway",
     ] {
@@ -384,6 +424,71 @@ fn an_aur_build_shows_its_scripts_and_what_deserves_a_look() {
         l.iter().any(|x| x.trim() == "Runs a script fetched from the network"),
         "{l:?}"
     );
+    // The run builds the commits shown, the dependency first.
+    asked();
+    click(&mut test, "Install Anyway");
+    let want = format!(
+        r#"Install("install:aur:obs-vkcapture;libfoo={},obs-vkcapture={}")"#,
+        "1".repeat(40),
+        "2".repeat(40)
+    );
+    let a = asked();
+    assert!(a.contains(&want), "{a:?}");
+}
+
+#[test]
+fn an_aur_update_is_built_only_after_its_changes_are_shown() {
+    let names = vec!["obs-vkcapture".to_string()];
+    let diff = "--- a/PKGBUILD\n+++ b/PKGBUILD\n@@ -1 +1 @@\n-pkgver=1.5.5\n+pkgver=1.5.6\n+  wget https://example.org/extra\n";
+    let plan = Plan {
+        packages: vec![Package {
+            name: "obs-vkcapture".into(),
+            version: "1.5.5-1 → 1.5.6-1".into(),
+            size: None,
+        }],
+        note: Some("Built on this computer.".into()),
+        scripts: vec![crate::plan::Script {
+            name: "Changes since 1.5.5-1".into(),
+            flags: crate::aur::review_diff(diff),
+            text: diff.into(),
+        }],
+        pins: vec![isle_updates::Pin { base: "obs-vkcapture".into(), commit: "3".repeat(40) }],
+        ..Plan::default()
+    };
+    let mut test = draw(Scene {
+        plans: HashMap::from([(pages::update_key(&names), plan)]),
+        sheet: Some(Sheet::UpdateAur { names: names.clone(), then: Vec::new() }),
+        ..scene(Page::Updates)
+    });
+    let l = labels(&test);
+    for wanted in [
+        "Update obs-vkcapture?",
+        "1.5.5-1 → 1.5.6-1",
+        "Changes since 1.5.5-1 · 1 line to look at",
+        "Update Anyway",
+    ] {
+        assert!(l.iter().any(|x| x == wanted), "{wanted:?} in {l:?}");
+    }
+    asked();
+    click(&mut test, "Update Anyway");
+    let want = format!(r#"Install("aur:obs-vkcapture;obs-vkcapture={}")"#, "3".repeat(40));
+    let a = asked();
+    assert!(a.contains(&want), "{a:?}");
+
+    // Update Everything runs the rest first and the reviewed AUR build last.
+    let plan = Plan {
+        pins: vec![isle_updates::Pin { base: "obs-vkcapture".into(), commit: "3".repeat(40) }],
+        ..Plan::default()
+    };
+    let mut test = draw(Scene {
+        plans: HashMap::from([(pages::update_key(&names), plan)]),
+        sheet: Some(Sheet::UpdateAur { names, then: vec!["system".into(), "flathub".into()] }),
+        ..scene(Page::Updates)
+    });
+    asked();
+    click(&mut test, "Update Everything");
+    let a = asked();
+    assert!(a.iter().any(|x| x == r#"Install("system")"#), "{a:?}");
 }
 
 #[test]
@@ -426,4 +531,117 @@ fn an_installed_appimage_opens_and_goes_to_the_trash() {
     click(&mut page, "Move to Trash");
     let a = asked();
     assert!(a.iter().any(|x| x.contains("Trash(\"isle-appimage-cairn\")")), "{a:?}");
+}
+
+#[test]
+fn cachyos_s_notice_is_read_before_the_system_updates() {
+    let status = serde_json::json!({ "notice": { "id": "7", "body": "Run sudo pacman -Sy archlinux-keyring first." } });
+    let mut test = draw(Scene {
+        sheet: Some(Sheet::Notice { parts: vec!["system".into(), "flathub".into()], aur: Vec::new() }),
+        status: status.clone(),
+        ..scene(Page::Updates)
+    });
+    let l = labels(&test);
+    for wanted in [
+        "Before the system updates",
+        "CachyOS's update notice: Run sudo pacman -Sy archlinux-keyring first.",
+    ] {
+        assert!(l.iter().any(|x| x == wanted), "{wanted:?} in {l:?}");
+    }
+    asked();
+    click(&mut test, "Update");
+    let a = asked();
+    assert!(a.contains(&r#"Install("system")"#.to_string()), "{a:?}");
+
+    // Get's Update and Install says it too.
+    let get = draw(Scene {
+        plans: HashMap::from([(pages::get_key(&krita()), krita_plan())]),
+        system_waiting: true,
+        sheet: Some(Sheet::Get(krita())),
+        status,
+        ..scene(Page::App(Box::new(krita())))
+    });
+    let l = labels(&get);
+    assert!(
+        l.iter().any(|x| x == "CachyOS's update notice: Run sudo pacman -Sy archlinux-keyring first."),
+        "{l:?}"
+    );
+}
+
+#[test]
+fn an_installed_package_s_page_names_the_version_installed() {
+    let o = obs_capture();
+    let test = draw(scene(Page::App(Box::new(o))));
+    let l = labels(&test);
+    let at = l.iter().position(|x| x == "Installed").expect("Installed");
+    assert_eq!(l[at + 1], "1.5-1", "{l:?}");
+}
+
+#[test]
+fn browse_is_the_system_s_and_flathub_has_its_own_page() {
+    let test = draw(scene(Page::Category("create")));
+    let l = labels(&test);
+    assert!(l.iter().any(|x| x == "2 apps from the system's repositories"), "{l:?}");
+    assert_eq!(l.iter().filter(|x| *x == "Krita").count(), 1, "{l:?}");
+
+    let status = serde_json::json!({"pending": [
+        {"name": "org.kde.krita", "from": "1", "to": "2", "source": "Flathub"},
+        {"name": "glibc", "from": "1", "to": "2", "source": "Repositories"},
+    ]});
+    let test = draw(Scene {
+        status,
+        ..scene(Page::Catalogue(crate::installed::Catalogue::Flathub))
+    });
+    let l = labels(&test);
+    for wanted in [
+        "Search its 1 app with the search field: they aren't in Discover or Browse.",
+        "1 update waiting",
+        "Show Updates",
+        "Installed",
+    ] {
+        assert!(l.iter().any(|x| x == wanted), "{wanted:?} in {l:?}");
+    }
+}
+
+#[test]
+fn search_lists_the_system_s_packages_after_its_apps_and_never_the_aur_s_copy() {
+    let package = |install: &str| Offer {
+        app: false,
+        ..offer(Kind::Cachyos, install, install, install)
+    };
+    let test = draw(Scene {
+        query: "krita".into(),
+        more: vec![package("libkrita")],
+        ..scene(Page::Discover)
+    });
+    let l = labels(&test);
+    let at = |w: &str| l.iter().position(|x| x == w).unwrap_or_else(|| panic!("{w:?} in {l:?}"));
+    assert!(at("System · 1") < at("Packages · 1"), "{l:?}");
+    at("libkrita");
+
+    // The AUR's obs-vkcapture is the system's when the repositories have it.
+    let test = draw(Scene {
+        query: "obs".into(),
+        more: vec![package("obs-vkcapture")],
+        ..scene(Page::Discover)
+    });
+    let l = labels(&test);
+    assert!(l.iter().any(|x| x == "Packages · 1"), "{l:?}");
+    assert!(!l.iter().any(|x| x.starts_with("AUR ·")), "{l:?}");
+}
+
+#[test]
+fn an_app_page_says_flathub_verified_it_and_ignore_pkg_holds_it() {
+    let o = Offer {
+        verified: true,
+        ..offer(Kind::Flathub, "org.kde.krita", "krita", "Krita")
+    };
+    let status = serde_json::json!({"held": [
+        {"name": "krita", "from": "5.2-1", "to": "5.3-1", "source": "Repositories"},
+    ]});
+    let test = draw(Scene { status, ..scene(Page::App(Box::new(o))) });
+    let l = labels(&test);
+    for wanted in ["Verified", "Its Developer, verified by Flathub", "5.3-1 held back by IgnorePkg"] {
+        assert!(l.iter().any(|x| x == wanted), "{wanted:?} in {l:?}");
+    }
 }

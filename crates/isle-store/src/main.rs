@@ -1,10 +1,12 @@
 //! Store: apps from CachyOS, Flathub, the AUR and AppImages, their updates and what is
 //! installed (`p14e-store.md`).
 
+mod aur;
 mod data;
 mod installed;
 mod pages;
 mod plan;
+mod scan;
 #[cfg(test)]
 mod tests;
 mod window;

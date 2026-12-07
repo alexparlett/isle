@@ -449,11 +449,18 @@ updated, with the catalogue each comes from always named.
 
 1. Four catalogues: System (Arch's and CachyOS's repositories; B149), Flathub, the AUR and
    AppImages. A sidebar of Discover,
-   Browse, Installed and Updates, then Catalogues with a page each saying what it is and who stands
-   behind it; every app wears its catalogue's badge.
-2. System and Flathub are read from AppStream; an app is a component with a desktop entry, and a
-   library or tool is never listed. The AUR is searched through its RPC and shows its own facts
-   (votes, popularity, maintainer, last updated, out of date). AppImages are those Isle registered
+   Browse, Installed and Updates, then Catalogues with a page each for Flathub, the AUR and
+   AppImages saying what it is and who stands behind it. Discover and Browse are the system's
+   apps alone; Flathub and the AUR are found on their own pages and by search, which from
+   their page searches them alone (B194). Every app wears its catalogue's badge.
+2. System is every package the repositories have, an app where AppStream describes one; an app
+   only CachyOS's repositories have is found by the desktop entry it installs and described by
+   Flathub's entry for it or by Isle's own list (B195). Flathub is read from AppStream. Browse and
+   Discover show apps only; search lists the system's other packages after its apps, and an
+   AUR package the repositories have is never offered from the AUR. The AUR is searched through its RPC and shows its own facts
+   (votes, popularity, maintainer, last updated, out of date); its results put the package named
+   as typed first, then sort by votes, popularity or last update (B196). A Flathub app its developer
+   verified wears a Verified mark (B196). AppImages are those Isle registered
    from `~/Applications`.
 3. Search covers every catalogue, grouped by catalogue, and a pop-up narrows it to one.
 4. An app's page: icon, name, summary, developer, catalogue; Get or Open; its size and what else it
@@ -461,20 +468,29 @@ updated, with the catalogue each comes from always named.
    better with"), each with its own Get and never installed for you; information.
 5. What Get installs and Remove takes is listed before the password. Get with nothing else to bring
    starts at once. With system updates waiting, Get from System is Update and Install, and the
-   AUR waits until they are done, since pacman never does a partial upgrade.
+   AUR waits until they are done, since pacman never does a partial upgrade. A package Get would
+   remove because the new one conflicts with it is named on the sheet; the AUR refuses one (B193).
 6. Installed switches between Apps and Packages: every package installed on purpose
    (`pacman -Qe`), with its version and catalogue, save Isle's own. An installed app's page has
    Remove… beside Open; the AUR's page lists every package installed
    from it, tools included, save Isle's own. Remove takes what only the app needed; an app another package needs is refused, naming it.
-   Before an AUR build, Get's sheet shows the PKGBUILD and its install script with the lines that
-   deserve a look marked and why (B147).
+   Before an AUR build, Get's sheet shows the PKGBUILD, its install script and the scripts it
+   ships, for it and for every AUR package it needs, with the lines that deserve a look marked and
+   why, by how much they can do, with the package's AUR record (B147, B191); the build is of
+   exactly the commits shown, and what it needs is installed as a dependency (B189).
 7. Updates leads with System: everything from Arch's and CachyOS's repositories, the kernel,
    drivers and libraries in one row and each app from them "With the system", under one Update
    (B149). Packages, a disclosure triangle under that row, lists every package it updates with both versions. Then Flathub, the AUR and AppImages by catalogue, each with Update All (an AppImage
-   only when a newer build is found), and Update Everything, which runs the system first and the AUR last. A restart owed is said with
-   Restart….
+   only when a newer build is found), and Update Everything, which runs the system first and the AUR last.
+   An AUR update, one or all, first opens a sheet with what changed in each since the version
+   installed, as Get's does (B189). A `-git` package whose source has moved on is listed as
+   "latest commit …" (B192). Before any run that updates the system, CachyOS's update notice, when
+   one is waiting, is shown on a sheet of its own (B190). An update IgnorePkg holds back is listed
+   under Held Back, with no Update, and named on the app's page (B196). A restart owed is said
+   with Restart….
 8. Every run is the same machinery as Software Update's: a transient unit, one password, it
-   outlives the window, Stop only outside a transaction, failures said in words.
+   outlives the window, Stop only outside a transaction, failures said in words. A run that
+   failed or was refused offers Try Again, the same run again (B196).
 
 **Answered in P14e** (B147, B149, B179, B180). The system's core (base and its dependencies,
 HoldPkg, the running kernel, boot loaders, Isle's own) is never offered for removal.

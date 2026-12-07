@@ -1,18 +1,22 @@
 //! Software Update: what is waiting, the run's progress, and whether a restart is owed (`p14d-updates.md`).
 
+pub mod aur;
 mod check;
+pub mod devel;
+pub mod notice;
 mod restart;
 mod run;
 mod system;
 
+pub use aur::Pin;
 pub use check::{
-    appimage_tool, fetch_pkgbuild, flathub_installation, isle_source,
+    appimage_tool, fetch_pkgbuild, flathub_installation, installed_version, isle_source,
     Check, CheckError, PKGBUILD, Part, Pending, Source, Tools, check, parse_flathub, parse_ls_remote, parse_updates,
     paru_config, pkgbuild_source, version_commit,
 };
 pub use restart::{Reason, restart_owed};
 pub use system::{AppUpdate, Named, System, summarise};
-pub use run::{Progress, Reader, RunState, read_progress, run, write_progress};
+pub use run::{Progress, Reader, RunState, fail, read_progress, run, write_progress};
 
 /// Isle's own package, built from git through paru's PKGBUILD repository.
 pub const ISLE_PACKAGE: &str = "isle-git";

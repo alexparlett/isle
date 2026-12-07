@@ -236,7 +236,7 @@ impl State {
             Some(Part::Remove { id, .. }) => {
                 Some((format!("{id} was removed"), format!("Couldn't remove {id}")))
             }
-            Some(Part::Flathub(Some(id)) | Part::Aur(Some(id))) => {
+            Some(Part::Flathub(Some(id)) | Part::Aur(Some(id), _)) => {
                 Some((format!("{id} was updated"), format!("Couldn't update {id}")))
             }
             Some(Part::AppImage(path)) => {
@@ -245,7 +245,7 @@ impl State {
                     .map_or(path.clone(), |s| s.to_string_lossy().into_owned());
                 Some((format!("{name} was updated"), format!("Couldn't update {name}")))
             }
-            Some(Part::Flathub(None) | Part::Aur(None)) => {
+            Some(Part::Flathub(None) | Part::Aur(None, _)) => {
                 Some(("Apps were updated".into(), "Couldn't update apps".into()))
             }
             Some(Part::System) => {
@@ -394,12 +394,15 @@ impl State {
             other => match Part::parse(other) {
                 // An AUR package is built against the system as it is; one still waiting for
                 // its own update would leave the build behind it.
-                Some(Part::Aur(_)) if system => Err("Update the system first.".into()),
-                Some(Part::Install { catalogue, .. }) if catalogue == "aur" && system => {
+                Some(part) if part.aur_pins().is_some() && system => {
                     Err("Update the system first.".into())
                 }
-                Some(Part::Install { catalogue, id, .. }) if catalogue == "cachyos" => {
-                    Ok(Part::Install { catalogue, id, with_updates: system })
+                // An AUR build is only of the checkouts Store showed for review (B189).
+                Some(part) if part.aur_pins().is_some_and(<[_]>::is_empty) => {
+                    Err("Review it in Store first: packages from the AUR are built only as reviewed there.".into())
+                }
+                Some(Part::Install { catalogue, id, replace, pins, .. }) if catalogue == "cachyos" => {
+                    Ok(Part::Install { catalogue, id, with_updates: system, replace, pins })
                 }
                 Some(part) => Ok(part),
                 None => Err(format!("No part called {other}.")),
@@ -618,6 +621,9 @@ impl Isle {
             "pending": u.check.as_ref().map(|c| &c.pending),
             "system": u.check.as_ref().map(|c| &c.system),
             "checked_at": u.check.as_ref().map(|c| c.checked_at),
+            "notice": u.check.as_ref().and_then(|c| c.notice.as_ref()),
+            "notice_failed": u.check.as_ref().is_some_and(|c| c.notice_failed),
+            "held": u.check.as_ref().map(|c| &c.held),
             "checking": u.checking,
             "check_error": u.check_error,
             "progress": u.progress,

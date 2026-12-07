@@ -4,3 +4,4 @@
 pub mod appstream;
 pub mod icons;
 pub mod catalogue;
+pub mod system;

@@ -23,6 +23,10 @@ pub struct Component {
     pub icons: Vec<(u32, String)>,
     /// An icon theme name, present once installed.
     pub stock_icon: Option<String>,
+    /// The address of an icon no wider than 128 pixels, in Flathub's.
+    pub remote_icon: Option<String>,
+    /// Flathub checked that its developer publishes it.
+    pub verified: bool,
     pub categories: Vec<String>,
     pub screenshots: Vec<String>,
     pub licence: Option<String>,
@@ -62,6 +66,8 @@ enum Field {
     Bundle,
     Icon(u32),
     StockIcon,
+    RemoteIcon,
+    Verified,
     Category,
     Screenshot,
     Licence,
@@ -160,9 +166,18 @@ pub fn read(input: impl BufRead) -> Result<Vec<Component>, quick_xml::Error> {
                             );
                         }
                         Some("stock") => field = Field::StockIcon,
+                        Some("remote")
+                            if attr(e, "scale").is_none_or(|s| s == "1")
+                                && attr(e, "width").and_then(|w| w.parse::<u32>().ok()).is_some_and(|w| w <= 128) =>
+                        {
+                            field = Field::RemoteIcon;
+                        }
                         _ => {}
                     },
                     "category" => field = Field::Category,
+                    "value" if attr(e, "key").as_deref() == Some("flathub::verification::verified") => {
+                        field = Field::Verified;
+                    }
                     "screenshot" => screenshot_kind = attr(e, "type").unwrap_or_default(),
                     "image" if attr(e, "type").as_deref() == Some("source") => {
                         field = Field::Screenshot;
@@ -232,6 +247,8 @@ pub fn read(input: impl BufRead) -> Result<Vec<Component>, quick_xml::Error> {
                             c.icons.push((size, value));
                         }
                         Field::StockIcon => c.stock_icon = Some(value),
+                        Field::RemoteIcon if value.starts_with("https://") => c.remote_icon = Some(value),
+                        Field::Verified => c.verified = value == "true",
                         Field::Category => c.categories.push(value),
                         Field::Screenshot if screenshot_kind == "default" => {
                             c.screenshots.insert(0, value);
@@ -295,6 +312,20 @@ mod tests {
     use super::*;
 
     const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data");
+
+    #[test]
+    fn flathub_s_verification_and_remote_icon() {
+        let xml = r#"<components><component type="desktop-application"><id>a.B</id><name>B</name>
+<icon height="128" scale="2" type="remote" width="128">https://x/256.png</icon>
+<icon height="128" type="remote" width="128">https://x/128.png</icon>
+<custom><value key="flathub::verification::verified">true</value><value key="flathub::verification::method">website</value></custom>
+</component><component type="desktop-application"><id>c.D</id><name>D</name>
+<custom><value key="flathub::verification::verified">false</value></custom></component></components>"#;
+        let all = read(xml.as_bytes()).unwrap();
+        assert!(all[0].verified);
+        assert_eq!(all[0].remote_icon.as_deref(), Some("https://x/128.png"));
+        assert!(!all[1].verified);
+    }
 
     #[test]
     fn release_notes_stay_out_of_the_description() {

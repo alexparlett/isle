@@ -67,6 +67,20 @@ pub fn badge(theme: &Theme, catalogue: Catalogue) -> Element {
         .into_element()
 }
 
+/// Flathub's word that the developer publishes the app (B196).
+pub fn verified(theme: &Theme) -> Element {
+    let t = &theme.tokens;
+    rect()
+        .horizontal()
+        .cross_align(Alignment::Center)
+        .spacing(t.space_xxs)
+        .a11y_role(AccessibilityRole::Label)
+        .a11y_alt("Verified")
+        .child(Glyph::new("check-circle-fill", 13., colour(t.colour_accent)))
+        .child(text::line(theme, text::Style::Footnote, colour(t.colour_accent), "Verified"))
+        .into_element()
+}
+
 fn icon(theme: &Theme, app: Option<&App>, size: f32) -> Element {
     let t = &theme.tokens;
     match app.and_then(|a| a.icon.clone()) {
@@ -312,6 +326,7 @@ impl freya::prelude::App for StoreWindow {
         let limit = use_state(|| pages::PAGE);
         let narrow = use_state(|| None::<Offered>);
         let narrowing = use_state(|| false);
+        let aur_sort = use_state(pages::AurSort::default);
         let mut query = use_state(String::new);
         let opened_from = use_state(|| None::<String>);
         let reviewing = use_state(|| None::<String>);
@@ -387,7 +402,7 @@ impl freya::prelude::App for StoreWindow {
                                         && pages::straight(&o, &plan, system_waiting)
                                     {
                                         sheet.set(None);
-                                        data.ask(Ask::Install(pages::install_part(&o)));
+                                        data.ask(Ask::Install(plan.run_part(pages::install_part(&o))));
                                     }
                                 }
                                 let mut all = (**plans.read()).clone();
@@ -442,6 +457,8 @@ impl freya::prelude::App for StoreWindow {
                     if let Some(to) = to {
                         query.set(String::new());
                         back.set(Vec::new());
+                        let mut narrow = narrow;
+                        narrow.set(None);
                         page.set(to);
                     }
                 }
@@ -543,8 +560,10 @@ impl freya::prelude::App for StoreWindow {
             limit,
             failed,
             pending_get: pending_get.clone(),
+            queue: queue.clone(),
             narrow,
             narrowing,
+            aur_sort,
             opened_from,
             reviewing,
             query: typed.clone(),
@@ -564,7 +583,7 @@ impl freya::prelude::App for StoreWindow {
             Page::Installed => ctx.installed(),
             Page::Updates => {
                 let mut out = Vec::new();
-                // The system first, so the AUR builds against it; the AUR last.
+                // The system first, so the AUR builds against it; the AUR last, once reviewed.
                 let everything: Vec<String> = [
                     system_waiting.then(|| "system".to_owned()),
                     (!flathub.is_empty()).then(|| "flathub".to_owned()),
@@ -572,10 +591,13 @@ impl freya::prelude::App for StoreWindow {
                 .into_iter()
                 .flatten()
                 .chain(newer_images.iter().map(|(_, part)| part.clone()))
-                .chain((!aur.is_empty()).then(|| "aur".to_owned()))
                 .collect();
-                let queue_e = queue.clone();
-                let ask_e = ask.clone();
+                let aur_names: Vec<String> = aur
+                    .iter()
+                    .filter_map(|p| p["name"].as_str().map(str::to_owned))
+                    .collect();
+                let ctx_e = ctx.clone();
+                let aur_e = aur_names.clone();
                 out.push(
                     rect()
                         .width(Size::fill())
@@ -590,12 +612,12 @@ impl freya::prelude::App for StoreWindow {
                         )))
                         .child(
                             Button::new("Update Everything")
-                                .enabled(!everything.is_empty() && !running)
+                                .enabled((!everything.is_empty() || !aur_e.is_empty()) && !running)
                                 .on_press(move |_| {
-                                    let mut parts: VecDeque<String> = everything.clone().into();
-                                    if let Some(first) = parts.pop_front() {
-                                        *queue_e.borrow_mut() = parts;
-                                        ask_e(Ask::Install(first));
+                                    if everything.iter().any(|p| p == "system") {
+                                        ctx_e.update_system(everything.clone(), aur_e.clone());
+                                    } else {
+                                        ctx_e.run_parts(everything.clone(), aur_e.clone());
                                     }
                                 }),
                         )
@@ -674,8 +696,29 @@ impl freya::prelude::App for StoreWindow {
                         Some("Stopped") => "The update was stopped. Nothing more was installed.".to_owned(),
                         _ => run["reason"].as_str().unwrap_or("The update stopped.").to_owned(),
                     };
+                    // a run that needs a fresh review fails the same way again
+                    let again = run["state"] != "Stopped" && !why.contains("Get it again");
+                    let part = run["part"].as_str().unwrap_or_default().to_owned();
+                    let ask_a = ask.clone();
                     out.push(
-                        text::line(&theme, text::Style::Callout, colour(t.colour_warn_text), why)
+                        rect()
+                            .width(Size::fill())
+                            .horizontal()
+                            .content(Content::flex())
+                            .cross_align(Alignment::Center)
+                            .spacing(t.space_s)
+                            .child(rect().width(Size::flex(1.)).child(text::line(
+                                &theme,
+                                text::Style::Callout,
+                                colour(t.colour_warn_text),
+                                why,
+                            )))
+                            .maybe_child(again.then(|| {
+                                Button::new("Try Again")
+                                    .small()
+                                    .on_press(move |_| ask_a(Ask::Install(part.clone())))
+                                    .into_element()
+                            }))
                             .into_element(),
                     );
                 }
@@ -700,11 +743,19 @@ impl freya::prelude::App for StoreWindow {
                 // The system: everything pacman installs from Arch's and CachyOS's repositories.
                 if system_waiting {
                     let system = &s["system"];
+                    let ctx_s = ctx.clone();
                     out.push(section(
                         &theme,
                         "System",
-                        Some(update_button("Update", "system".to_owned(), true, true)),
+                        Some(
+                            Button::new("Update")
+                                .enabled(!running)
+                                .small()
+                                .on_press(move |_| ctx_s.update_system(vec!["system".into()], Vec::new()))
+                                .into_element(),
+                        ),
                     ));
+                    out.extend(ctx.notice_lines());
                     out.push(note(
                         &theme,
                         "Everything installed from Arch's and CachyOS's repositories updates together, apps included, so nothing is left half-updated.",
@@ -760,11 +811,21 @@ impl freya::prelude::App for StoreWindow {
                         continue;
                     }
                     let blocked = catalogue == Catalogue::Aur && system_waiting;
-                    out.push(section(
-                        &theme,
-                        title,
-                        Some(update_button("Update All", part.to_owned(), !blocked, true)),
-                    ));
+                    // The AUR's updates open their review; nothing from it builds unread.
+                    let review = |label: &'static str, names: Vec<String>| {
+                        let ctx = ctx.clone();
+                        Button::new(label)
+                            .enabled(!blocked && !running)
+                            .small()
+                            .on_press(move |_| ctx.update_aur(names.clone(), Vec::new()))
+                            .into_element()
+                    };
+                    let all = if catalogue == Catalogue::Aur {
+                        review("Update All", aur_names.clone())
+                    } else {
+                        update_button("Update All", part.to_owned(), !blocked, true)
+                    };
+                    out.push(section(&theme, title, Some(all)));
                     if blocked {
                         out.push(note(&theme, "Packages from the AUR are built against the system: update the system first."));
                     } else if catalogue == Catalogue::Aur {
@@ -790,7 +851,11 @@ impl freya::prelude::App for StoreWindow {
                                 p["from"].as_str().unwrap_or_default(),
                                 p["to"].as_str().unwrap_or_default()
                             ),
-                            update_button("Update", format!("{part}:{id}"), !blocked, true),
+                            if catalogue == Catalogue::Aur {
+                                review("Update", vec![id.to_owned()])
+                            } else {
+                                update_button("Update", format!("{part}:{id}"), !blocked, true)
+                            },
                             None,
                         ));
                     }
@@ -817,6 +882,30 @@ impl freya::prelude::App for StoreWindow {
                             Catalogue::AppImages,
                             a.summary.clone(),
                             update_button("Update", part.clone(), true, true),
+                            None,
+                        ));
+                    }
+                }
+
+                // What IgnorePkg holds back, said so it isn't mistaken for missing (B196).
+                let held = s["held"].as_array().cloned().unwrap_or_default();
+                if !held.is_empty() {
+                    out.push(section(&theme, "Held Back", None));
+                    out.push(note(&theme, "pacman.conf's IgnorePkg keeps these at the version installed. Remove them from it to update them."));
+                    for p in &held {
+                        let name = p["name"].as_str().unwrap_or_default();
+                        let catalogue = if p["source"] == "Aur" { Catalogue::Aur } else { Catalogue::Cachyos };
+                        out.push(update_row(
+                            &theme,
+                            system_icon(&theme, 48.),
+                            name,
+                            catalogue,
+                            format!(
+                                "{} → {}",
+                                p["from"].as_str().unwrap_or_default(),
+                                p["to"].as_str().unwrap_or_default()
+                            ),
+                            note(&theme, "Held back"),
                             None,
                         ));
                     }
@@ -902,6 +991,13 @@ impl freya::prelude::App for StoreWindow {
                     back.set(Vec::new());
                     let mut limit = limit;
                     limit.set(pages::PAGE);
+                    // Search from a catalogue's page searches that catalogue (B194).
+                    let mut narrow = narrow;
+                    narrow.set(match &p {
+                        Page::Catalogue(Catalogue::Flathub) => Some(Offered::Flathub),
+                        Page::Catalogue(Catalogue::Aur) => Some(Offered::Aur),
+                        _ => None,
+                    });
                     page.set(p.clone());
                 })
                 .child(Glyph::new(
@@ -957,12 +1053,6 @@ impl freya::prelude::App for StoreWindow {
             ))
             .child(heading("Catalogues"))
             .child(side_row(
-                Page::Catalogue(Catalogue::Cachyos),
-                "System",
-                "package",
-                0,
-            ))
-            .child(side_row(
                 Page::Catalogue(Catalogue::Flathub),
                 "Flathub",
                 "stack",
@@ -997,7 +1087,12 @@ impl freya::prelude::App for StoreWindow {
             .child(rect().width(Size::flex(1.)))
             .child(SearchField {
                 value: query.into_writable(),
-                placeholder: "Search".into(),
+                placeholder: match *narrow.read() {
+                    Some(Offered::Flathub) => "Search Flathub",
+                    Some(Offered::Aur) => "Search the AUR",
+                    _ => "Search",
+                }
+                .into(),
                 width: 240.,
                 focus: false,
             })

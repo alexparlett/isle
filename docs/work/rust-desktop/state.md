@@ -948,3 +948,44 @@
   (apps paused or lowered while a game is in front), both unbuilt and with
   their open points listed, from a read of NFUA OS
   (`docs/research/rust-desktop/nfua-os.md`). They wait for a packet.
+- 2026-12-07: from a read of CachyOS's Package Installer, Store's AUR
+  builds are of the commits it showed (B189): Get and updates review git
+  checkouts, AUR dependencies included, and the run builds those commits
+  with `paru -B` and the AUR unreachable. Tested headless; in the VM the
+  CLI's run built `bash-pipes` with its AUR dependency `pipes.sh` from
+  pinned commits, refused it with the dependency unpinned, and updated it
+  from 1.3.0-8; the review ran against the real AUR. Store's sheets were
+  not walked in a session.
+- 2026-12-07, later: the rest of that read, and the gaps its issue tracker
+  shows that Store shared. CachyOS's update notice is shown before a
+  system update (B190); scripts are flagged at three levels with the AUR
+  record (B191); `-git` packages are listed when their source moves on
+  (B192, its #106); Get names what a conflict removes and runs with
+  `+replace`, the AUR refusing such a package (B193, its #215); the AUR run
+  installs from a PKGBUILD repository of copies, so a dependency comes in
+  as one (B189 revised). In the VM: `pipes.sh` installed as a dependency of
+  `bash-pipes` and an unpinned dependency stopped the run with the new
+  words; Get's plan for `gvim` named `vim`, plain `pacman -S` failed and
+  `+replace` swapped them. Tested headless otherwise; Store's sheets were
+  not walked in a session, nor the notice against CachyOS's live server.
+  Open: pacman's `--print` can fail where a conflicting package's
+  dependency is updated alongside, so such a Get is refused with pacman's
+  words; its issues #147 (an app installed under a package that replaces
+  it reads as not installed), #231 (installed AUR apps without AppStream
+  data), #205 (retry a failed run) and #124 (offer to enable a package's
+  service) are not taken up.
+- 2026-12-07, later still: Discover and Browse are the system's apps
+  alone; Flathub and the AUR have pages of their own with their updates
+  and what is installed, and search from those pages is narrowed to them
+  (B194, after CachyOS's Package Installer). System's catalogue page went.
+- 2026-12-07: System became every repository package (B195): 16,738
+  offers on the host, 1,521 of them apps; Heroic and Sunshine come with
+  Flathub's names, icons and categories, Brave, Vesktop and LocalSend from
+  Isle's list. Checked against the host's databases by an ignored test
+  (`system_catalogue_here`); Store's window was not opened on it.
+- 2026-12-07: B196: Flathub's Verified mark, IgnorePkg's held-back
+  updates (check's `held`, Updates' Held Back, the app page's fact), the
+  AUR's results sorted with the exact name first and a Votes, Popularity
+  or Last Updated choice, and Try Again on a failed or refused run. Scene
+  and unit tests only; Store's window was not opened on them, and Try
+  Again's banner is not in the scene harness.

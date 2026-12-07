@@ -247,6 +247,13 @@ impl Reader {
             || l.contains("Resolving timed out")
         {
             Some("Couldn't reach the package servers. Check your network connection.".into())
+        } else if l.contains("127.0.0.1:1")
+            || (l.contains("could not find all required packages")
+                && (self.progress.part.starts_with("aur")
+                    || self.progress.part.starts_with("install:aur:")))
+        {
+            // A build of reviewed checkouts reached past them, which it is kept from (B189).
+            Some("It needs a package from the AUR that wasn't reviewed. Get it again in Store.".into())
         } else if l.contains("not enough free disk space") || l.contains("too full") {
             Some("There isn't enough free disk space.".into())
         } else if l.contains("conflicting files") || l.ends_with("exists in filesystem") {
@@ -330,6 +337,16 @@ fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
+}
+
+/// Records a run that could not start, with `why` as its reason, and returns its exit code.
+pub fn fail(path: &Path, part: &str, why: &str) -> i32 {
+    let mut reader = Reader::new(now(), std::process::id());
+    reader.progress.part = part.to_string();
+    reader.line(&format!("error: {why}"));
+    reader.finish(Some(1), None, false, now());
+    let _ = write_progress(path, &reader.progress);
+    1
 }
 
 /// Runs `argv`, with `envs` added, its output read into `path`, and returns the exit code for
@@ -489,6 +506,26 @@ mod tests {
         assert_eq!(
             r.progress.reason.as_deref(),
             Some("It needs packages that neither CachyOS nor the AUR has.")
+        );
+    }
+
+    #[test]
+    fn an_unreviewed_aur_package_is_named_not_fetched() {
+        let mut r = Reader::new(0, 1);
+        r.line("error: error sending request for url (http://127.0.0.1:1/rpc): error trying to connect: tcp connect error: Connection refused (os error 111)");
+        r.finish(Some(1), None, false, 1);
+        assert_eq!(
+            r.progress.reason.as_deref(),
+            Some("It needs a package from the AUR that wasn't reviewed. Get it again in Store.")
+        );
+        let mut r = Reader::new(0, 1);
+        r.progress.part = "aur:bash-pipes".into();
+        r.line("error: could not find all required packages:");
+        r.line("    pipes.sh (wanted by: isle-reviewed/bash-pipes)");
+        r.finish(Some(1), None, false, 1);
+        assert_eq!(
+            r.progress.reason.as_deref(),
+            Some("It needs a package from the AUR that wasn't reviewed. Get it again in Store.")
         );
     }
 

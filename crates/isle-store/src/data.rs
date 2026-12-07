@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 
 use isle_catalog::catalogue::{self, Offer};
+use isle_catalog::system;
 
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_util::StreamExt;
@@ -43,7 +44,7 @@ pub enum Event {
 
 #[derive(Debug)]
 pub enum Ask {
-    /// A run of a part: `system`, `flathub`, `flathub:<id>`, `aur`, `aur:<package>`.
+    /// A run of a part: `system`, `flathub`, `flathub:<id>`, an AUR part with its pins.
     Install(String),
     Check,
     Stop,
@@ -57,6 +58,8 @@ pub enum Ask {
     Shots(Vec<String>),
     SearchAur(String),
     PlanGet(String, Offer),
+    /// The review of AUR packages to update, by key, with the versions installed.
+    PlanUpdate(String, Vec<String>, std::collections::HashMap<String, String>),
     PlanRemove(String, String, String),
 }
 
@@ -199,9 +202,71 @@ fn cache(kind: &str) -> PathBuf {
 fn offers() -> Vec<Offer> {
     let root = std::path::Path::new("/");
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    let mut all = catalogue::repositories(root);
+    let desktops = system::desktop_entries_file(&cache("files").join(FILES));
+    let flathub = system::flathub_components(&home, root, &cache("flathub").join("appstream.xml.gz"));
+    let mut all = system::catalogue(catalogue::repositories(root), &system::listed_here(), &desktops, &flathub);
     all.extend(catalogue::flathub(&home, root));
     all
+}
+
+/// The repository whose packages Arch's AppStream doesn't describe, and its file database.
+const REPO: &str = "cachyos";
+const FILES: &str = "cachyos.files";
+
+fn modified(path: &std::path::Path) -> Option<std::time::SystemTime> {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
+async fn download(url: &str, to: &std::path::Path) -> bool {
+    let got = async {
+        let bytes = reqwest::Client::new()
+            .get(url)
+            .timeout(std::time::Duration::from_secs(120))
+            .send()
+            .await
+            .ok()?
+            .error_for_status()
+            .ok()?
+            .bytes()
+            .await
+            .ok()?;
+        std::fs::create_dir_all(to.parent()?).ok()?;
+        let part = to.with_extension("part");
+        std::fs::write(&part, &bytes).ok()?;
+        std::fs::rename(&part, to).ok()
+    };
+    got.await.is_some()
+}
+
+/// Fetches what describes the system's packages when it is out of date: CachyOS's file database
+/// after pacman synced its own (B195), and Flathub's catalogue weekly where flatpak keeps none.
+/// Whether anything new came.
+async fn refresh_descriptions() -> bool {
+    let root = std::path::Path::new("/");
+    let mut fetched = false;
+    let files = cache("files").join(FILES);
+    let synced = modified(&root.join(format!("var/lib/pacman/sync/{REPO}.db")));
+    if synced.is_some() && modified(&files) < synced {
+        let conf = std::fs::read_to_string("/etc/pacman.conf").unwrap_or_default();
+        // The next mirror when one fails or refuses, as pacman goes on to the next.
+        for server in system::mirrors(&conf, REPO, |p| std::fs::read_to_string(p).ok()).iter().take(5) {
+            if download(&format!("{server}/{FILES}"), &files).await {
+                fetched = true;
+                break;
+            }
+        }
+    }
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let local = catalogue::flathub_places(&home, root)
+        .iter()
+        .any(|d| d.join("appstream.xml.gz").is_file());
+    let flathub = cache("flathub").join("appstream.xml.gz");
+    let week = std::time::Duration::from_secs(7 * 86_400);
+    let stale = modified(&flathub).is_none_or(|m| m.elapsed().is_ok_and(|age| age > week));
+    if !local && stale {
+        fetched |= download("https://dl.flathub.org/repo/appstream/x86_64/appstream.xml.gz", &flathub).await;
+    }
+    fetched
 }
 
 async fn shot(url: String) -> Option<PathBuf> {
@@ -251,6 +316,15 @@ fn side(ask: Ask, events: &UnboundedSender<Event>) -> Option<Ask> {
     let events = events.clone();
     match ask {
         Ask::Icons(list) => {
+            let (remote, list): (Vec<PathBuf>, Vec<PathBuf>) =
+                list.into_iter().partition(|p| p.to_string_lossy().starts_with("https://"));
+            for icon in remote {
+                let events = events.clone();
+                tokio::spawn(async move {
+                    let got = shot(icon.to_string_lossy().into_owned()).await;
+                    let _ = events.unbounded_send(Event::Icons(vec![(icon, got)]));
+                });
+            }
             tokio::task::spawn_blocking(move || {
                 let dir = cache("icons");
                 let made = list
@@ -278,6 +352,12 @@ fn side(ask: Ask, events: &UnboundedSender<Event>) -> Option<Ask> {
         Ask::PlanGet(key, offer) => {
             tokio::spawn(async move {
                 let got = plan::get(offer).await;
+                let _ = events.unbounded_send(Event::Plan(key, got));
+            });
+        }
+        Ask::PlanUpdate(key, names, installed) => {
+            tokio::spawn(async move {
+                let got = plan::aur(names, installed).await;
                 let _ = events.unbounded_send(Event::Plan(key, got));
             });
         }
@@ -365,8 +445,17 @@ async fn run(
     }
     {
         let events = events.clone();
-        tokio::task::spawn_blocking(move || {
-            let _ = events.unbounded_send(Event::Offers(offers()));
+        tokio::spawn(async move {
+            let first = events.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                let _ = first.unbounded_send(Event::Offers(offers()));
+            })
+            .await;
+            if refresh_descriptions().await {
+                tokio::task::spawn_blocking(move || {
+                    let _ = events.unbounded_send(Event::Offers(offers()));
+                });
+            }
         });
     }
     let Some(bus) = bus else {
@@ -419,6 +508,24 @@ async fn run(
         }
         if let Err(why) = act(&bus, ask).await {
             let _ = events.unbounded_send(Event::Failed(why));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// `cargo test -- --ignored system_catalogue_here --nocapture`: this computer's system
+    /// catalogue, after fetching what describes it.
+    #[tokio::test]
+    #[ignore]
+    async fn system_catalogue_here() {
+        println!("fetched {}", super::refresh_descriptions().await);
+        let all = tokio::task::spawn_blocking(super::offers).await.unwrap();
+        let system: Vec<_> = all.iter().filter(|o| o.kind == isle_catalog::catalogue::Kind::Cachyos).collect();
+        println!("system offers {} apps {}", system.len(), system.iter().filter(|o| o.app).count());
+        for name in ["heroic-games-launcher", "sunshine", "vesktop-bin", "brave-bin", "localsend", "bash", "krita"] {
+            let o = system.iter().find(|o| o.install == name);
+            println!("{name}: {:?}", o.map(|o| (&o.name, o.app, &o.categories, &o.icon, o.summary.chars().take(40).collect::<String>())));
         }
     }
 }

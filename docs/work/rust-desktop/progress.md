@@ -1,5 +1,21 @@
 # Progress
 
+## 2026-12-08 (P12b probes and board)
+
+- P12b's probes: a frozen Firefox and Chromium were sent nothing in
+  thirty-three minutes behind a game and came back at once; Chromium and
+  Electron keep their main process in a scope they make, so Pause holds
+  that scope too; freezing a sound app stalls only its own stream; a
+  frozen app's bus names hang the tray and media reads, which get a limit.
+- The board accepted: While playing ends Game Mode's page in Settings,
+  each app paused or slowed down; a paused app is unmarked in the
+  switcher.
+- Game Mode holds the listed apps back: paused or slowed down three
+  seconds after a game comes to the front, let go when it leaves, never
+  the game's own launcher or the app in focus, and undone after a crash.
+- A paused app is left alone: no pointer, no tray or media reads, which
+  no longer wait more than 2 s on any one app.
+
 ## 2026-12-07 (P20i revised)
 
 - Wine's tray menu is drawn over Control Centre and closes with it (B198,

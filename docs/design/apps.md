@@ -201,7 +201,8 @@ forward.
 17. Focus is a pane: Do Not Disturb, Game Mode (the Gaming Focus, which turns on for any detected game
     in front, B30) and the user's modes, each a page with its allowed apps and people and its schedule.
     Game Mode's settings fold into its page there; it has no pane of its own and no Big Picture
-    options. The Game Controllers pane stays (B22).
+    options. Its page ends with While playing: the apps paused or slowed down while a game is in
+    front (`gaming.md` Game Mode 11). The Game Controllers pane stays (B22).
 18. The panes take macOS 26's names in its six groups: Wi-Fi, Bluetooth, Network, VPN, Phone, Energy
     (Battery on a machine with one); General (About, Software Update, Storage, Passwords, Date & Time,
     Language & Region, Login Items, Snapshots), Accessibility, Appearance, Apps, Control Centre,

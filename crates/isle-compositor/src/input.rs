@@ -80,7 +80,7 @@ impl State {
         // through isle_drag_v1.
         if self.isle.dnd_on {
             let location = pointer.current_location();
-            if let Some((crate::focus::Focus::Surface(surface), origin)) = self.isle.surface_under(location) {
+            if let Some((crate::focus::Focus::Surface(surface), origin)) = self.isle.pointer_under(location) {
                 let at = location - origin;
                 self.isle.send_drag_axis(&surface, (at.x, at.y), &frame);
             }
@@ -149,7 +149,7 @@ impl State {
             self.isle.queue_pointer_redraw_all();
             return;
         }
-        let under = self.isle.surface_under(location);
+        let under = self.isle.pointer_under(location);
         let pointer = self.isle.seat.get_pointer().unwrap();
         pointer.motion(
             self,

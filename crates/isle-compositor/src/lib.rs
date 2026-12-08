@@ -18,6 +18,7 @@ mod dbus;
 mod files;
 mod focus;
 mod focus_modes;
+mod game_hold;
 pub mod freeze;
 mod force_quit;
 mod games;
@@ -318,6 +319,7 @@ pub fn run(kind: backend::Kind, greeter: bool) -> Result<(), Box<dyn std::error:
     }
     // Apps that notify at start find a server, as they find the registrar.
     state.isle.load_focus(&runtime);
+    state.game_hold_restore();
     state.focus_evaluate(focus_modes::Origin::Auto);
     let first_id = state.isle.load_notifications(&runtime);
     let served = runtime.block_on(async {

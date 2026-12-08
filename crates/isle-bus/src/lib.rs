@@ -485,3 +485,41 @@ where
         }
     }
 }
+
+type Pids = Arc<std::collections::BTreeSet<u32>>;
+
+static FROZEN: std::sync::LazyLock<watch::Sender<Pids>> =
+    std::sync::LazyLock::new(|| watch::channel(Pids::default()).0);
+
+/// The processes Game Mode has frozen, or is about to: a follower reads none of the bus names
+/// they own (`p12b-game-mode-apps.md` choice 12a).
+pub fn set_frozen(pids: std::collections::BTreeSet<u32>) {
+    FROZEN.send_if_modified(|now| {
+        let changed = **now != pids;
+        if changed {
+            *now = Arc::new(pids);
+        }
+        changed
+    });
+}
+
+/// The frozen processes, changed whenever Game Mode freezes or thaws one.
+pub fn frozen() -> watch::Receiver<Pids> {
+    FROZEN.subscribe()
+}
+
+/// Whether `name`'s owner is frozen; the bus daemon answers this, never the owner.
+pub async fn owner_frozen(conn: &Connection, frozen: &Pids, name: &str) -> bool {
+    if frozen.is_empty() {
+        return false;
+    }
+    let Ok(name) = BusName::try_from(name) else {
+        return false;
+    };
+    let Ok(dbus) = DBusProxy::new(conn).await else {
+        return false;
+    };
+    dbus.get_connection_unix_process_id(name)
+        .await
+        .is_ok_and(|pid| frozen.contains(&pid))
+}

@@ -493,4 +493,6 @@ timing {
     controls-ms 2000
     scan-layout-ms 1000
     lock-media-paused-ms 600000
+    // A game in front this long before Game Mode holds apps back (P12b).
+    game-hold-ms 3000
 }

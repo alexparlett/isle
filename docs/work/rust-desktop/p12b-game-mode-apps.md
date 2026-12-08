@@ -2,7 +2,8 @@
 
 Planned 2026-12-07 and approved the same day. 12b.1's probes done
 2026-12-07 (Findings 7–11); choices 3, 7–10 and 12 revised by them and
-accepted by the user the same day.
+accepted by the user the same day. The board (12b.2) accepted 2026-12-08:
+choices 4, 5, 15 and 16 as drawn, the gentler action named Slow down.
 
 While a game is in front, Isle already holds the performance profile, turns
 night light off, holds banners and keeps the screen awake. Everything else
@@ -13,7 +14,7 @@ can make an app step back with one call: lower its CPU weight, or freeze
 it until the game is no longer in front.
 
 P12b gives each app a setting for while a game is in front: Leave running
-(the default), Run in the background, or Pause. It builds `gaming.md` Game
+(the default), Slow down, or Pause. It builds `gaming.md` Game
 Mode rules 11 to 14, added 2026-12-06 from a read of NFUA OS, which does
 this (`docs/research/rust-desktop/nfua-os.md`).
 
@@ -111,6 +112,16 @@ From 12b.1's probes in the VM (PipeWire 1.6.11, systemd 262), 2026-12-07:
     tray item or player holds back every other item's update for as long
     as it is frozen. The calls are on the worker, so no frame waits.
 
+From 12b.4's headless tests, 2026-12-08:
+
+12. **A frozen app's window left in view takes pointer events.** Behind a
+    full-screen game nothing reached the stopped client's socket through
+    pointer motion, a copy, a notification and Spotlight opened and closed.
+    With the game windowed and the frozen app's window beside it, eighty
+    pointer moves over that window left 2244 bytes unread: about 28 bytes a
+    motion, so the 200 KiB of Finding 4 is a few seconds of a fast mouse
+    over it, on a second display as easily as beside a windowed game.
+
 ## Choices this plan makes
 
 ### Scope
@@ -130,24 +141,28 @@ From 12b.1's probes in the VM (PipeWire 1.6.11, systemd 262), 2026-12-07:
 ### The setting
 
 4. **Three choices per app, two lists in settings.**
-   `focus.game-mode-background` and `focus.game-mode-pause`, app ids, both
+   `focus.game-mode-slow-down` and `focus.game-mode-pause`, app ids, both
    empty by default. An app in neither is Leave running. An app is in at
-   most one; writing it to one removes it from the other.
-5. **The picker refuses what cannot be held back:** apps marked as games
-   (`windows.games`), Steam, Heroic, Lutris and gamescope, Isle's own
-   helpers, and apps with no `.desktop` entry. Apps Isle did not launch
-   into a scope stay listed but are greyed with "Open {app} from Isle to
-   hold it back." while it runs outside one.
+   most one; writing it to one removes it from the other. An app added
+   with + goes to Slow down. Not "Run in the background": the switcher
+   already marks an app with no windows "Running in background".
+5. **The picker refuses what cannot be held back.** Apps marked as games
+   (`windows.games`), Steam, Heroic, Lutris and gamescope, and apps already
+   listed show greyed in the + sheet with why ("A game", "Starts games",
+   "Already held back"); Isle's own helpers and apps with no `.desktop`
+   entry are not listed. A listed app running outside a scope of Isle's
+   keeps its row, greyed, with "Open {app} from Isle to hold it back."
+   and its popup disabled, until it runs in one.
 
 ### Acting
 
 6. **When.** Held-back apps act once a game window has been in front for
-   a token's time (`game-mode.hold-delay`, a few seconds) and only while a
+   a token's time (`timing.game-hold-ms`, 3 s) and only while a
    game window is in front; a manual Gaming Focus with no game holds
    nothing back. They are released at once when no game window is in
    front, Game Mode off by hand over the game included. A Cmd+Tab out and
    back within the delay never freezes.
-7. **Run in the background** sets `CPUWeight=idle` on each of the app's
+7. **Slow down** sets `CPUWeight=idle` on each of the app's
    scopes through `SetUnitProperties(runtime)`; releasing sets the weight
    back to what it was read as before, `2^64-1` for a scope that had none
    (Finding 10). An app's scopes are Isle's `app-isle-*.scope` and every
@@ -157,7 +172,7 @@ From 12b.1's probes in the VM (PipeWire 1.6.11, systemd 262), 2026-12-07:
    `cgroup.events` for `frozen 1`; releasing calls `ThawUnit`.
 9. **Pause stands down while sound plays or records.** An app with a
    stream in `isle-audio`'s `playing` or `recording` is lowered as Run in
-   the background instead, and frozen when the stream ends if the game is
+   Slow down instead, and frozen when the stream ends if the game is
    still in front. Rejected: freezing it anyway, since the user's music or
    call would stop. Freezing does not disturb other streams (Finding 9).
 10. **Never touched, whatever the lists say:** a scope holding the process
@@ -176,7 +191,9 @@ From 12b.1's probes in the VM (PipeWire 1.6.11, systemd 262), 2026-12-07:
     while an app is frozen Isle sends it no configures, frame callbacks or
     output changes for windows not shown, and sends them once when it is
     thawed. Pings, selection offers and keyboard focus never reach it,
-    since it is not in front (Finding 4).
+    since it is not in front (Finding 4). Nor does the pointer, over a
+    window of it still in view (Finding 12): a click on one switches to
+    it, which releases it (choice 16).
 12a. **No service waits on a held app.** `isle-tray` and `isle-media` give
     each read a limit of their own, as `isle-menus` does, and skip the bus
     names whose process Game Mode holds, reading them again when released
@@ -194,15 +211,15 @@ From 12b.1's probes in the VM (PipeWire 1.6.11, systemd 262), 2026-12-07:
 
 ### Shown
 
-15. **Settings › Focus › Game Mode gains "While playing"**: a list of apps
-    with + and −, each row's popup choosing Run in the background or Pause,
-    with the footnote "Paused apps stop until you switch to them or the
-    game is no longer in front." P1's Focus page is the model; the board
-    (12b.2) draws it.
+15. **Settings › Focus › Game Mode gains "While playing"**, its last
+    group: a list of apps with + and −, each row's popup choosing Pause or
+    Slow down, and under it the footnote "Paused apps stop until you
+    switch to them or the game is no longer in front. An app playing or
+    recording sound is set to Slow down instead." Drawn in
+    `p12b/board-1.html`.
 16. **A paused app is not marked** in the switcher or Mission Control; its
     windows show their last frame, and choosing one releases it (choice
-    11). The board shows this, and a "Paused" caption as the alternative,
-    for the user's choice.
+    11). The marked alternative on the board was not taken.
 17. **Game Mode's state over D-Bus** (rule 10) gains `HeldBack`, the apps
     held and how; `isle focus` prints it.
 
@@ -235,8 +252,8 @@ From 12b.1's probes in the VM (PipeWire 1.6.11, systemd 262), 2026-12-07:
   `processes.rs` gives an app's scopes and the scope of a pid; `dbus.rs`
   `HeldBack`.
 - `isle-state`: the `held` domain.
-- `isle-settings`: `focus.game-mode-background`, `focus.game-mode-pause`.
-- `isle-tokens`: `game-mode.hold-delay`.
+- `isle-settings`: `focus.game-mode-slow-down`, `focus.game-mode-pause`.
+- `isle-tokens`: `timing.game-hold-ms`.
 - `isle-system-settings`: While playing on Focus › Game Mode.
 - `isle-cli`: `isle focus` prints what is held back.
 - `isle-tray`, `isle-media`: a limit per read; held names skipped.
@@ -249,6 +266,10 @@ From 12b.1's probes in the VM (PipeWire 1.6.11, systemd 262), 2026-12-07:
 `gaming.md` Game Mode rules 11–14 revised to this sheet's choices and its
 open points answered; `apps.md` Focus; `nfua-os.md` cited; the roadmap,
 `state.md`, `progress.md`, README.
+
+Done 2026-12-08, after the board: `gaming.md` Game Mode 11–14 and its open
+points, `apps.md` Settings 17, P1's `structure/settings.md` (While
+playing), and the records.
 
 ### 12b.1 · The probes
 
@@ -274,19 +295,63 @@ While playing on Settings › Focus › Game Mode, its popup and footnote, a
 greyed row; the switcher with a paused app unmarked and with a caption;
 drawn from the tokens and published for the user's choice.
 
-Published 2026-12-07 as `p12b/board-1.html`, waiting on the user. It
-proposes naming the gentler action "Slow down", since the switcher already
-marks an app with no windows "Running in background".
+Done 2026-12-08: `p12b/board-1.html`, accepted as drawn with every
+recommendation (choices 4, 5, 15, 16).
 
 ### 12b.3 · The hold
 
 The systemd fake; `game_hold.rs`, the delay, guards, both actions,
 release and thaw first; the record and the start. Tests.
 
+Built 2026-12-08: `isle-fakes` `systemd` (units frozen, thawed and
+weighted, each call recorded); `game_hold.rs`, checked from Focus's
+evaluation, sound changes and the two lists; `held.json` replayed at
+start and retried at every check while a release fails. An app's scopes
+are found by scanning `app.slice` for scopes holding its processes, and
+`ISLE_APP_SLICE` stands in for it in tests. `tests/game_hold.rs`, six
+tests: the delay, both of Chromium's scopes frozen and thawed on a switch
+to it, the weight set idle and put back to not set, the launcher's scope
+holding the game and the focused app never held, a call's sound slowing
+instead of pausing and freezing when it ends, a crash's record thawed,
+a scope gone while held.
+
+Not yet, for 12b.6's bars: the release starts when Focus re-evaluates
+after the switch, so the thaw races the focus change rather than coming
+first (choice 11); Force Quit sends SIGKILL to a frozen app without
+thawing, which the kernel delivers anyway; `cgroup.events` is not read
+after `FreezeUnit`, whose answer is taken as the check (choice 8).
+
 ### 12b.4 · Quiet while frozen
 
 Choice 12's guard and its test; choice 12a in `isle-tray` and
 `isle-media`. Tests.
+
+Built 2026-12-08: `isle-bus` carries the frozen pids (`set_frozen`,
+`frozen`, `owner_frozen`, which asks the bus daemon for a name's owner,
+never the owner), published by `game_hold.rs` before the first freeze and
+again once the last thaw has answered. `isle-tray` and `isle-media` give
+each item's and player's read 2 s, skip names a frozen process owns and
+show them as last read, and read again when the set changes. Only paused
+apps are skipped: a slowed app answers, and its tray badge is the reason
+to slow it rather than pause it. Tests: in `tests/game_hold.rs`, a paused
+app's item not asked while stopped and read once released, another item's
+change shown within 1.5 s meanwhile, a stopped item that is not held
+holding the others back under 4 s, and a stopped app behind a full-screen
+game sent nothing (`ss` Recv-Q 0) through pointer motion, a copy, a
+notification and Spotlight; in `isle-media`, a frozen player not asked and
+a silent one costing the limit. Each was run with its fix taken out and
+failed.
+
+Then Finding 12's guard: `Isle::pointer_under` gives no surface of a
+frozen process (Wayland, X11 or its frame's resize band), and pointer
+motion, relative motion and a drag's wheel go through it. The pointer is
+moved on the spot whenever the frozen set changes, so it leaves a window
+before the freeze and enters it again once the thaw has answered. A press
+on a frozen window still switches to it, which releases it; the press
+itself reaches nothing. Test: a windowed game beside the paused window,
+two hundred pointer moves over it while stopped leave 0 bytes unread
+(5600 without the guard), and a click on it releases it and the pointer
+enters it.
 
 ### 12b.5 · Settings and the CLI
 
@@ -301,7 +366,7 @@ step.
 ### 12b.7 · The host and close
 
 Package and install. With the user: a real game through Steam with
-Firefox paused and the chat app in the background; Cmd+Tab to each and
+Firefox paused and the chat app slowed down; Cmd+Tab to each and
 back; a voice call left running; the compositor restarted from a VT with
 an app paused. Then the decisions from the next free number,
 ARCHITECTURE's How Focus decides extended, this sheet's outcome.
@@ -331,7 +396,7 @@ setting. Instant replay.
 - A frozen app that receives enough events to fill its socket is
   disconnected and its windows close (Finding 4). Choice 12 and the
   thirty-minute bar are the guard; if 12b.1 shows a steady trickle Isle
-  cannot hold back, Pause becomes Run in the background for Wayland apps.
+  cannot hold back, Pause becomes Slow down for Wayland apps.
 - An app frozen while it owns the clipboard leaves a paste from it hanging
   until thawed; the game is in front, so the paste comes from the game.
 - A frozen app's D-Bus names answer nothing until thawed: notifications'

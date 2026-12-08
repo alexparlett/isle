@@ -33,6 +33,7 @@ impl State {
         }
         self.isle.services_changed();
         self.holds_maybe_changed();
+        self.game_hold_sound();
     }
 
     pub fn cameras_changed(&mut self, snapshot: Snapshot<Cameras>) {

@@ -936,6 +936,10 @@ pub struct Focus {
     pub game_mode_auto: bool,
     /// Games Game Mode stays off for, by app id.
     pub games_off: Vec<String>,
+    /// Apps frozen while a game is in front, by app id.
+    pub game_mode_pause: Vec<String>,
+    /// Apps given the idle CPU weight while a game is in front, by app id.
+    pub game_mode_slow_down: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Section)]

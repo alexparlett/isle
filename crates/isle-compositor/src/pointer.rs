@@ -168,7 +168,7 @@ impl State {
         time: InputTime,
     ) {
         let pointer = self.isle.seat.get_pointer().unwrap();
-        let under: Option<(Focus, _)> = self.isle.surface_under(pointer.current_location());
+        let under: Option<(Focus, _)> = self.isle.pointer_under(pointer.current_location());
         pointer.relative_motion(
             self,
             under,

@@ -302,6 +302,7 @@ pub struct Isle {
     /// Apps being quit, with the processes that get the polite signal once their windows go.
     pub quitting: Vec<(String, Vec<i32>)>,
     pub processes: crate::processes::Processes,
+    pub game_hold: crate::game_hold::GameHold,
     /// The icon of the drag in progress, drawn at the pointer over everything.
     pub dnd_icon: Option<smithay::reexports::wayland_server::protocol::wl_surface::WlSurface>,
     /// The icon's top-left from the pointer, as its commits offset it.
@@ -701,6 +702,7 @@ impl Isle {
             apps: Default::default(),
             quitting: Vec::new(),
             processes: Default::default(),
+            game_hold: Default::default(),
             dnd_icon: None,
             dnd_icon_offset: Default::default(),
             dnd_start: Default::default(),

@@ -294,7 +294,7 @@ impl Isle {
 
 impl State {
     /// What is in front, for Focus: the focused window's app and whether it is a game.
-    fn front(&self) -> Front {
+    pub(crate) fn front(&self) -> Front {
         let record = self.focused_window().and_then(|id| self.isle.wm.get(id));
         Front {
             app: record.map(|r| r.app.clone()),
@@ -321,6 +321,7 @@ impl State {
             saver.save(Saved(self.isle.focus.mem.clone()));
         }
         self.silence_check();
+        self.game_hold_check();
     }
 
     fn focus_changed(&mut self, before: Option<Active>, origin: Origin) {

@@ -376,16 +376,18 @@ lists keeping the display on; Energy's rows for wake for network access and
 the power button, and what keeps the computer awake, behind a board.
 Intent: compositor.md Idle, DPMS and sleep, apps.md Settings.
 
-**P12b · Game Mode holds apps back.** Planned 2026-12-07, for review:
-`p12b-game-mode-apps.md`. Added 2026-12-06 from a read of NFUA OS. Each app
-Isle launched gets a setting for while a game is in front: Leave running,
-Run in the background (`CPUWeight=idle` on its scope) or Pause (systemd's
-freezer), acting after a short delay and released at once, thawed before
-any focus change; never a scope holding a game or its launcher, the
-focused app, or a paused app while it plays sound; a record in state
-thawed at start; While playing on Settings › Focus › Game Mode behind a
-board. Probes first: a frozen client's socket, PipeWire, the weight's
-round trip. Intent: gaming.md Game Mode 11–14, apps.md.
+**P12b · Game Mode holds apps back.** Approved 2026-12-07; 12b.1 to 12b.4
+done (probes, board, the hold, quiet while frozen), building:
+`p12b-game-mode-apps.md`. Added
+2026-12-06 from a read of NFUA OS. Each app Isle launched gets a setting
+for while a game is in front: Leave running, Slow down (`CPUWeight=idle`)
+or Pause (systemd's freezer), on Isle's scope and any the app made for
+itself, acting after a short delay and released at once, thawed before any
+focus change; never a scope holding a game or its launcher, the focused
+app, or a paused app while it plays sound; a record in state thawed at
+start; tray and media reads limited and held apps skipped; While playing
+on Settings › Focus › Game Mode. Intent: gaming.md Game Mode 11–14,
+apps.md.
 
 **P20i · Tray icons from X11 programs.** Built 2026-12-07, host run owed:
 `p20i-xembed-tray.md`, B198. Wine and Proton dock tray icons only through XEmbed

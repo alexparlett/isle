@@ -1012,3 +1012,17 @@
   Owed: the host run with Battle.net, then
   `HKCU\Software\Wine\Explorer\ShowSystray = 0` taken out of the
   Battle.net prefix. Next is unchanged: P12b's review.
+- 2026-12-08: P12b approved and under way. 12b.1's probes in the VM
+  (Findings 7–11): nothing reached a frozen app in thirty-three minutes;
+  Chromium and Electron move their main process into a scope of their
+  own, so the hold acts on it too; a frozen stream stalls only itself; a
+  frozen app's bus names hang `isle-tray` and `isle-media`, which get a
+  limit per read. The board (12b.2, `p12b/board-1.html`) accepted as
+  drawn: the gentler action is named Slow down. 12b.0's notes done
+  (`gaming.md` Game Mode 11–14, `apps.md` Settings 17, P1's Settings
+  structure). 12b.3, the hold: listed apps' scopes frozen or slowed
+  down after a game has been in front for 3 s, guarded, recorded in
+  `held.json` and replayed at start. 12b.4: a frozen app is sent nothing,
+  the pointer included over a window of it left in view (Finding 12),
+  and the tray and media reads skip it and give every other read 2 s.
+  Next: 12b.5, Settings' While playing and `isle focus`.

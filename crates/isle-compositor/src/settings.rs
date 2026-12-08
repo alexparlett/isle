@@ -148,6 +148,9 @@ impl State {
         } else if touched("energy.display-apps") {
             self.idle_holds_changed();
         }
+        if touched("focus.game-mode-pause") || touched("focus.game-mode-slow-down") {
+            self.game_hold_check();
+        }
         if touched("energy.sleep-after") {
             self.disarm_sleep();
             self.arm_sleep();

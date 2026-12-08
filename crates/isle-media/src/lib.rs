@@ -20,6 +20,8 @@ const PREFIX: &str = "org.mpris.MediaPlayer2.";
 const PATH: &str = "/org/mpris/MediaPlayer2";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 const ROOT: &str = "org.mpris.MediaPlayer2";
+/// The longest one player's read may take, as `isle-menus` gives its calls.
+const LIMIT: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -150,16 +152,32 @@ async fn read_player(conn: &Connection, bus: &str) -> Result<Player, Error> {
     })
 }
 
-async fn read(conn: &Connection) -> Result<Media, Error> {
+/// Each player as last read, by bus name.
+type Last = Mutex<HashMap<String, Player>>;
+
+async fn read(conn: &Connection, last: &Last) -> Result<Media, Error> {
     let dbus = zbus::fdo::DBusProxy::new(conn).await?;
+    let held = isle_bus::frozen().borrow().clone();
     let mut players = Vec::new();
-    for name in dbus.list_names().await? {
-        if name.starts_with(PREFIX)
-            && let Ok(player) = read_player(conn, name.as_str()).await
-        {
+    let names: Vec<String> = dbus
+        .list_names()
+        .await?
+        .into_iter()
+        .map(|n| n.to_string())
+        .filter(|n| n.starts_with(PREFIX))
+        .collect();
+    for name in &names {
+        // A frozen player is shown as it was; asking it would wait until it is thawed.
+        if isle_bus::owner_frozen(conn, &held, name).await {
+            players.extend(last.lock().unwrap().get(name).cloned());
+            continue;
+        }
+        if let Ok(Ok(player)) = tokio::time::timeout(LIMIT, read_player(conn, name)).await {
+            last.lock().unwrap().insert(name.clone(), player.clone());
             players.push(player);
         }
     }
+    last.lock().unwrap().retain(|n, _| names.contains(n));
     let mut played = PLAYED.lock().unwrap();
     let played = played.get_or_insert_with(HashMap::new);
     for player in &mut players {
@@ -191,10 +209,13 @@ pub async fn watch(publisher: Publisher<Media>) -> Result<(), Error> {
         .path(PATH)?
         .build();
     let mut signals = zbus::MessageStream::for_match_rule(rule, &conn, Some(64)).await?;
+    let mut frozen = isle_bus::frozen();
+    let last = Last::default();
     let mut rereads = isle_bus::Rereads::new(Duration::from_millis(30));
     loop {
         tokio::select! {
-            media = rereads.next(|| read(&conn)) => publisher.publish(media?),
+            media = rereads.next(|| read(&conn, &last)) => publisher.publish(media?),
+            _ = frozen.changed() => rereads.changed(),
             change = names.next() => {
                 let Some(change) = change else { return Err("the bus ended".into()) };
                 if change.args().is_ok_and(|a| a.name().starts_with(PREFIX)) {
@@ -347,6 +368,66 @@ mod tests {
     #[test]
     fn a_files_url_decodes_its_escapes() {
         assert_eq!(percent_decode("/tmp/a%20b%2Bc.jpg"), "/tmp/a b+c.jpg");
+    }
+
+    /// A player whose properties never answer, as a frozen one's do.
+    struct Silent;
+
+    #[zbus::interface(name = "org.mpris.MediaPlayer2.Player")]
+    impl Silent {
+        #[zbus(property)]
+        async fn playback_status(&self) -> String {
+            std::future::pending().await
+        }
+    }
+
+    async fn status(media: &tokio::sync::watch::Receiver<isle_bus::Snapshot<Media>>) -> Status {
+        let media = media.borrow();
+        let player = media.state.players.iter().find(|p| p.identity == "test");
+        player.map_or(Status::Stopped, |p| p.status)
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_frozen_player_is_not_asked_and_a_silent_one_holds_no_other_back() {
+        let bus = isle_fakes::Bus::start();
+        // SAFETY: the only test in this binary that uses the session bus.
+        unsafe { std::env::set_var("DBUS_SESSION_BUS_ADDRESS", &bus.address) };
+        let player = isle_fakes::mpris::Mpris::start(&bus.address, "test", true)
+            .await
+            .unwrap();
+        let _silent = zbus::connection::Builder::address(bus.address.as_str())
+            .unwrap()
+            .serve_at(PATH, Silent)
+            .unwrap()
+            .name("org.mpris.MediaPlayer2.silent")
+            .unwrap()
+            .build()
+            .await
+            .unwrap();
+        let (publisher, media) = isle_bus::snapshot::<Media>();
+        tokio::spawn(watch(publisher));
+        let until = |want: Status, within: Duration| {
+            let media = media.clone();
+            async move {
+                let deadline = tokio::time::Instant::now() + within;
+                while status(&media).await != want {
+                    assert!(tokio::time::Instant::now() < deadline, "not {want:?} in time");
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+            }
+        };
+        // The silent player costs the limit, not zbus's 25 s.
+        until(Status::Playing, LIMIT * 2).await;
+
+        // Both players are this process: frozen, neither is asked and the last read stands.
+        isle_bus::set_frozen([std::process::id()].into());
+        player.play_pause().await;
+        tokio::time::sleep(LIMIT + Duration::from_secs(1)).await;
+        assert_eq!(status(&media).await, Status::Playing);
+        assert!(media.borrow().state.players.len() == 1);
+
+        isle_bus::set_frozen(Default::default());
+        until(Status::Paused, LIMIT * 2).await;
     }
 
     #[tokio::test]

@@ -11,6 +11,7 @@ pub mod mpris;
 pub mod network;
 pub mod polkit;
 pub mod secrets;
+pub mod systemd;
 pub mod tree;
 pub mod udisks;
 pub mod upower;

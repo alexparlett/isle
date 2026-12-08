@@ -726,6 +726,13 @@ Game Mode's page replaces Turn on automatically with:
 | Turn on automatically | When a game is in front | C · switch | `focus.game-mode-auto` |
 | Turn on automatically | Off for these games | L · + − ("Not installed" after a missing one) | `focus.games-off` |
 
+and adds, last (P12b):
+
+| Group | Row | Kind · control | Bound to |
+|---|---|---|---|
+| While playing | Each app with a pop-up: Pause, Slow down; + adds at Slow down, its sheet greying games, launchers and apps already listed with why; a listed app running outside a scope of Isle's greyed with "Open {app} from Isle to hold it back." | L · + − | `focus.game-mode-pause`, `focus.game-mode-slow-down` |
+| (foot) | "Paused apps stop until you switch to them or the game is no longer in front. An app playing or recording sound is set to Slow down instead." | footnote | |
+
 People is absent until a source names senders (`focus.md`).
 
 **Add Focus…** (sheet, 400)

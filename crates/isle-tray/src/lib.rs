@@ -2,6 +2,7 @@
 //! that reads each item (`p8-services.md` choice 17). Menus are `isle-menus`' DBusMenu.
 
 use std::{
+    collections::HashMap,
     path::PathBuf,
     sync::{Arc, Mutex},
     time::Duration,
@@ -16,6 +17,8 @@ use zbus::{Connection, message::Header, object_server::SignalEmitter, zvariant::
 pub const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const WATCHER_PATH: &str = "/StatusNotifierWatcher";
 const ITEM: &str = "org.kde.StatusNotifierItem";
+/// The longest one item's read may take, as `isle-menus` gives its calls.
+const LIMIT: Duration = Duration::from_secs(2);
 
 /// An item's address: its bus name and object path.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
@@ -254,17 +257,31 @@ impl Host {
             .interface(ITEM)?
             .build();
         let mut signals = zbus::MessageStream::for_match_rule(rule, conn, Some(64)).await?;
+        let mut frozen = isle_bus::frozen();
+        // Each item as last read, shown as it was while its owner is frozen.
+        let last = Mutex::new(HashMap::<Address, Item>::new());
         // The registry as it is when a read starts.
         let mut read = || {
             let addresses = self.registry.items.lock().unwrap().clone();
+            let held = isle_bus::frozen().borrow().clone();
+            let last = &last;
             async move {
                 let mut items = Vec::new();
                 for address in &addresses {
-                    match read_item(conn, address).await {
-                        Ok(item) => items.push(item),
-                        Err(err) => tracing::debug!(?address, "a tray item: {err}"),
+                    if isle_bus::owner_frozen(conn, &held, &address.service).await {
+                        items.extend(last.lock().unwrap().get(address).cloned());
+                        continue;
+                    }
+                    match tokio::time::timeout(LIMIT, read_item(conn, address)).await {
+                        Ok(Ok(item)) => {
+                            last.lock().unwrap().insert(address.clone(), item.clone());
+                            items.push(item);
+                        }
+                        Ok(Err(err)) => tracing::debug!(?address, "a tray item: {err}"),
+                        Err(_) => tracing::debug!(?address, "a tray item did not answer"),
                     }
                 }
+                last.lock().unwrap().retain(|a, _| addresses.contains(a));
                 Tray { items }
             }
         };
@@ -275,6 +292,7 @@ impl Host {
         loop {
             tokio::select! {
                 tray = rereads.next(&mut read) => publisher.publish(tray),
+                _ = frozen.changed() => rereads.changed(),
                 _ = &mut changed => {
                     changed = Box::pin(self.registry.changed.notified());
                     changed.as_mut().enable();

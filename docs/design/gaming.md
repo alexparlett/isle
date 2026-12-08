@@ -122,10 +122,10 @@ The user gets: Game Mode is the Gaming Focus (B30). Like a Mac's Gaming Focus it
 8. No dim, lock or display sleep happens while a game window is in front.
 9. A shell surface shown during Game Mode opens and closes without transitions or background blur. With a windowed game in front the shell stays shown and works as normal, drawn this way (P1, gate 2).
 10. Game Mode's state is readable and settable over Isle's D-Bus interface (B10).
-11. Each app has a setting for while a game is in front: Leave running (the default), Run in the background, or Pause. Run in the background gives its scope `CPUWeight=idle`; Pause freezes its scope through systemd's cgroup freezer. Both apply only while a game window is in front, not under a manual Gaming Focus with no game, and are undone when Game Mode ends (rule 4).
-12. Only an app Isle launched into a scope of its own is held back. The game, its launcher and their ancestors, the compositor, its helpers and the session's services are never frozen or lowered, whatever the setting says.
+11. Each app has a setting for while a game is in front: Leave running (the default), Slow down, or Pause. Slow down gives the app's scopes `CPUWeight=idle`; Pause freezes them through systemd's cgroup freezer. An app's scopes are the one Isle launched it into and any it made for itself, as Chromium and Electron do for their main process. Both apply only once a game window has been in front for a short delay and only while one is, not under a manual Gaming Focus with no game, and are undone at once when no game window is in front (rule 4).
+12. Only an app Isle launched into a scope of its own is held back. The game, its launcher and their ancestors, the app with keyboard focus, the compositor, its helpers and the session's services are never frozen or lowered, whatever the setting says. An app playing or recording sound is slowed down instead of paused, so the user's own sound never stops, and paused when its sound ends.
 13. Before it freezes or lowers anything, Isle writes what it changed to state; at session start anything still recorded there is thawed and restored, so a crash never leaves an app frozen.
-14. A paused app's windows keep their last frame. Switching to one ends Game Mode, which thaws it first.
+14. A paused app's windows keep their last frame and carry no mark. Switching to one, or anything else that brings it forward, thaws every held app before it takes focus. No service of Isle's waits on a held app's bus names.
 
 Requires of `shell.md`: the Gaming Focus among the Focus modes, a visible Game Mode state, the reveal, held banners and the summary. Of `platform.md`: the power profile hold, idle inhibition, systemd's `FreezeUnit`, `ThawUnit` and runtime `SetUnitProperties` on the user manager. Of `apps.md`: the per-app setting in Settings › Focus › Game Mode.
 
@@ -135,7 +135,7 @@ Settled in P8: Game Mode is a Focus decided by `isle-focus` (B64); rules 1, 2, 4
 
 Open for its packet: whether games and Steam inhibit idle through `org.freedesktop.ScreenSaver` (served by Isle, `platform.md`) or rely on rule 8 alone.
 
-Open, rules 11 to 14 (from `nfua`, Game Mode tiers): whether a frozen Wayland client whose socket fills is disconnected by wayland-backend, and so whether Isle must stop sending to a paused client's surfaces; whether freezing an app that holds a PipeWire stream, a voice call or a download is safe enough to offer, or Pause warns for those; whether a Cmd+Tab out and back, which thaws and freezes again, needs a delay; whether to also give the game cores of its own, which depends on the host's processor; how a paused app shows in the switcher and Mission Control.
+Rules 11 to 14 (from `nfua`, Game Mode tiers) are P12b's (`docs/work/rust-desktop/p12b-game-mode-apps.md`), its open points answered there: a frozen client is disconnected only if its socket fills, and nothing reached one in thirty-three minutes; freezing a stream stalls only that stream, and sound slows an app down instead for the user's sake; the delay before holding back covers a Cmd+Tab out and back; cores of the game's own buy nothing on the host's one-CCD processor; a paused app is unmarked.
 
 ### Keys and pointer in games
 
@@ -280,7 +280,7 @@ gave before.
   (`docs/work/rust-desktop/p1/structure/island.md`, `menu-bar.md`,
   `competition.md`, `notifications.md`, `focus.md`) and recorded in
   DESIGN.md at gate 6.
-- **Game Mode's held-back apps**: how the per-app setting reads in Settings, and how a paused app shows in the switcher and Mission Control. Open.
+- **Game Mode's held-back apps**: answered at P12b's gate (`docs/work/rust-desktop/p12b/board-1.html`): While playing, the last group of Settings › Focus › Game Mode, each app's popup choosing Pause or Slow down; a paused app unmarked in the switcher and Mission Control.
 - **Instant replay**: how a running buffer shows, how a save is confirmed, and its Settings rows. Open.
 - **Controllers**: virtual pads are named "Steam Input" and "Virtual pad from {program}"
   (P1, `structure/copy.md`). Where pad batteries show is

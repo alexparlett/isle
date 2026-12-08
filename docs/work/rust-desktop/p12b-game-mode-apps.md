@@ -122,6 +122,22 @@ From 12b.4's headless tests, 2026-12-08:
     motion, so the 200 KiB of Finding 4 is a few seconds of a fast mouse
     over it, on a second display as easily as beside a windowed game.
 
+From 12b.6's walk in the VM, 2026-12-08:
+
+13. **Nothing was held in a real session.** The hold looked for
+    `app.slice` above the compositor's own cgroup, under
+    `user@UID.service`; a compositor a login starts runs in
+    `session-N.scope`, beside the user manager, so it found none and held
+    nothing. The tests name the slice in `ISLE_APP_SLICE` and never looked.
+    It is now found from `user-UID.slice`, which holds both.
+14. **A frozen app held the compositor's restart back.** Apps the
+    compositor starts inherit its stdout and stderr; `isle-session` read
+    both to their end before restarting. A live app exits when its display
+    goes and closes them; a frozen one cannot, so a crash with Firefox
+    paused left the screen black until Firefox was thawed by hand. The same
+    held for any app that outlives the compositor. The supervisor now
+    waits two seconds at most for its output.
+
 ## Choices this plan makes
 
 ### Scope
@@ -380,6 +396,54 @@ both signals, `isle focus status`).
 
 Choice 19's bars; choice 20's walk in the VM, the journal read after each
 step.
+
+Built 2026-12-08: choice 11 in full. `game_hold_release_then` ends the
+hold and runs what waited once every release has answered: a focus on a
+window of a frozen app (`set_focus`, so Cmd+Tab, a click, Mission Control's
+choice and an activation alike, and a later focus request wins over the
+one waiting), a notification's action or reply while anything is frozen,
+Force Quit of a frozen app, and the session's end. Mission Control, the
+lock and the session's end hold nothing back while they last. A freeze is
+checked in `cgroup.events` for a second; a scope that does not say
+`frozen 1` is thawed and counts as not held, and any failed hold leaves
+the record. Then Findings 13 and 14, both fixed. Tests in
+`tests/game_hold.rs`: focus waits on an 800 ms thaw and a later focus
+overtakes it; a game draws 80 frames or more in 1.5 s while `FreezeUnit`
+takes 2 s, with no worker job stalling the loop; Force Quit thaws before
+the kill; a notification's action reaches the app after the thaw; Mission
+Control and the lock release and the hold comes back after Mission
+Control; a scope that never freezes is thawed and not held. Each but the
+Mission Control test failed with its fix taken out; that one passes
+without the explicit conditions, since both already take the game out of
+front. `app_slice_of` has a unit test for both cgroup shapes, and
+`isle-session` a test that restarts a compositor whose child holds its
+output.
+
+The walk, release build in the VM, with real input:
+
+- Firefox playing a test video behind kitty marked as a game: Slowed down
+  (`CPUWeight=idle`, `cpu.idle` 1), not frozen. The play/pause key stopped
+  the stream and Firefox was frozen within seconds.
+- Firefox paused on another desktop, `top` drawing in the game and the
+  pointer moving over it every 20 s, for thirty minutes: still frozen,
+  thirteen processes, 108 bytes unread from before the freeze and not one
+  more.
+- Cmd+Tab to Firefox: the release answered in 39 ms, focus came 84 ms
+  after; the bytes were read and the video played and paused on a click.
+- A second stream from `pw-play` throughout: its error count rose 3.6 a
+  minute while Firefox was frozen and 47 a minute with nothing frozen, so
+  the VM's errors are not the freeze's.
+- A stand-in Steam (its entry starting `kitty --class steam_app_77`) on the
+  Pause list, its game in front: "not held: it holds a game or Isle", and
+  Firefox frozen beside it.
+- The compositor killed with SIGKILL while Firefox was frozen: before
+  Finding 14's fix the session stayed black; after it the compositor was
+  back within 5 s and `held.json` thawed Firefox, which then exited with
+  its display gone.
+- Under a game Alt is not read as Cmd (B21); the guest's Cmd+Tab needs the
+  real Cmd key.
+- The journal held no panic; `isle-session` cores at 17:30 were the old
+  binary over 9p after the rebuild.
 
 ### 12b.7 · The host and close
 

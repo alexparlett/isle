@@ -591,3 +591,213 @@ async fn game_modes_state_says_what_is_held_back_and_what_runs_outside_isle() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+const NOTES_SCOPE: &str = "app-isle-notes-1.scope";
+
+/// Notes paused behind a game in front, frozen once the delay has passed.
+async fn paused_notes(name: &str) -> (Isle, Systemd, common::Client, u64, common::Client, u64) {
+    let mut isle = start(name).await;
+    let systemd = Systemd::start(&isle.bus_address()).await.unwrap();
+    let notes = isle.client("notes", "eeee66");
+    notes.wait_for("keyboard-enter").await;
+    let notes_id = isle.wait_for_window("notes").await.id;
+    let a = scope(&isle.dir, NOTES_SCOPE, &[notes.pid()]);
+    systemd.add_scope(NOTES_SCOPE, Some(a)).await.unwrap();
+    set(&isle, "focus.game-mode-pause", &["notes"]).await;
+    let game = isle.client("steam_app_1", "cc3333");
+    game.wait_for("keyboard-enter").await;
+    let game_id = game_window(&isle, "steam_app_1").await;
+    wait_until(|| async { systemd.frozen(NOTES_SCOPE) }).await;
+    wait_until(|| async {
+        !focus_status(&isle).await["held-back"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    })
+    .await;
+    (isle, systemd, notes, notes_id, game, game_id)
+}
+
+fn thawed_at(systemd: &Systemd) -> bool {
+    systemd
+        .calls()
+        .iter()
+        .any(|c| c == &format!("thaw {NOTES_SCOPE}"))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_switch_to_a_paused_app_gives_it_the_keyboard_only_once_thawed() {
+    let (isle, systemd, notes, notes_id, _game, game_id) = paused_notes("hold-thaw-first").await;
+    systemd.set_delay(Duration::from_millis(800));
+    notes.clear();
+    isle.windows_proxy().await.focus(notes_id).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(thawed_at(&systemd), "{:?}", systemd.calls());
+    assert!(systemd.frozen(NOTES_SCOPE), "the thaw answered early");
+    assert!(
+        !notes.printed("keyboard-enter"),
+        "focus came before the thaw"
+    );
+    assert!(isle.window(game_id).await.focused);
+    notes.wait_for("keyboard-enter").await;
+    assert!(!systemd.frozen(NOTES_SCOPE));
+
+    // A focus asked for while a thaw is out wins over the one waiting on it.
+    let (isle, systemd, notes, notes_id, game, game_id) = paused_notes("hold-thaw-overtaken").await;
+    systemd.set_delay(Duration::from_millis(800));
+    notes.clear();
+    game.clear();
+    let windows = isle.windows_proxy().await;
+    windows.focus(notes_id).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    windows.focus(game_id).await.unwrap();
+    wait_until(|| async { !systemd.frozen(NOTES_SCOPE) }).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!notes.printed("keyboard-enter"));
+    assert!(isle.window(game_id).await.focused);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_game_frame_waits_on_a_systemd_call() {
+    const UNIT: &str = "app-isle-notes-1.scope";
+    let mut isle = start("hold-frames").await;
+    let systemd = Systemd::start(&isle.bus_address()).await.unwrap();
+    systemd.set_delay(Duration::from_secs(2));
+    let notes = isle.client("notes", "eeee66");
+    notes.wait_for("keyboard-enter").await;
+    let a = scope(&isle.dir, UNIT, &[notes.pid()]);
+    systemd.add_scope(UNIT, Some(a)).await.unwrap();
+    set(&isle, "focus.game-mode-pause", &["notes"]).await;
+    let game = isle.client("steam_app_1", "cc3333");
+    game.wait_for("keyboard-enter").await;
+    game_window(&isle, "steam_app_1").await;
+    game.send("count-frames");
+    game.send("animate");
+    wait_until(|| async { !systemd.calls().is_empty() }).await;
+    let quiet = isle.log().len();
+    game.clear();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let frames = game.lines_with("frame").len();
+    assert!(
+        !systemd.frozen(UNIT),
+        "the call answered inside the window measured"
+    );
+    // The headless display runs at 60 Hz.
+    assert!(
+        frames >= 80,
+        "the game drew {frames} frames in 1.5 s while FreezeUnit was out"
+    );
+    assert_eq!(isle.job_stalls_since(quiet), Vec::<String>::new());
+    wait_until(|| async { systemd.frozen(UNIT) }).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn force_quit_thaws_a_paused_app_before_the_kill() {
+    const CMD: u32 = 125;
+    const OPTION: u32 = 56;
+    const ESC: u32 = 1;
+    const RETURN: u32 = 28;
+    let (isle, systemd, notes, _, _game, _) = paused_notes("hold-force-quit").await;
+    systemd.set_delay(Duration::from_millis(800));
+    let status = || async {
+        serde_json::from_str::<serde_json::Value>(&isle.test().await.force_quit().await.unwrap())
+            .unwrap()
+    };
+    isle.chord(&[CMD, OPTION, ESC]).await;
+    wait_until(|| async { status().await["open"] == true }).await;
+    isle.test()
+        .await
+        .force_quit_act("select notes")
+        .await
+        .unwrap();
+    isle.chord(&[RETURN]).await;
+    wait_until(|| async { status().await["asking"] == true }).await;
+    isle.test().await.force_quit_act("confirm").await.unwrap();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(thawed_at(&systemd), "{:?}", systemd.calls());
+    assert!(!notes.exited(), "killed before the thaw answered");
+    wait_until(|| async { notes.exited() }).await;
+    assert!(!systemd.frozen(NOTES_SCOPE));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_notifications_action_reaches_a_paused_app_once_thawed() {
+    let (isle, systemd, notes, _, _game, _) = paused_notes("hold-notification").await;
+    notes.send("notify summary=Reply actions=open:Open");
+    let id = loop {
+        if let Some(id) = notes
+            .lines_with("notified ")
+            .first()
+            .and_then(|l| l.strip_prefix("notified ")?.parse::<u32>().ok())
+        {
+            break id;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    systemd.set_delay(Duration::from_millis(800));
+    let proxy = isle_ipc::notifications::NotificationsProxy::new(&isle.bus)
+        .await
+        .unwrap();
+    assert!(proxy.invoke(id, "open").await.unwrap());
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(thawed_at(&systemd), "{:?}", systemd.calls());
+    assert!(
+        !notes.printed_part("action "),
+        "the action came before the thaw"
+    );
+    notes.wait_for(&format!("action {id} open")).await;
+    assert!(!systemd.frozen(NOTES_SCOPE));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn mission_control_and_the_lock_hold_nothing_back() {
+    let (isle, systemd, _notes, _, _game, _) = paused_notes("hold-mission-lock").await;
+    let desktops = isle_ipc::desktops::DesktopsProxy::new(&isle.bus)
+        .await
+        .unwrap();
+    desktops.mission_control().await.unwrap();
+    wait_until(|| async { !systemd.frozen(NOTES_SCOPE) }).await;
+    // Closed again, the game in front holds it back after the delay.
+    desktops.mission_control().await.unwrap();
+    wait_until(|| async { systemd.frozen(NOTES_SCOPE) }).await;
+
+    isle_ipc::session::SessionProxy::new(&isle.bus)
+        .await
+        .unwrap()
+        .lock()
+        .await
+        .unwrap();
+    wait_until(|| async { !systemd.frozen(NOTES_SCOPE) }).await;
+    tokio::time::sleep(Duration::from_millis(3500)).await;
+    assert!(!systemd.frozen(NOTES_SCOPE), "frozen again under the lock");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_scope_that_does_not_freeze_is_thawed_and_not_held() {
+    let mut isle = start("hold-stuck").await;
+    let systemd = Systemd::start(&isle.bus_address()).await.unwrap();
+    systemd.set_stuck(true);
+    let notes = isle.client("notes", "eeee66");
+    notes.wait_for("keyboard-enter").await;
+    let a = scope(&isle.dir, NOTES_SCOPE, &[notes.pid()]);
+    systemd.add_scope(NOTES_SCOPE, Some(a)).await.unwrap();
+    set(&isle, "focus.game-mode-pause", &["notes"]).await;
+    let game = isle.client("steam_app_1", "cc3333");
+    game.wait_for("keyboard-enter").await;
+    game_window(&isle, "steam_app_1").await;
+    wait_until(|| async { thawed_at(&systemd) }).await;
+    let calls = systemd.calls();
+    assert_eq!(
+        calls,
+        vec![
+            format!("freeze {NOTES_SCOPE}"),
+            format!("thaw {NOTES_SCOPE}")
+        ]
+    );
+    wait_until(|| async { record(&isle).as_array().is_some_and(Vec::is_empty) }).await;
+    assert_eq!(
+        focus_status(&isle).await["held-back"],
+        serde_json::json!([])
+    );
+    assert!(isle.log().contains("did not freeze"));
+}

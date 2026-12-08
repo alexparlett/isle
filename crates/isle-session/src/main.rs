@@ -311,6 +311,21 @@ impl Log {
     }
 }
 
+/// How long the compositor's output may take to drain after it exits.
+const PIPES_DRAIN: Duration = Duration::from_secs(2);
+
+/// Joins `thread` if it ends by `deadline`; otherwise leaves it running.
+fn join_by<T>(thread: thread::JoinHandle<T>, deadline: Instant) -> Option<T> {
+    while !thread.is_finished() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(20));
+    }
+    if thread.is_finished() {
+        thread.join().ok()
+    } else {
+        None
+    }
+}
+
 fn pump(reader: impl Read + Send + 'static, log: Arc<Log>) -> thread::JoinHandle<()> {
     thread::spawn(move || {
         for line in BufReader::new(reader).lines().map_while(Result::ok) {
@@ -493,9 +508,13 @@ fn main() -> ExitCode {
 
         let status = child.wait();
         CHILD.store(0, Ordering::SeqCst);
-        let _ = out.join();
-        let _ = err.join();
-        let exported = ready.join().unwrap_or_default();
+        // Apps the compositor started share its output, and one that outlives it (a frozen
+        // one cannot exit) keeps the pipes open: their lines are still logged, but the
+        // restart does not wait on them.
+        let drained = Instant::now() + PIPES_DRAIN;
+        join_by(out, drained);
+        join_by(err, drained);
+        let exported = join_by(ready, drained).unwrap_or_default();
         log.sync();
         exported_last = exported.clone();
         let status = match status {

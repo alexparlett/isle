@@ -610,7 +610,9 @@ start says what happened.
 2. A clean exit (log out) stops `graphical-session.target`, clears the
    exported environment and ends the session.
 3. On a crash it restarts the compositor after a second, backing off after
-   repeated quick deaths and never giving up.
+   repeated quick deaths and never giving up. An app that outlives the
+   compositor, a frozen one among them, holds no restart back: the
+   compositor's output is drained for at most two seconds.
 4. Each crash leaves a record in `~/.local/state/isle/crashes/`: time,
    build, panic message and backtrace (written by the compositor's panic
    hook), the last log lines and recent watchdog stalls. The next start

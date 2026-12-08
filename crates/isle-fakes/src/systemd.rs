@@ -5,6 +5,7 @@ use std::{
     collections::HashMap,
     path::PathBuf,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use zbus::Connection;
@@ -27,6 +28,10 @@ struct Unit {
 struct Shared {
     units: HashMap<String, Unit>,
     calls: Vec<String>,
+    /// How long a freeze or thaw takes to answer.
+    delay: Duration,
+    /// A freeze answers but leaves the cgroup running.
+    stuck: bool,
 }
 
 type Units = Arc<Mutex<Shared>>;
@@ -61,6 +66,18 @@ struct Manager {
     shared: Units,
 }
 
+impl Manager {
+    /// Records `call` as asked, then waits the delay before it is acted on.
+    async fn wait(&self, call: String) {
+        let delay = {
+            let mut shared = self.shared.lock().unwrap();
+            shared.calls.push(call);
+            shared.delay
+        };
+        tokio::time::sleep(delay).await;
+    }
+}
+
 #[zbus::interface(name = "org.freedesktop.systemd1.Manager")]
 impl Manager {
     fn get_unit(&self, name: String) -> zbus::fdo::Result<OwnedObjectPath> {
@@ -72,18 +89,21 @@ impl Manager {
             .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))
     }
 
-    fn freeze_unit(&self, name: String) -> zbus::fdo::Result<()> {
+    async fn freeze_unit(&self, name: String) -> zbus::fdo::Result<()> {
+        self.wait(format!("freeze {name}")).await;
         let mut shared = self.shared.lock().unwrap();
-        shared.calls.push(format!("freeze {name}"));
+        if shared.stuck {
+            return Ok(());
+        }
         let unit = shared.units.get_mut(&name).ok_or_else(|| no_unit(&name))?;
         unit.frozen = true;
         write_events(unit);
         Ok(())
     }
 
-    fn thaw_unit(&self, name: String) -> zbus::fdo::Result<()> {
+    async fn thaw_unit(&self, name: String) -> zbus::fdo::Result<()> {
+        self.wait(format!("thaw {name}")).await;
         let mut shared = self.shared.lock().unwrap();
-        shared.calls.push(format!("thaw {name}"));
         let unit = shared.units.get_mut(&name).ok_or_else(|| no_unit(&name))?;
         unit.frozen = false;
         write_events(unit);
@@ -216,6 +236,16 @@ impl Systemd {
     /// `weight {unit} {w} runtime=true`.
     pub fn calls(&self) -> Vec<String> {
         self.shared.lock().unwrap().calls.clone()
+    }
+
+    /// Every freeze and thaw from now on answers after `delay`.
+    pub fn set_delay(&self, delay: Duration) {
+        self.shared.lock().unwrap().delay = delay;
+    }
+
+    /// Freezes from now on answer without freezing, as a cgroup that never settles.
+    pub fn set_stuck(&self, stuck: bool) {
+        self.shared.lock().unwrap().stuck = stuck;
     }
 
     pub fn clear_calls(&self) {

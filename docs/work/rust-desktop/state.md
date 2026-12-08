@@ -1027,5 +1027,10 @@
   and the tray and media reads skip it and give every other read 2 s.
   12b.5: Settings' While playing as the board draws it, its picker
   refusing games and launchers, and Game Mode's D-Bus state and
-  `isle focus` saying what is held back. Next: 12b.6, the bars and the
-  VM walk.
+  `isle focus` saying what is held back. 12b.6: thaw before focus, a
+  notification's action, Force Quit and the session's end; Mission
+  Control and the lock hold nothing; a freeze checked in `cgroup.events`.
+  The VM walk passed, and found two bugs, both fixed (Findings 13, 14):
+  nothing was held in a real login session, and a frozen app kept
+  `isle-session` from restarting a crashed compositor. Next: 12b.7, the
+  host run with the user.

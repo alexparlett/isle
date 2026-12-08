@@ -475,7 +475,15 @@ impl State {
 
     /// The engine: every app is asked to quit as by Cmd+Q, keep-running ones included, and
     /// once they are gone the session ends in `choice`.
+    /// Apps Game Mode froze are thawed first, so they can be asked.
     pub fn end_session(&mut self, choice: Choice, from_lock: bool) {
+        if self.isle.session.ending.is_some() {
+            return;
+        }
+        self.game_hold_release_then(move |state| state.end_session_now(choice, from_lock));
+    }
+
+    fn end_session_now(&mut self, choice: Choice, from_lock: bool) {
         if self.isle.session.ending.is_some() {
             return;
         }

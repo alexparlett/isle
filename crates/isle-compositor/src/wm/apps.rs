@@ -279,7 +279,19 @@ impl State {
     }
 
     /// Force Quit: every process of the app is killed, its windows' and its launch scope's.
+    /// An app Game Mode froze is thawed first.
     pub fn force_quit_app(&mut self, app: &str) -> bool {
+        if self.isle.app_frozen(app, None) {
+            let app = app.to_owned();
+            self.game_hold_release_then(move |state| {
+                state.force_quit_now(&app);
+            });
+            return true;
+        }
+        self.force_quit_now(app)
+    }
+
+    fn force_quit_now(&mut self, app: &str) -> bool {
         let mut pids = self.isle.processes.pids(app);
         pids.extend(
             self.isle

@@ -1138,8 +1138,29 @@ impl State {
     }
 
     /// Gives `window` the keyboard, or clears it; a window with a modal dialog gives it to
-    /// the dialog.
+    /// the dialog. A window Game Mode froze gets it once thawed, unless focus is asked for
+    /// again meanwhile.
     pub fn set_focus(&mut self, window: Option<&Window>) {
+        self.isle.game_hold.focus_asked += 1;
+        let frozen = window
+            .and_then(|w| self.isle.wm.get(crate::wm::window_id(w)))
+            .filter(|r| self.isle.app_frozen(&r.app, r.pid))
+            .map(|r| r.id);
+        if let Some(id) = frozen {
+            let asked = self.isle.game_hold.focus_asked;
+            self.game_hold_release_then(move |state| {
+                if state.isle.game_hold.focus_asked == asked
+                    && let Some(window) = state.isle.window_by_id(id)
+                {
+                    state.set_focus_now(Some(&window));
+                }
+            });
+            return;
+        }
+        self.set_focus_now(window);
+    }
+
+    fn set_focus_now(&mut self, window: Option<&Window>) {
         // A window taking the keyboard dismisses Spotlight, which would stay up deaf.
         if window.is_some() && self.isle.spotlight.open() {
             self.close_spotlight();

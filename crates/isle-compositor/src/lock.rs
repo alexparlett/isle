@@ -696,6 +696,7 @@ impl State {
 
     fn lock_changed(&mut self) {
         self.silence_check();
+        self.game_hold_check();
         self.arm_idle();
         self.refresh_prompts();
         self.isle.notify(Event::LockChanged);

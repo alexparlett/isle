@@ -557,6 +557,7 @@ impl State {
             refresh: None,
             veil: RefCell::default(),
         });
+        self.game_hold_check();
         // Pointer constraints are let go while it is open (P1 States).
         self.release_constraints_for_mission();
         self.update_mission_images(true);
@@ -639,6 +640,7 @@ impl State {
         self.dispatch_shell();
         self.refresh_constraint();
         self.isle.queue_redraw_all();
+        self.game_hold_check();
         debug!("mission control closed");
     }
 

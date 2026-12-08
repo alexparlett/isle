@@ -32,6 +32,11 @@ const UNSET: u64 = u64::MAX;
 const IDLE: u64 = 0;
 /// The longest a systemd call may take before it counts as failed.
 const CALL: Duration = Duration::from_secs(5);
+/// How long a frozen scope's `cgroup.events` may take to say so after `FreezeUnit`.
+const SETTLE: Duration = Duration::from_secs(1);
+
+/// Work held until every scope is thawed (choice 11).
+type Waiting = Box<dyn FnOnce(&mut State)>;
 
 /// One scope held: what was done to it and the weight it had before.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -80,6 +85,17 @@ pub struct GameHold {
     sound: Vec<i32>,
     /// The processes in frozen scopes, from before the freeze until the thaw has answered.
     pub frozen: HashSet<i32>,
+    /// Run once the release under way has answered.
+    waiting: Vec<Waiting>,
+    /// Counts focus requests, so a deferred one gives way to any made after it.
+    pub focus_asked: u64,
+}
+
+impl GameHold {
+    /// Some scope is frozen, or a freeze is under way.
+    pub fn any_frozen(&self) -> bool {
+        !self.frozen.is_empty() || self.held.iter().any(|h| h.frozen)
+    }
 }
 
 /// A scope under `app.slice`: its unit name, directory and processes.
@@ -88,18 +104,23 @@ struct Scope {
     pids: Vec<i32>,
 }
 
-/// The user manager's `app.slice`, or the test's stand-in in `ISLE_APP_SLICE`.
+/// The user manager's `app.slice`, or the test's stand-in in `ISLE_APP_SLICE`. Found from the
+/// user's slice, which holds both a login's `session-N.scope` and `user@UID.service`.
 fn app_slice() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("ISLE_APP_SLICE") {
         return Some(dir.into());
     }
-    let own = crate::processes::cgroup_of(std::process::id())?;
-    let manager = own.ancestors().find(|p| {
-        p.file_name()
-            .and_then(|n| n.to_str())
-            .is_some_and(|n| n.starts_with("user@") && n.ends_with(".service"))
-    })?;
-    Some(manager.join("app.slice"))
+    // Safety: getuid has no preconditions.
+    let uid = unsafe { libc::getuid() };
+    app_slice_of(&crate::processes::cgroup_of(std::process::id())?, uid)
+}
+
+fn app_slice_of(own: &Path, uid: u32) -> Option<PathBuf> {
+    let user = format!("user-{uid}.slice");
+    let slice = own
+        .ancestors()
+        .find(|p| p.file_name().is_some_and(|n| n == user.as_str()))?;
+    Some(slice.join(format!("user@{uid}.service")).join("app.slice"))
 }
 
 fn procs(scope: &Path) -> Vec<i32> {
@@ -158,6 +179,21 @@ impl Isle {
         }
         out.sort();
         out
+    }
+
+    /// `app` or the process `pid` is frozen, or a freeze of it is under way.
+    pub fn app_frozen(&self, app: &str, pid: Option<i32>) -> bool {
+        let hold = &self.game_hold;
+        if !hold.any_frozen() {
+            return false;
+        }
+        pid.is_some_and(|p| hold.frozen.contains(&p))
+            || hold.held.iter().any(|h| h.frozen && h.app == app)
+            || self
+                .processes
+                .pids(app)
+                .iter()
+                .any(|p| hold.frozen.contains(p))
     }
 
     /// The listed apps running with no scope of Isle's, which cannot be held back (choice 5).
@@ -254,10 +290,38 @@ impl State {
         self.game_hold_run(record.0, Vec::new(), steps);
     }
 
+    /// Ends the hold and runs `then` once every held scope is released (choice 11); at once
+    /// when nothing is frozen. The hold starts again after the delay if a game is still in
+    /// front.
+    pub fn game_hold_release_then(&mut self, then: impl FnOnce(&mut State) + 'static) {
+        if !self.isle.game_hold.any_frozen() {
+            return then(self);
+        }
+        info!("releasing what Game Mode holds first");
+        self.isle.game_hold.armed = false;
+        self.isle.game_hold.waiting.push(Box::new(then));
+        self.game_hold_check();
+    }
+
+    /// Runs what waited on a release, once no batch of calls is out.
+    fn game_hold_settle(&mut self) {
+        if self.isle.game_hold.busy {
+            return;
+        }
+        for then in std::mem::take(&mut self.isle.game_hold.waiting) {
+            then(self);
+        }
+    }
+
     /// Looks again at what should be held, after the front, Focus, sound or settings change.
+    /// Mission Control, the lock and the session's end hold nothing back.
     pub fn game_hold_check(&mut self) {
         let front = self.front();
-        let wanted = front.game && self.isle.game_mode_active();
+        let wanted = front.game
+            && self.isle.game_mode_active()
+            && self.isle.mission.is_none()
+            && !self.isle.lock.locked
+            && self.isle.session.ending.is_none();
         let hold = &mut self.isle.game_hold;
         if !wanted {
             hold.armed = false;
@@ -281,7 +345,7 @@ impl State {
                 .ok();
         }
         if self.isle.game_hold.held.is_empty() && !self.isle.game_hold.armed {
-            return;
+            return self.game_hold_settle();
         }
         if self.isle.game_hold.busy {
             self.isle.game_hold.again = true;
@@ -293,6 +357,7 @@ impl State {
             HashMap::new()
         };
         self.game_hold_apply(desired);
+        self.game_hold_settle();
     }
 
     /// Sound started or stopped somewhere: a check if the set of pids changed.
@@ -472,6 +537,7 @@ impl State {
                 if std::mem::take(&mut state.isle.game_hold.again) {
                     state.game_hold_check();
                 }
+                state.game_hold_settle();
             });
         });
     }
@@ -518,7 +584,7 @@ async fn act(
             continue;
         };
         let result = match &step {
-            Step::Freeze => call(conn, "FreezeUnit", &(unit.as_str(),)).await,
+            Step::Freeze => freeze(conn, &unit).await,
             Step::SlowDown => set_weight(conn, &unit, IDLE).await,
             Step::Release(h) => {
                 let mut r = Ok(());
@@ -537,7 +603,16 @@ async fn act(
                 kept.push(h.clone());
             }
             (Step::Release(_), _) => info!(unit, "released"),
-            (_, Err(err)) => warn!(unit, ?step, "could not hold back: {err}"),
+            (_, Err(err)) => {
+                warn!(unit, ?step, "could not hold back: {err}");
+                for h in after.iter_mut().filter(|h| h.unit == unit) {
+                    match step {
+                        Step::Freeze => h.frozen = false,
+                        _ => h.slowed = false,
+                    }
+                }
+                after.retain(|h| h.frozen || h.slowed);
+            }
             (_, Ok(())) => info!(unit, ?step, "held back"),
         }
     }
@@ -546,6 +621,30 @@ async fn act(
         warn!("could not write what Game Mode holds: {err}");
     }
     after
+}
+
+/// `FreezeUnit`, then the scope's `cgroup.events` read until it says `frozen 1`; a scope that
+/// does not settle is thawed and counts as not held (choice 8).
+async fn freeze(conn: &zbus::Connection, unit: &str) -> Result<(), isle_bus::Error> {
+    call(conn, "FreezeUnit", &(unit,)).await?;
+    let Some(events) = app_slice().map(|s| s.join(unit).join("cgroup.events")) else {
+        return Ok(());
+    };
+    let until = tokio::time::Instant::now() + SETTLE;
+    loop {
+        // A scope whose file cannot be read is taken at systemd's word.
+        let Ok(text) = tokio::fs::read_to_string(&events).await else {
+            return Ok(());
+        };
+        if text.lines().any(|l| l.trim() == "frozen 1") {
+            return Ok(());
+        }
+        if tokio::time::Instant::now() >= until {
+            let _ = call(conn, "ThawUnit", &(unit,)).await;
+            return Err(format!("{unit} did not freeze").into());
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 }
 
 /// A unit that no longer exists has nothing left to release.
@@ -610,4 +709,19 @@ async fn read_weight(conn: &zbus::Connection, unit: &str) -> Result<u64, isle_bu
     .map_err(|_| "reading CPUWeight took too long")??;
     let value: zvariant::OwnedValue = reply.body().deserialize()?;
     Ok(u64::try_from(value)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn app_slice_is_found_from_a_login_session_and_from_the_user_manager() {
+        let want = Path::new("/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice");
+        let session = Path::new("/sys/fs/cgroup/user.slice/user-1000.slice/session-66.scope");
+        assert_eq!(app_slice_of(session, 1000).as_deref(), Some(want));
+        let unit = want.join("app-isle-kitty-1.scope");
+        assert_eq!(app_slice_of(&unit, 1000).as_deref(), Some(want));
+        assert_eq!(app_slice_of(Path::new("/sys/fs/cgroup/system.slice/x.service"), 1000), None);
+    }
 }

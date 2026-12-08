@@ -433,7 +433,19 @@ impl State {
 
     /// Runs an action, `default` being the click; the app gets a token to come forward.
     /// A record's click opens its app instead.
+    /// While Game Mode holds an app frozen, everything is released first.
     pub fn notification_invoke(&mut self, id: u32, key: &str) -> bool {
+        if !self.isle.notifications.entries.iter().any(|e| e.n.id == id) {
+            return false;
+        }
+        let key = key.to_owned();
+        self.game_hold_release_then(move |state| {
+            state.notification_invoke_now(id, &key);
+        });
+        true
+    }
+
+    fn notification_invoke_now(&mut self, id: u32, key: &str) -> bool {
         let Some(entry) = self
             .isle
             .notifications
@@ -476,6 +488,17 @@ impl State {
     }
 
     pub fn notification_reply(&mut self, id: u32, text: &str) -> bool {
+        if !self.isle.notifications.entries.iter().any(|e| e.n.id == id && e.live) {
+            return false;
+        }
+        let text = text.to_owned();
+        self.game_hold_release_then(move |state| {
+            state.notification_reply_now(id, &text);
+        });
+        true
+    }
+
+    fn notification_reply_now(&mut self, id: u32, text: &str) -> bool {
         let Some(entry) = self
             .isle
             .notifications

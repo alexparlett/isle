@@ -17,6 +17,10 @@
   no longer wait more than 2 s on any one app.
 - Settings › Focus › Game Mode › While playing: add apps, choose Pause
   or Slow down for each; `isle focus` lists what is held back.
+- Switching to a paused app, its notification's action and Force Quit
+  wait for it to thaw; Mission Control and the lock release everything.
+- A compositor crash with an app paused restarts at once and thaws it;
+  before, the screen stayed black.
 
 ## 2026-12-07 (P20i revised)
 

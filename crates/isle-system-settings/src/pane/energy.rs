@@ -230,6 +230,7 @@ impl Component for Energy {
             ))
             .maybe(*adding.read(), |el| {
                 el.child(AppPicker {
+                    refused: Vec::new(),
                     title: "Keep the display on while this app keeps the computer awake".into(),
                     on_pick: EventHandler::new(move |id: String| {
                         let mut next = match desktop.value(DISPLAY_APPS) {

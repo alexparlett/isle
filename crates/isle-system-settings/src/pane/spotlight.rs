@@ -169,6 +169,7 @@ impl Component for Spotlight {
             )]))
             .maybe(sheet.as_deref() == Some("Add Favourite…"), |el| {
                 el.child(AppPicker {
+                    refused: Vec::new(),
                     title: "Add a favourite".into(),
                     on_pick: add_to("spotlight.favourites", r.list("spotlight.favourites")),
                     on_cancel: cancel.clone(),
@@ -178,6 +179,7 @@ impl Component for Spotlight {
                 sheet.as_deref() == Some("Add Clipboard Exclusion…"),
                 |el| {
                     el.child(AppPicker {
+                        refused: Vec::new(),
                         title: "Don't keep copies from".into(),
                         on_pick: add_to(
                             "spotlight.clipboard-exclude",

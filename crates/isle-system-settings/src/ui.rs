@@ -731,6 +731,8 @@ impl Component for ListEditor {
 #[derive(Clone, PartialEq)]
 pub struct AppPicker {
     pub title: String,
+    /// Apps shown greyed and not chosen, by id, each with why.
+    pub refused: Vec<(String, String)>,
     pub on_pick: EventHandler<String>,
     pub on_cancel: EventHandler<()>,
 }
@@ -753,6 +755,7 @@ impl Component for AppPicker {
             .collect();
         let pick = chosen.read().clone();
         let on_pick = self.on_pick.clone();
+        let refused = self.refused.clone();
         sheet(
             440.,
             vec![
@@ -775,6 +778,18 @@ impl Component for AppPicker {
                             .children(apps.into_iter().map(|app| {
                                 let on = pick.as_deref() == Some(app.id.as_str());
                                 let id = app.id.clone();
+                                let why = refused
+                                    .iter()
+                                    .find(|(r, _)| *r == app.id)
+                                    .map(|(_, why)| why.clone());
+                                let ink = if on {
+                                    t.colour_on_accent
+                                } else if why.is_some() {
+                                    t.colour_text_disabled
+                                } else {
+                                    t.colour_text
+                                };
+                                let open = why.is_none();
                                 rect()
                                     .key(app.id.clone())
                                     .width(Size::fill())
@@ -786,18 +801,24 @@ impl Component for AppPicker {
                                     .maybe(on, |el| el.background(colour(t.colour_accent)))
                                     .a11y_role(AccessibilityRole::ListItem)
                                     .a11y_alt(app.name.clone())
-                                    .on_press(move |_| chosen.set(Some(id.clone())))
-                                    .child(app_icon(app.icon.clone(), 20.))
-                                    .child(text::line(
-                                        &theme,
-                                        text::Style::Body,
-                                        colour(if on {
-                                            t.colour_on_accent
-                                        } else {
-                                            t.colour_text
-                                        }),
-                                        app.name.clone(),
-                                    ))
+                                    .content(Content::flex())
+                                    .on_press(move |_| {
+                                        if open {
+                                            chosen.set(Some(id.clone()))
+                                        }
+                                    })
+                                    .child(
+                                        rect()
+                                            .opacity(if open { 1. } else { 0.45 })
+                                            .child(app_icon(app.icon.clone(), 20.)),
+                                    )
+                                    .child(
+                                        text::line(&theme, text::Style::Body, colour(ink), app.name.clone())
+                                            .width(Size::flex(1.)),
+                                    )
+                                    .map(why, |el, why| {
+                                        el.child(text::line(&theme, text::Style::Callout, colour(ink), why))
+                                    })
                                     .into_element()
                             })),
                     )

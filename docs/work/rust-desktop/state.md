@@ -1025,4 +1025,7 @@
   `held.json` and replayed at start. 12b.4: a frozen app is sent nothing,
   the pointer included over a window of it left in view (Finding 12),
   and the tray and media reads skip it and give every other read 2 s.
-  Next: 12b.5, Settings' While playing and `isle focus`.
+  12b.5: Settings' While playing as the board draws it, its picker
+  refusing games and launchers, and Game Mode's D-Bus state and
+  `isle focus` saying what is held back. Next: 12b.6, the bars and the
+  VM walk.

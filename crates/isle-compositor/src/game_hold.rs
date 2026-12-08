@@ -136,6 +136,52 @@ fn frozen_pids(held: &[HeldScope]) -> HashSet<i32> {
 }
 
 impl Isle {
+    /// Every scope holding one of `app`'s processes (choice 7).
+    fn app_scopes<'a>(&self, app: &str, scopes: &'a [Scope]) -> Vec<&'a Scope> {
+        let pids: HashSet<i32> = self.processes.pids(app).into_iter().collect();
+        scopes
+            .iter()
+            .filter(|s| s.pids.iter().any(|p| pids.contains(p)))
+            .collect()
+    }
+
+    /// The apps held back now and how, `pause` or `slow-down`, by app id (choice 17).
+    pub fn held_back(&self) -> Vec<(String, &'static str)> {
+        let mut out: Vec<(String, &'static str)> = Vec::new();
+        for h in &self.game_hold.held {
+            let how = if h.frozen { "pause" } else { "slow-down" };
+            match out.iter_mut().find(|(app, _)| *app == h.app) {
+                Some(entry) if h.frozen => entry.1 = how,
+                Some(_) => {}
+                None => out.push((h.app.clone(), how)),
+            }
+        }
+        out.sort();
+        out
+    }
+
+    /// The listed apps running with no scope of Isle's, which cannot be held back (choice 5).
+    pub fn held_outside(&self) -> Vec<String> {
+        let focus = &self.settings.focus;
+        let scopes = app_slice().map(|s| scopes_in(&s)).unwrap_or_default();
+        let mut out: Vec<String> = focus
+            .game_mode_pause
+            .iter()
+            .chain(&focus.game_mode_slow_down)
+            .filter(|app| !self.processes.pids(app).is_empty())
+            .filter(|app| {
+                !self
+                    .app_scopes(app, &scopes)
+                    .iter()
+                    .any(|s| s.unit.starts_with("app-isle-"))
+            })
+            .cloned()
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
     /// The surface under `pos` that the pointer may reach: none of a frozen app's, whose
     /// socket would fill with motion it cannot read (choice 12, Finding 12).
     pub fn pointer_under(&self, pos: Point<f64, Logical>) -> Option<(Focus, Point<f64, Logical>)> {
@@ -323,11 +369,7 @@ impl State {
             if !seen.insert(app.clone()) || Some(app.as_str()) == focused {
                 continue;
             }
-            let pids: HashSet<i32> = self.isle.processes.pids(app).into_iter().collect();
-            let mine: Vec<&Scope> = scopes
-                .iter()
-                .filter(|s| s.pids.iter().any(|p| pids.contains(p)))
-                .collect();
+            let mine = self.isle.app_scopes(app, &scopes);
             if !mine.iter().any(|s| s.unit.starts_with("app-isle-")) {
                 continue;
             }
@@ -421,7 +463,11 @@ impl State {
             let stands = act(before, after, steps).await;
             to_loop.post(move |state| {
                 state.game_hold_frozen(frozen_pids(&stands));
+                let shown = state.isle.held_back();
                 state.isle.game_hold.held = stands;
+                if state.isle.held_back() != shown {
+                    state.isle.notify(crate::worker::Event::FocusChanged);
+                }
                 state.isle.game_hold.busy = false;
                 if std::mem::take(&mut state.isle.game_hold.again) {
                     state.game_hold_check();

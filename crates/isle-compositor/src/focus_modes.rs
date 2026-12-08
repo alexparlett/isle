@@ -178,6 +178,10 @@ impl Isle {
             "active": self.focus.active.as_ref().map(|a| &a.mode),
             "why": self.focus.active.as_ref().map(|a| &a.why),
             "modes": self.focus_config().modes.iter().map(|m| &m.name).collect::<Vec<_>>(),
+            "held-back": self.held_back().into_iter().map(|(app, how)| {
+                serde_json::json!({ "app": app, "how": how })
+            }).collect::<Vec<_>>(),
+            "outside": self.held_outside(),
         })
         .to_string()
     }

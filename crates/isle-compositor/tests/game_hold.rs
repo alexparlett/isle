@@ -523,3 +523,71 @@ async fn a_frozen_window_in_view_is_not_sent_the_pointer_and_a_click_releases_it
     notes.wait_for("keyboard-enter").await;
     notes.wait_for_part("pointer-enter").await;
 }
+
+async fn focus_status(isle: &Isle) -> serde_json::Value {
+    let proxy = isle_ipc::focus::FocusProxy::new(&isle.bus).await.unwrap();
+    serde_json::from_str(&proxy.status().await.unwrap()).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn game_modes_state_says_what_is_held_back_and_what_runs_outside_isle() {
+    use futures_util::{FutureExt, StreamExt};
+    const UNIT: &str = "app-isle-notes-1.scope";
+    let mut isle = start("hold-state").await;
+    let systemd = Systemd::start(&isle.bus_address()).await.unwrap();
+    let notes = isle.client("notes", "eeee66");
+    notes.wait_for("keyboard-enter").await;
+    // Chat was opened outside Isle: its only scope is one it made.
+    let chat = isle.client("chat", "6677ff");
+    chat.wait_for("keyboard-enter").await;
+    let a = scope(&isle.dir, UNIT, &[notes.pid()]);
+    scope(&isle.dir, "app-chat-1.scope", &[chat.pid()]);
+    systemd.add_scope(UNIT, Some(a)).await.unwrap();
+    let proxy = isle_ipc::focus::FocusProxy::new(&isle.bus).await.unwrap();
+    let mut changed = proxy.receive_changed().await.unwrap();
+    set(&isle, "focus.game-mode-pause", &["notes", "chat"]).await;
+    wait_until(|| async { focus_status(&isle).await["outside"] == serde_json::json!(["chat"]) })
+        .await;
+    assert!(
+        tokio::time::timeout(Duration::from_secs(2), changed.next())
+            .await
+            .is_ok(),
+        "a list's change is signalled"
+    );
+
+    let game = isle.client("steam_app_1", "cc3333");
+    game.wait_for("keyboard-enter").await;
+    game_window(&isle, "steam_app_1").await;
+    wait_until(|| async { focus_status(&isle).await["active"] == "Game Mode" }).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    while changed.next().now_or_never().is_some() {}
+    wait_until(|| async { systemd.frozen(UNIT) }).await;
+    assert!(
+        tokio::time::timeout(Duration::from_secs(2), changed.next())
+            .await
+            .is_ok(),
+        "the hold is signalled"
+    );
+    let status = focus_status(&isle).await;
+    assert_eq!(
+        status["held-back"],
+        serde_json::json!([{ "app": "notes", "how": "pause" }])
+    );
+    assert!(!systemd.frozen("app-chat-1.scope"));
+
+    // `isle focus` prints it.
+    let out = std::process::Command::new(env!("CARGO"))
+        .args([
+            "run", "-q", "-p", "isle-cli", "--bin", "isle", "--", "focus", "status",
+        ])
+        .env("DBUS_SESSION_BUS_ADDRESS", isle.bus_address())
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        text,
+        "Game Mode\nPaused: notes\n",
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}

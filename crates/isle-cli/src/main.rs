@@ -408,7 +408,7 @@ enum UpdateCommand {
 
 #[derive(Subcommand)]
 enum FocusCommand {
-    /// The Focus in force and why.
+    /// The Focus in force, and the apps Game Mode holds back.
     Status,
     /// Turns a mode on, for `--for` minutes or until turned off.
     On {
@@ -1233,6 +1233,13 @@ async fn run(cli: &Cli) -> zbus::Result<()> {
                         println!("{status}");
                     } else {
                         println!("{}", status["active"].as_str().unwrap_or("Off"));
+                        for held in status["held-back"].as_array().into_iter().flatten() {
+                            let how = match held["how"].as_str() {
+                                Some("pause") => "Paused",
+                                _ => "Slowed down",
+                            };
+                            println!("{how}: {}", held["app"].as_str().unwrap_or_default());
+                        }
                     }
                 }
                 FocusCommand::On { mode, minutes } => proxy.set(mode, minutes.unwrap_or(0)).await?,

@@ -131,7 +131,7 @@ impl Component for Focus {
         }
         let r = Rows::new(&self.at);
         let nav = Nav::get();
-        let active = services.focus.read().state.clone();
+        let active = services.focus.read().state.active.clone();
         let mut names = vec![DO_NOT_DISTURB.to_owned(), GAME_MODE.to_owned()];
         names.extend(user_modes(&r));
         let rows: Vec<Element> = names
@@ -238,6 +238,9 @@ impl Component for ModePage {
                     on_add: EventHandler::new(move |_| adding.set(Some("games-off"))),
                     on_remove: list_remove("focus.games-off".into(), off),
                 })
+                .child(WhilePlaying {
+                    at: self.at.clone(),
+                })
                 .into_element()
         } else {
             let schedules = r.list(&field(&name, "schedules"));
@@ -334,11 +337,13 @@ impl Component for ModePage {
             })
             .map(adding_now, |el, what| match what {
                 "allow" => el.child(AppPicker {
+                    refused: Vec::new(),
                     title: "Allow notifications from".into(),
                     on_pick: picked(field(&name, "allow-apps")),
                     on_cancel: EventHandler::new(move |_| adding.set(None)),
                 }),
                 "games-off" => el.child(AppPicker {
+                    refused: Vec::new(),
                     title: "Game Mode stays off for".into(),
                     on_pick: picked("focus.games-off".into()),
                     on_cancel: EventHandler::new(move |_| adding.set(None)),
@@ -371,6 +376,234 @@ impl Component for ModePage {
                         ("Cancel".to_owned(), EventHandler::new(move |_| adding.set(None))).into(),
                     ],
                 )),
+            })
+    }
+}
+
+const PAUSE: &str = "focus.game-mode-pause";
+const SLOW_DOWN: &str = "focus.game-mode-slow-down";
+
+/// Launchers, by the last part of their app id: their scope holds the games they start.
+const LAUNCHERS: [&str; 5] = ["steam", "heroic", "hgl", "lutris", "gamescope"];
+
+fn starts_games(id: &str) -> bool {
+    let id = id.to_lowercase();
+    let last = id.rsplit('.').next().unwrap_or(&id);
+    LAUNCHERS.contains(&last)
+}
+
+/// `id` moved onto `to`'s list and off the other: added first, so it is never in neither.
+fn hold_as(desktop: isle_app::Desktop, id: &str, to: &str) {
+    let from = if to == PAUSE { SLOW_DOWN } else { PAUSE };
+    let mut onto = r_list(desktop, to);
+    if !onto.iter().any(|a| a == id) {
+        onto.push(id.to_owned());
+        desktop.set(to, Value::List(onto));
+    }
+    let off = r_list(desktop, from);
+    if off.iter().any(|a| a == id) {
+        let off = off.into_iter().filter(|a| a != id).collect();
+        desktop.set(from, Value::List(off));
+    }
+}
+
+/// Game Mode's While playing: each app paused or slowed down while a game is in front
+/// (`p12b-game-mode-apps.md` choices 4, 5 and 15).
+#[derive(PartialEq)]
+struct WhilePlaying {
+    at: Location,
+}
+
+impl Component for WhilePlaying {
+    fn render(&self) -> impl IntoElement {
+        let theme = use_theme();
+        let t = &theme.tokens;
+        let services = Services::get();
+        let r = Rows::new(&self.at);
+        let desktop = r.desktop;
+        let mut selected = use_state(|| None::<String>);
+        let mut adding = use_state(|| false);
+        let pause = r.list(PAUSE);
+        let slow = r.list(SLOW_DOWN);
+        let outside = services.focus.read().state.outside.clone();
+        let name = |id: &str| services.app(id).map_or_else(|| id.to_owned(), |a| a.name);
+        let mut listed: Vec<(String, bool)> = pause
+            .iter()
+            .map(|id| (id.clone(), true))
+            .chain(
+                slow.iter()
+                    .filter(|id| !pause.contains(id))
+                    .map(|id| (id.clone(), false)),
+            )
+            .collect();
+        listed.sort_by_key(|(id, _)| name(id).to_lowercase());
+        let chosen = selected
+            .read()
+            .clone()
+            .filter(|id| listed.iter().any(|(l, _)| l == id));
+
+        let rows: Vec<Element> = if listed.is_empty() {
+            vec![form::Row::new("No apps").enabled(false).into_element()]
+        } else {
+            listed
+                .iter()
+                .map(|(id, paused)| {
+                    let on = chosen.as_deref() == Some(id.as_str());
+                    let out = outside.contains(id);
+                    let app = name(id);
+                    let ink = if on {
+                        t.colour_on_accent
+                    } else if out {
+                        t.colour_text_2
+                    } else {
+                        t.colour_text
+                    };
+                    let icon = services.app(id).and_then(|a| a.icon);
+                    let pick = id.clone();
+                    let set = id.clone();
+                    rect()
+                        .key(id.clone())
+                        .width(Size::fill())
+                        .min_height(Size::px(t.size_row))
+                        .padding((if out { t.space_s } else { t.space_xs }, t.space_m))
+                        .horizontal()
+                        .content(Content::flex())
+                        .cross_align(Alignment::Center)
+                        .spacing(t.space_s)
+                        .maybe(on, |el| el.background(colour(t.colour_accent)))
+                        .a11y_role(AccessibilityRole::ListItem)
+                        .a11y_alt(app.clone())
+                        .on_press(move |_| selected.set(Some(pick.clone())))
+                        .child(
+                            rect()
+                                .opacity(if out { 0.45 } else { 1. })
+                                .child(ui::app_icon(icon, 20.)),
+                        )
+                        .child(
+                            rect()
+                                .width(Size::flex(1.))
+                                .spacing(t.space_xxs)
+                                .child(text::line(&theme, text::Style::Body, colour(ink), app.clone()))
+                                .maybe(out, |el| {
+                                    el.child(text::line(
+                                        &theme,
+                                        text::Style::Callout,
+                                        colour(ink),
+                                        format!("Open {app} from Isle to hold it back."),
+                                    ))
+                                }),
+                        )
+                        .child(
+                            form::PopUp::new(
+                                vec!["Pause".into(), "Slow down".into()],
+                                if *paused { 0 } else { 1 },
+                                format!("While playing, {app}"),
+                                move |i: usize| {
+                                    hold_as(desktop, &set, if i == 0 { PAUSE } else { SLOW_DOWN })
+                                },
+                            )
+                            .enabled(!out),
+                        )
+                        .into_element()
+                })
+                .collect()
+        };
+
+        let tool = |glyph: &'static str, alt: &'static str, enabled: bool, f: EventHandler<()>| {
+            rect()
+                .width(Size::px(28.))
+                .height(Size::px(24.))
+                .center()
+                .a11y_role(AccessibilityRole::Button)
+                .a11y_alt(alt)
+                .on_press(move |_| {
+                    if enabled {
+                        f.call(())
+                    }
+                })
+                .child(Glyph::new(
+                    glyph,
+                    14.,
+                    colour(if enabled {
+                        t.colour_text
+                    } else {
+                        t.colour_text_disabled
+                    }),
+                ))
+                .into_element()
+        };
+        let remove = chosen.clone();
+        let refused: Vec<(String, String)> = services
+            .apps
+            .read()
+            .state
+            .iter()
+            .filter_map(|app| {
+                let why = if listed.iter().any(|(id, _)| *id == app.id) {
+                    "Already held back"
+                } else if app.game || r.list("windows.games").contains(&app.id) {
+                    "A game"
+                } else if starts_games(&app.id) {
+                    "Starts games"
+                } else {
+                    return None;
+                };
+                Some((app.id.clone(), why.to_owned()))
+            })
+            .collect();
+        rect()
+            .width(Size::fill())
+            .spacing(t.space_xs)
+            .child(form::group(Some("While playing".into()), rows))
+            .child(
+                rect()
+                    .horizontal()
+                    .child(tool(
+                        "plus",
+                        "Add",
+                        true,
+                        EventHandler::new(move |_| adding.set(true)),
+                    ))
+                    .child(tool(
+                        "minus",
+                        "Remove",
+                        remove.is_some(),
+                        EventHandler::new(move |_| {
+                            if let Some(id) = remove.clone() {
+                                for key in [PAUSE, SLOW_DOWN] {
+                                    let list = r_list(desktop, key);
+                                    if list.contains(&id) {
+                                        let next = list.into_iter().filter(|a| *a != id).collect();
+                                        desktop.set(key, Value::List(next));
+                                    }
+                                }
+                                selected.set(None);
+                            }
+                        }),
+                    )),
+            )
+            .child(
+                text::line(
+                    &theme,
+                    text::Style::Callout,
+                    colour(t.colour_text_2),
+                    "Paused apps stop until you switch to them or the game is no longer in \
+                     front. An app playing or recording sound is set to Slow down instead.",
+                )
+                .max_lines(3)
+                .width(Size::fill())
+                .padding((0., t.space_m)),
+            )
+            .maybe(*adding.read(), |el| {
+                el.child(AppPicker {
+                    title: "Hold back while playing".into(),
+                    refused,
+                    on_pick: EventHandler::new(move |id: String| {
+                        hold_as(desktop, &id, SLOW_DOWN);
+                        adding.set(false);
+                    }),
+                    on_cancel: EventHandler::new(move |_| adding.set(false)),
+                })
             })
     }
 }
@@ -440,6 +673,7 @@ impl Component for AddAutomatic {
             let done = done.clone();
             let key = field(&name, "while-apps");
             return AppPicker {
+                refused: Vec::new(),
                 title: "Turn on while this app is in front".into(),
                 on_pick: EventHandler::new(move |id: String| {
                     let mut next = r_list(desktop, &key);

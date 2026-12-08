@@ -283,6 +283,7 @@ impl Component for LoginItemsPage {
             })
             .maybe(*picking.read(), |el| {
                 el.child(ui::AppPicker {
+                    refused: Vec::new(),
                     title: "Open at login".into(),
                     on_pick: EventHandler::new(move |app: String| {
                         services.act(Act::OpenAtLogin { app, on: true });

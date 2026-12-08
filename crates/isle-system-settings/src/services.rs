@@ -188,8 +188,7 @@ pub struct Services {
     pub notify_apps: State<Snapshot<Vec<(String, String)>>>,
     pub modules: State<Snapshot<Vec<Module>>>,
     pub permissions: State<Snapshot<Vec<Permission>>>,
-    /// The Focus in force, by its name.
-    pub focus: State<Snapshot<Option<String>>>,
+    pub focus: State<Snapshot<FocusState>>,
     /// Night light's state as `Displays1.NightLight` gives it.
     pub night_light: State<Snapshot<serde_json::Value>>,
     pub desktops: State<Snapshot<Vec<DesktopInfo>>>,
@@ -557,17 +556,48 @@ fn night_light(
     })
 }
 
+/// Focus as `Focus1.Status` gives it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FocusState {
+    /// The Focus in force, by its name.
+    pub active: Option<String>,
+    /// The apps Game Mode holds back now, and how: `pause` or `slow-down`.
+    pub held_back: Vec<(String, String)>,
+    /// Apps on While playing running with no scope of Isle's, so not held back.
+    pub outside: Vec<String>,
+}
+
 fn focus(
     bus: zbus::Connection,
-    publisher: Publisher<Option<String>>,
+    publisher: Publisher<FocusState>,
 ) -> futures_util::future::BoxFuture<'static, zbus::Result<()>> {
     Box::pin(async move {
         let proxy = isle_ipc::focus::FocusProxy::new(&bus).await?;
-        let changed = proxy.receive_changed().await?;
+        let windows = isle_ipc::windows::WindowsProxy::new(&bus).await?;
+        // An app opening or quitting moves it in or out of `outside`.
+        let changed = futures_util::stream::select(
+            proxy.receive_changed().await?.map(|_| ()),
+            windows.receive_changed().await?.map(|_| ()),
+        );
         each_change(&publisher, changed, || async {
             let status: serde_json::Value =
                 serde_json::from_str(&proxy.status().await?).unwrap_or_default();
-            Ok(status["active"].as_str().map(str::to_owned))
+            let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_owned();
+            Ok(FocusState {
+                active: status["active"].as_str().map(str::to_owned),
+                held_back: status["held-back"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|h| (text(&h["app"]), text(&h["how"])))
+                    .collect(),
+                outside: status["outside"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(text)
+                    .collect(),
+            })
         })
         .await
     })

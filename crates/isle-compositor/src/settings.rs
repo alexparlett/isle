@@ -150,6 +150,7 @@ impl State {
         }
         if touched("focus.game-mode-pause") || touched("focus.game-mode-slow-down") {
             self.game_hold_check();
+            self.isle.notify(crate::worker::Event::FocusChanged);
         }
         if touched("energy.sleep-after") {
             self.disarm_sleep();

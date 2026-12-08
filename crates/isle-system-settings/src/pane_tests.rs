@@ -988,3 +988,104 @@ fn a_keychron_keyboard_says_its_switch_and_battery() {
     );
     assert!(shows(&test, "Battery"));
 }
+
+fn app(id: &str, name: &str, game: bool) -> crate::services::App {
+    crate::services::App { id: id.into(), name: name.into(), icon: None, listed: true, game }
+}
+
+fn list_of(handles: &Handles, key: &str) -> Option<Vec<String>> {
+    handles.writes().iter().rev().find_map(|w| match w {
+        Write::Set(k, Value::List(l)) if k == key => Some(l.clone()),
+        _ => None,
+    })
+}
+
+#[test]
+fn while_playing_lists_each_app_with_how_and_its_picker_refuses_games() {
+    let (mut test, handles) = open("isle-settings://focus/while-playing", |desktop, services| {
+        desktop.set("focus.game-mode-pause", Value::List(vec!["org.mozilla.firefox".into()]));
+        desktop.set("focus.game-mode-slow-down", Value::List(vec!["com.discordapp.Discord".into()]));
+        let mut apps = services.apps;
+        apps.set(Snapshot {
+            available: true,
+            state: vec![
+                app("org.mozilla.firefox", "Firefox", false),
+                app("com.discordapp.Discord", "Discord", false),
+                app("com.valvesoftware.Steam", "Steam", false),
+                app("hades", "Hades", true),
+                app("org.app.Chat", "Chat", false),
+            ],
+        });
+        let mut focus = services.focus;
+        focus.set(Snapshot {
+            available: true,
+            state: crate::services::FocusState {
+                outside: vec!["com.discordapp.Discord".into()],
+                ..Default::default()
+            },
+        });
+    });
+    for text in [
+        "While playing",
+        "Firefox",
+        "Discord",
+        "Pause",
+        "Slow down",
+        "Open Discord from Isle to hold it back.",
+        "Paused apps stop until you switch to them or the game is no longer in front. An app \
+         playing or recording sound is set to Slow down instead.",
+    ] {
+        assert!(shows(&test, text), "{text}: {:?}", labels(&test));
+    }
+
+    // Firefox to Slow down: onto that list first, then off Pause.
+    click(&mut test, "Pause");
+    click_last(&mut test, "Slow down");
+    let writes: Vec<String> = handles.writes().iter().map(|w| w.key().to_owned()).collect();
+    assert_eq!(
+        writes[writes.len() - 2..],
+        ["focus.game-mode-slow-down".to_owned(), "focus.game-mode-pause".to_owned()]
+    );
+    assert_eq!(list_of(&handles, "focus.game-mode-pause"), Some(vec![]));
+    assert_eq!(
+        list_of(&handles, "focus.game-mode-slow-down"),
+        Some(vec!["com.discordapp.Discord".into(), "org.mozilla.firefox".into()])
+    );
+
+    // The picker greys games, launchers and what is listed; a new app goes to Slow down.
+    let left = (900. - 220.) / 2. + 220. - 600. / 2.;
+    let row = test
+        .find(|node, element| {
+            Label::try_downcast(element)
+                .filter(|label| label.text == "Firefox")
+                .map(|_| node.layout().area)
+        })
+        .unwrap();
+    test.click_cursor((left + 14., f64::from(row.center().y) + 34.));
+    settle(&mut test);
+    for text in ["Hold back while playing", "A game", "Starts games", "Already held back"] {
+        assert!(shows(&test, text), "{text}: {:?}", labels(&test));
+    }
+    let before = handles.writes().len();
+    click_last(&mut test, "Steam");
+    click_last(&mut test, "Add");
+    assert_eq!(handles.writes().len(), before, "a launcher cannot be chosen");
+    click_last(&mut test, "Chat");
+    click_last(&mut test, "Add");
+    assert_eq!(
+        list_of(&handles, "focus.game-mode-slow-down"),
+        Some(vec![
+            "com.discordapp.Discord".into(),
+            "org.mozilla.firefox".into(),
+            "org.app.Chat".into()
+        ])
+    );
+
+    // − takes the selected app off its list.
+    click(&mut test, "Discord");
+    click_list_remove(&mut test, "Firefox");
+    assert_eq!(
+        list_of(&handles, "focus.game-mode-slow-down"),
+        Some(vec!["org.mozilla.firefox".into(), "org.app.Chat".into()])
+    );
+}

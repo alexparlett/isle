@@ -293,6 +293,7 @@ pub static PANES: &[Pane] = &[
         rows: &[
             RowDef::new("Do Not Disturb", "Do Not Disturb").keywords(&["dnd"]),
             RowDef::new("Game Mode", "Game Mode").keywords(&["gaming"]),
+            RowDef::new("while-playing", "While playing").within("mode/Game Mode").keywords(&["pause", "slow down", "hold back", "freeze"]),
         ],
         ..pane("focus", "Focus", "moon", Hue::Indigo, 3, "Choose what interrupts you, and when.")
     },

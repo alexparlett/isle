@@ -376,8 +376,9 @@ lists keeping the display on; Energy's rows for wake for network access and
 the power button, and what keeps the computer awake, behind a board.
 Intent: compositor.md Idle, DPMS and sleep, apps.md Settings.
 
-**P12b · Game Mode holds apps back.** Approved 2026-12-07; 12b.1 to 12b.4
-done (probes, board, the hold, quiet while frozen), building:
+**P12b · Game Mode holds apps back.** Approved 2026-12-07; 12b.1 to 12b.5
+done (probes, board, the hold, quiet while frozen, Settings and the CLI),
+building:
 `p12b-game-mode-apps.md`. Added
 2026-12-06 from a read of NFUA OS. Each app Isle launched gets a setting
 for while a game is in front: Leave running, Slow down (`CPUWeight=idle`)

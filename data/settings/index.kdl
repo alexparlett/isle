@@ -110,6 +110,7 @@ row pane="sound" id="input-volume" label="Input volume" pane-label="Sound" also=
 row pane="focus" id="" label="Focus" pane-label="Focus" also="do not disturb;game mode"
 row pane="focus" id="Do Not Disturb" label="Do Not Disturb" pane-label="Focus" also="dnd"
 row pane="focus" id="Game Mode" label="Game Mode" pane-label="Focus" also="gaming"
+row pane="focus" id="while-playing" label="While playing" pane-label="Focus" also="pause;slow down;hold back;freeze"
 row pane="lock-screen" id="" label="Lock Screen" pane-label="Lock Screen" also="idle;screen saver;sleep"
 row pane="lock-screen" id="dim-after" label="Dim the display after" pane-label="Lock Screen" also="idle;screen saver"
 row pane="lock-screen" id="lock-after" label="Lock after" pane-label="Lock Screen" also="password"

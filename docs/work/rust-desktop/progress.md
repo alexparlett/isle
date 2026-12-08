@@ -15,6 +15,8 @@
   the game's own launcher or the app in focus, and undone after a crash.
 - A paused app is left alone: no pointer, no tray or media reads, which
   no longer wait more than 2 s on any one app.
+- Settings › Focus › Game Mode › While playing: add apps, choose Pause
+  or Slow down for each; `isle focus` lists what is held back.
 
 ## 2026-12-07 (P20i revised)
 

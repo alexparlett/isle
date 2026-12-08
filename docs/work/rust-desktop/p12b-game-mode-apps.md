@@ -358,6 +358,24 @@ enters it.
 The two lists, the picker's refusals, the rows as the board draws them;
 `HeldBack` and `isle focus`. Tests.
 
+Built 2026-12-08: `Focus1.Status` gains `held-back` (each app held and
+`pause` or `slow-down`) and `outside` (listed apps running with no scope
+of Isle's); `Changed` is sent when what is held changes and when either
+list is written, and Settings also reads it again on `Windows1.Changed`,
+when an app opens or quits. `isle focus status` prints a line for each
+app held. Settings' Game Mode page ends with While playing as the board
+draws it: each row's popup moves the app onto the other list before
+taking it off its own, so it is never in neither; + opens "Hold back
+while playing", where `AppPicker`'s new `refused` greys games (a library
+game or `windows.games`), launchers by app id (Steam, Heroic, Lutris,
+gamescope) and listed apps with why, and adds to Slow down; an `outside`
+app's row is greyed with "Open {app} from Isle to hold it back." and its
+popup disabled. A search row, `focus/while-playing`, opens the page.
+Lists are exclusive in Settings; an app in both by hand is paused, the
+compositor taking Pause first. Tests: the pane test (rows, popup, picker
+refusals, add, −) and `game_hold`'s state test (`outside`, `held-back`,
+both signals, `isle focus status`).
+
 ### 12b.6 · The bars and the walk
 
 Choice 19's bars; choice 20's walk in the VM, the journal read after each

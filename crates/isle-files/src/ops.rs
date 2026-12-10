@@ -300,7 +300,7 @@ pub(crate) fn set_shown(shared: &Shared, mut tab: State<Tab>, next: Shown) {
     let place = {
         let mut t = tab.write();
         t.shown = next;
-        t.folder.set_order(next.order());
+        t.set_order(next.order());
         t.rev += 1;
         t.place.clone()
     };

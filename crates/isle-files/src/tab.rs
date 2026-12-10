@@ -107,6 +107,14 @@ impl Tab {
         Some(out)
     }
 
+    /// Sorts the folder and every folder open in it by `order`.
+    pub fn set_order(&mut self, order: Order) {
+        self.folder.set_order(order);
+        for children in self.children.values_mut() {
+            children.sort_by(|a, b| order.compare(a, b));
+        }
+    }
+
     /// The items as the view lists them, open folders' items included.
     pub fn listed_paths(&self) -> Vec<PathBuf> {
         match self.tree() {
@@ -788,5 +796,25 @@ mod tests {
 
         t.prune();
         assert_eq!(t.selection, [path("a/x"), path("a/y"), path("b")], "items in an open folder stay selected");
+    }
+
+    #[test]
+    fn a_new_sort_reorders_folders_opened_in_place() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("a")).unwrap();
+        let now = std::time::SystemTime::now();
+        for (name, age) in [("a/old", 60), ("a/new", 0)] {
+            let file = std::fs::File::create(root.path().join(name)).unwrap();
+            file.set_modified(now - std::time::Duration::from_secs(age)).unwrap();
+        }
+        let at = |p: &str| Entry::at(&root.path().join(p)).unwrap();
+        let path = |p: &str| root.path().join(p);
+        let mut t = Tab::new(0, Place::Folder(root.path().to_path_buf()));
+        t.folder.merge(vec![at("a")]);
+        t.expanded.push(path("a"));
+        t.children.insert(path("a"), vec![at("a/new"), at("a/old")]);
+
+        t.set_order(Order { by: isle_fs::SortBy::Modified, reverse: true, ..Order::default() });
+        assert_eq!(t.listed_paths(), [path("a"), path("a/old"), path("a/new")]);
     }
 }

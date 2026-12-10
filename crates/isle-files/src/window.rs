@@ -234,7 +234,7 @@ impl App for FilesWindow {
                         let mut tab = handle.tab;
                         let mut t = tab.write();
                         let order = t.shown.order();
-                        t.folder.set_order(order);
+                        t.set_order(order);
                         t.rev += 1;
                     }
                 }

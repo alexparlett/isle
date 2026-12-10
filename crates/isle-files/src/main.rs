@@ -400,10 +400,9 @@ impl Shared {
             return;
         }
         let Some(shared) = SHARED.with(|s| s.borrow().clone()) else { return };
-        let sizes = panel::sizes();
-        let save = ask.kind == chooser::Kind::Save && !self.panel_memory(&ask.app_id).expanded;
-        let kept = self.panel_memory(&ask.app_id).size.map(|(w, h)| (w.max(sizes.min.0), h.max(sizes.min.1)));
-        let size = if save { (sizes.save.0, panel::save_height(&ask)) } else { kept.unwrap_or(sizes.open) };
+        let kept = self.panel_memory(&ask.app_id);
+        let collapsed = ask.kind == chooser::Kind::Save && !kept.expanded;
+        let bounds = panel::bounds(&ask, collapsed, kept.size);
         let title = match (ask.title.is_empty(), ask.kind) {
             (false, _) => ask.title.clone(),
             (true, chooser::Kind::Open) => "Open".into(),
@@ -417,7 +416,10 @@ impl Shared {
             normal: true,
             from: None,
         });
-        let spec = WindowSpec::new(title, size, sizes.min).parent(handle).float(over_x11);
+        let mut spec = WindowSpec::new(title, bounds.size, bounds.min).parent(handle).float(over_x11);
+        if let Some(max) = bounds.max {
+            spec = spec.max_size(max);
+        }
         let (id, parent) = (ask.id, ask.parent.clone());
         let key = self.app().open(spec, panel::PanelWindow { shared, ask });
         self.panels.borrow_mut().insert(id, (key, parent));

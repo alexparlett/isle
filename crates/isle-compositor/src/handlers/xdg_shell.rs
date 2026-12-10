@@ -146,6 +146,12 @@ impl XdgShellHandler for State {
         self.pong(client);
     }
 
+    fn parent_changed(&mut self, surface: ToplevelSurface) {
+        if let Some(id) = self.isle.wm.for_surface(surface.wl_surface()).map(|r| r.id) {
+            self.unplan_child(id);
+        }
+    }
+
     fn app_id_changed(&mut self, surface: ToplevelSurface) {
         if let Some(id) = self.isle.wm.for_surface(surface.wl_surface()).map(|r| r.id) {
             self.isle.refresh_identity(id);

@@ -185,6 +185,24 @@ impl Isle {
 }
 
 impl State {
+    /// A window given its parent after its first configure, as winit's are, was planned as a
+    /// main window: before it maps, the remembered place and size it was given go.
+    pub fn unplan_child(&mut self, id: u64) {
+        self.isle.refresh_identity(id);
+        let Some(record) = self.isle.wm.get_mut(id) else {
+            return;
+        };
+        if record.mapped || record.parent.is_none() || record.planned.is_none() {
+            return;
+        }
+        record.planned = None;
+        record.mode = super::Mode::Floating;
+        if let Some(toplevel) = record.window.toplevel() {
+            toplevel.with_pending_state(|state| state.size = None);
+        }
+        self.send_mode_states(id);
+    }
+
     /// Before a toplevel's first configure: a main window with a place is asked for its size.
     pub fn plan_window(&mut self, id: u64) {
         self.isle.refresh_identity(id);

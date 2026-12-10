@@ -29,6 +29,26 @@ pub struct Sizes {
     pub min: (f64, f64),
 }
 
+/// A panel window's size and limits; a zero in `max` leaves that direction free.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bounds {
+    pub size: (f64, f64),
+    pub min: (f64, f64),
+    pub max: Option<(f64, f64)>,
+}
+
+/// Collapsed Save is as tall as its rows and only widens; the browser takes the size kept for
+/// the app, never under the minimum.
+pub fn bounds(ask: &Ask, collapsed: bool, kept: Option<(f64, f64)>) -> Bounds {
+    let s = sizes();
+    if collapsed {
+        let h = save_height(ask);
+        return Bounds { size: (s.save.0, h), min: (s.save.0, h), max: Some((0., h)) };
+    }
+    let size = kept.map_or(s.open, |(w, h)| (w.max(s.min.0), h.max(s.min.1)));
+    Bounds { size, min: s.min, max: None }
+}
+
 /// Save collapsed is only as tall as its rows: the name, Where and the buttons, and the
 /// row of formats and choices when the app gives any.
 const SAVE_HEIGHT: f64 = 153.;
@@ -52,7 +72,7 @@ pub fn sizes() -> &'static Sizes {
         Sizes {
             open: (t.size_chooser_width as f64, t.size_chooser_height as f64),
             save: (t.size_chooser_save as f64, SAVE_HEIGHT),
-            min: (t.size_chooser_save as f64, SAVE_HEIGHT),
+            min: (t.size_chooser_min_width as f64, t.size_chooser_min_height as f64),
         }
     })
 }
@@ -410,12 +430,17 @@ impl App for PanelWindow {
             Kind::SaveFiles => true,
         };
 
-        let collapsed = (sizes().save.0, save_height(&ask));
-        let resize = move |open: bool| {
-            let (w, h) = if open { sizes().open } else { collapsed };
-            Platform::get().with_window(Platform::window_id(), move |window| {
-                let _ = window.request_surface_size(freya::winit::dpi::LogicalSize::new(w, h).into());
-            });
+        let resize = {
+            let (shared, ask) = (shared.clone(), ask.clone());
+            move |open: bool| {
+                let b = bounds(&ask, !open, shared.panel_memory(&ask.app_id).size);
+                Platform::get().with_window(Platform::window_id(), move |window| {
+                    use freya::winit::dpi::LogicalSize;
+                    window.set_max_surface_size(b.max.map(|(w, h)| LogicalSize::new(w, h).into()));
+                    window.set_min_surface_size(Some(LogicalSize::new(b.min.0, b.min.1).into()));
+                    let _ = window.request_surface_size(LogicalSize::new(b.size.0, b.size.1).into());
+                });
+            }
         };
         let toggle_expanded = move || {
             let mut expanded = expanded;
@@ -909,4 +934,21 @@ fn panel_commands(view: View, has_selection: bool, hidden: bool, back: bool, for
         Command::new("go-home", "Home", Menu::Go, 1).chord(Chord::cmd('h').shift()),
         Command::new("go-to-folder", "Go to Folder…", Menu::Go, 2).chord(Chord::cmd('g').shift()),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chooser::{Kind, ask_of};
+
+    #[test]
+    fn collapsed_save_only_widens_and_the_browser_keeps_its_minimum() {
+        let save = ask_of(1, Kind::Save, "org.app", "", "Save", &Default::default());
+        let collapsed = bounds(&save, true, Some((1400., 860.)));
+        assert_eq!(collapsed, Bounds { size: (520., 153.), min: (520., 153.), max: Some((0., 153.)) });
+
+        assert_eq!(bounds(&save, false, None), Bounds { size: (760., 480.), min: (600., 380.), max: None });
+        assert_eq!(bounds(&save, false, Some((1000., 700.))).size, (1000., 700.));
+        assert_eq!(bounds(&save, false, Some((300., 200.))).size, (600., 380.));
+    }
 }

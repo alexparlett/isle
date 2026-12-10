@@ -264,7 +264,12 @@ impl Dispatch<IsleFloatV1, WlSurface> for State {
             return;
         };
         match request {
-            isle_float_v1::Request::SetFloatOver { handle } => float.over = handle,
+            isle_float_v1::Request::SetFloatOver { handle } => {
+                float.over = handle;
+                if let Some(id) = state.isle.wm.for_surface(surface).map(|r| r.id) {
+                    state.unplan_child(id);
+                }
+            }
             isle_float_v1::Request::SetKeyboard { keyboard } => {
                 let keyboard = keyboard.into_result();
                 float.on_request = matches!(keyboard, Ok(isle_float_v1::Keyboard::OnRequest | isle_float_v1::Keyboard::Normal));

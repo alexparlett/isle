@@ -632,6 +632,84 @@ async fn a_panel_is_a_sheet_on_the_asking_window() {
     wait_until(|| async { !isle.windows().await.into_iter().any(|w| w.app_id == APP && w.parent == parent) }).await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_save_panel_with_no_files_window_is_a_collapsed_sheet_not_files_main_window() {
+    let Some(bin) = files_bin() else {
+        eprintln!("skipped: build isle-files first");
+        return;
+    };
+    // Files has a remembered place, and is started for panels alone, as D-Bus activation does.
+    let place = format!(
+        r#"{{"version":1,"data":{{"apps":{{"{APP}":{{"Isle Headless 1":{{"x":200,"y":50,"width":1400,"height":860,"at":1}}}}}}}}}}"#
+    );
+    let mut isle = Isle::start_prepared("files-save-sheet", "wallpaper {\n    source \"#1c1c1f\"\n}\n", |dir| {
+        std::fs::create_dir_all(dir.join("state/isle")).unwrap();
+        std::fs::write(dir.join("state/isle/places.json"), place).unwrap();
+    })
+    .await;
+    let (app, home) = start_files(&mut isle, &bin, &["--gapplication-service"]);
+    app.wait_for_part("serving FileManager1").await;
+
+    let asking = isle.client("isle.test.Red", "ff0000");
+    asking.wait_for("keyboard-enter").await;
+    asking.send("export");
+    let handle = loop {
+        let line = asking.lines.lock().unwrap().iter().find_map(|l| l.strip_prefix("exported ").map(str::to_owned));
+        if let Some(handle) = line {
+            break handle;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    };
+    let parent = isle.wait_for_window("isle.test.Red").await.id;
+    isle.windows_proxy().await.set_box(parent, 100, 100, 1200, 800).await.unwrap();
+    wait_until(|| async { isle.window(parent).await.width == 1200 }).await;
+    let frontend = zbus::connection::Builder::address(isle.bus_address().as_str()).unwrap().build().await.unwrap();
+    frontend.request_name("org.freedesktop.portal.Desktop").await.unwrap();
+    let mut options = std::collections::HashMap::new();
+    options.insert("current_folder".to_owned(), owned(bytes_of(&home.join("Downloads"))));
+    options.insert("current_name".to_owned(), owned("setup.exe"));
+    let parent_handle: &'static str = Box::leak(format!("wayland:{handle}").into_boxed_str());
+    let asked = tokio::spawn(async move {
+        frontend
+            .call_method(
+                Some("org.freedesktop.impl.portal.desktop.isle"),
+                "/org/freedesktop/portal/desktop",
+                Some("org.freedesktop.impl.portal.FileChooser"),
+                "SaveFile",
+                &(zbus::zvariant::ObjectPath::try_from("/org/freedesktop/portal/desktop/request/1_1/v").unwrap(), "isle.test.Red", parent_handle, "Save", options),
+            )
+            .await
+            .unwrap()
+            .body()
+            .deserialize::<(u32, std::collections::HashMap<String, zbus::zvariant::OwnedValue>)>()
+            .unwrap()
+    });
+    wait_until(|| async { isle.windows().await.into_iter().any(|w| w.app_id == APP) }).await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let sheet = isle.windows().await.into_iter().find(|w| w.app_id == APP).unwrap();
+    let host = isle.window(parent).await;
+    assert_eq!(sheet.parent, parent, "{sheet:?}");
+    assert!(sheet.width < 700 && sheet.height < 400, "collapsed Save: {sheet:?}");
+    assert!(sheet.x > host.x && sheet.x + sheet.width < host.x + host.width, "{sheet:?} inside {host:?}");
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    isle.keep_shot("files-save-sheet").await;
+
+    // Dragged by its corner, collapsed Save widens and keeps its height.
+    let test = isle.test().await;
+    let (x, y) = ((sheet.x + sheet.width) as f64 + 2., (sheet.y + sheet.height) as f64 + 2.);
+    test.pointer_to(x, y).await.unwrap();
+    test.button(272, true).await.unwrap();
+    test.pointer_to(x + 60., y + 60.).await.unwrap();
+    test.pointer_to(x + 100., y + 100.).await.unwrap();
+    test.button(272, false).await.unwrap();
+    wait_until(|| async { isle.window(sheet.id).await.width == sheet.width + 100 }).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(isle.window(sheet.id).await.height, sheet.height);
+    isle.chord(&[ESC]).await;
+    let (response, _) = asked.await.unwrap();
+    assert_eq!(response, 1, "cancelled");
+}
+
 const SPACE: u32 = 57;
 
 #[tokio::test(flavor = "multi_thread")]

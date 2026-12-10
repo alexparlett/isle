@@ -263,6 +263,10 @@ impl<A: App + 'static> Frame<A> {
             })
             .with_window_handle(move |window| {
                 *extras.borrow_mut() = Extras::connect(window, lights, backdrop, parent.as_deref(), float.as_ref());
+                // winit took the first configure's size before the parent was known.
+                if parent.is_some() || float.is_some() {
+                    let _ = window.request_surface_size(freya::winit::dpi::LogicalSize::new(size.0, size.1).into());
+                }
             })
     }
 }

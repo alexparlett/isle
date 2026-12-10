@@ -678,8 +678,7 @@ impl Shared {
     }
 
     fn save(&self) {
-        let memory = self.memory.borrow().clone();
-        std::thread::spawn(move || memory::save(&memory));
+        memory::save_later(self.memory.borrow().clone());
     }
 
 

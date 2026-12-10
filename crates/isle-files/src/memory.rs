@@ -113,11 +113,20 @@ pub fn load() -> Memory {
     dir().load::<Memory>().0
 }
 
-/// Saves from any thread, one save at a time, so two never write the same temporary file.
-pub fn save(memory: &Memory) {
-    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
-    if let Err(err) = dir().save(memory) {
-        tracing::warn!("Files' windows are not kept: {err}");
-    }
+/// Saves on a thread of its own. Saves run one at a time, so two never write the same temporary file, and one
+/// taken before the last written is dropped: the threads take the lock in no set order.
+pub fn save_later(memory: Memory) {
+    static TAKEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static WRITTEN: std::sync::Mutex<u64> = std::sync::Mutex::new(0);
+    let taken = TAKEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    std::thread::spawn(move || {
+        let mut written = WRITTEN.lock().unwrap_or_else(|e| e.into_inner());
+        if taken < *written {
+            return;
+        }
+        *written = taken;
+        if let Err(err) = dir().save(&memory) {
+            tracing::warn!("Files' windows are not kept: {err}");
+        }
+    });
 }

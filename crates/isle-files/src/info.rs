@@ -368,7 +368,7 @@ impl Component for OneItem {
             .horizontal()
             .cross_align(Alignment::Center)
             .spacing(t.space_m)
-            .child(crate::thumbnail::Thumbnail { entry: entry.clone(), size: 48., dark, remote: false })
+            .child(crate::thumbnail::Thumbnail { entry: entry.clone(), size: 48., dark, remote: false, icon: None })
             .child(
                 rect()
                     .width(Size::flex(1.))
@@ -522,7 +522,7 @@ impl Component for OneItem {
                 rect()
                     .width(Size::fill())
                     .center()
-                    .child(crate::thumbnail::Thumbnail { entry: entry.clone(), size: 200., dark, remote: false })
+                    .child(crate::thumbnail::Thumbnail { entry: entry.clone(), size: 200., dark, remote: false, icon: None })
                     .into_element(),
             ],
         ));

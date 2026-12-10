@@ -366,7 +366,7 @@ impl Component for IndexSheet {
                     .a11y_role(AccessibilityRole::Button)
                     .a11y_alt(entry.name.clone())
                     .on_press(move |_| pick.call(i))
-                    .child(crate::thumbnail::Thumbnail { entry: entry.clone(), size: 160., dark, remote: false })
+                    .child(crate::thumbnail::Thumbnail { entry: entry.clone(), size: 160., dark, remote: false, icon: None })
                     .child(text::line(&theme, text::Style::Callout, colour(t.colour_text), entry.name.clone()))
                     .into_element(),
             )

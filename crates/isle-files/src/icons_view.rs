@@ -287,7 +287,7 @@ fn cell(theme: &isle_tokens::Theme, grid: &Grid, index: usize) -> Element {
                 .maybe(target, |el| el.border(crate::interact::drop_ring(theme)))
                 .child(list_view::badged(
                     entry,
-                    crate::thumbnail::Thumbnail { entry: entry.clone(), size: grid.icon, dark: grid.dark, remote: tab.remote }.into_element(),
+                    crate::thumbnail::Thumbnail { entry: entry.clone(), size: grid.icon, dark: grid.dark, remote: tab.remote, icon: None }.into_element(),
                     grid.icon,
                 ))
                 .maybe_child(entry.writing.then(|| {

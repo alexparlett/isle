@@ -182,6 +182,7 @@ impl Component for Preview {
                     size: fit,
                     dark,
                     remote: false,
+                    icon: Some(t.size_app_icon_hero),
                 })
                     .child(rect().height(Size::px(t.space_m)))
                     .child(

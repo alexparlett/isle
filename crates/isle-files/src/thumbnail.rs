@@ -74,6 +74,8 @@ pub struct Thumbnail {
     pub dark: bool,
     /// The item is on a remote mount: its icon only.
     pub remote: bool,
+    /// The icon's size when there is no picture, if not `size`.
+    pub icon: Option<f32>,
 }
 
 impl Component for Thumbnail {
@@ -116,7 +118,7 @@ impl Component for Thumbnail {
                     )
                     .into_element()
             }
-            None => list_view::icon(&self.entry, self.dark, self.size, t.colour_text_2),
+            None => list_view::icon(&self.entry, self.dark, self.icon.unwrap_or(self.size), t.colour_text_2),
         }
     }
 }

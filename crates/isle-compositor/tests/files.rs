@@ -1172,6 +1172,11 @@ async fn columns_preview_takes_the_room_the_columns_leave() {
     let edge = (w.x + w.width) as usize;
     let centre = (left + right) / 2;
     assert!(edge - centre < 600, "the preview column fills to the window's edge: picture centred at {centre}, window ends {edge}");
+
+    // A file with no picture keeps its icon at the hero size however wide the column.
+    std::fs::write(home.join("Pictures/data.json"), "{\"a\": 1}\n").unwrap();
+    reveal(&isle, &app, &home.join("Pictures/data.json")).await;
+    isle.keep_shot("files-columns-preview-icon").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

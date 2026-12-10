@@ -22,6 +22,12 @@
 - A compositor crash with an app paused restarts at once and thaws it;
   before, the screen stayed black.
 
+## 2026-12-07 (P20i done)
+
+- P20i's host run: Battle.net's tray icon and menu work under Faugus, and
+  `ShowSystray` is out of its prefix, so Wine's own tray is back to its
+  default and no longer drawn.
+
 ## 2026-12-07 (P20i revised)
 
 - Wine's tray menu is drawn over Control Centre and closes with it (B198,

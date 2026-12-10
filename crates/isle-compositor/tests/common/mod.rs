@@ -60,7 +60,13 @@ impl Client {
 
     /// The lines so far that hold `part`.
     pub fn lines_with(&self, part: &str) -> Vec<String> {
-        self.lines.lock().unwrap().iter().filter(|l| l.contains(part)).cloned().collect()
+        self.lines
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|l| l.contains(part))
+            .cloned()
+            .collect()
     }
 
     /// Forgets what the client printed so far, so a later wait sees only what follows.
@@ -329,7 +335,11 @@ impl Isle {
         let mut all = vec![env!("CARGO_BIN_EXE_isle-test-client")];
         all.extend_from_slice(args);
         let socket = self.socket();
-        self.spawn(script.to_str().unwrap(), &all, &[("WAYLAND_DISPLAY", socket)])
+        self.spawn(
+            script.to_str().unwrap(),
+            &all,
+            &[("WAYLAND_DISPLAY", socket)],
+        )
     }
 
     /// A test client whose own process is named `name`.
@@ -453,7 +463,9 @@ fn private_bus() -> (String, i32) {
         .spawn()
         .expect("dbus-daemon");
     let mut address = String::new();
-    BufReader::new(daemon.stdout.take().unwrap()).read_line(&mut address).unwrap();
+    BufReader::new(daemon.stdout.take().unwrap())
+        .read_line(&mut address)
+        .unwrap();
     (address.trim().to_owned(), daemon.id() as i32)
 }
 

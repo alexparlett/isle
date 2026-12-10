@@ -390,7 +390,7 @@ start; tray and media reads limited and held apps skipped; While playing
 on Settings › Focus › Game Mode. Intent: gaming.md Game Mode 11–14,
 apps.md.
 
-**P20i · Tray icons from X11 programs.** Built 2026-12-07, host run owed:
+**P20i · Tray icons from X11 programs.** Done 2026-12-07, the host run done:
 `p20i-xembed-tray.md`, B198. Wine and Proton dock tray icons only through XEmbed
 and, finding no tray, draw one of their own as a window (Battle.net on the
 host). A bridge, `isle-xembed`, owns `_NET_SYSTEM_TRAY_S0` on Isle's X

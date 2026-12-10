@@ -1009,9 +1009,9 @@
   Revised the same day: the program's menu is drawn over Control Centre
   and closes with it (choice 11a), and a press pins a hover-opened
   Control Centre.
-  Owed: the host run with Battle.net, then
-  `HKCU\Software\Wine\Explorer\ShowSystray = 0` taken out of the
-  Battle.net prefix. Next is unchanged: P12b's review.
+  P20i is done: the user's host run with Battle.net passed, and
+  `ShowSystray` is out of the Battle.net prefix. Next is unchanged: P12b's
+  review.
 - 2026-12-08: P12b approved and under way. 12b.1's probes in the VM
   (Findings 7–11): nothing reached a frozen app in thirty-three minutes;
   Chromium and Electron move their main process into a scope of their

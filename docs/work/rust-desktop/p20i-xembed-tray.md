@@ -229,8 +229,10 @@ from under the pointer no longer closes it (`shell.md` Control Centre 11).
 Unexplained: one right press made while a keyring prompt was up reached
 the icon (its container moved there) but showed no menu, and Task Manager
 quit a minute later during presses that may have landed on its menu's
-Close. Not seen without the prompt. Owed: the host run with Battle.net,
-and `ShowSystray` taken out of its prefix.
+Close. Not seen without the prompt.
+
+On the host, 2026-12-07: Battle.net's icon and menu work, as the user
+reported, and `ShowSystray` was taken out of its prefix. P20i is done.
 
 ## Risks
 

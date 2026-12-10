@@ -1,5 +1,11 @@
 # Progress
 
+## 2026-12-10 (P12b done)
+
+- Game Mode's While playing is finished: apps on Pause or Slow down are
+  held back while a game is in front and let go the moment you switch to
+  them. The run on the real machine is the user's own.
+
 ## 2026-12-08 (P12b probes and board)
 
 - P12b's probes: a frozen Firefox and Chromium were sent nothing in

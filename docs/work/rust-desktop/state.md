@@ -1032,5 +1032,9 @@
   Control and the lock hold nothing; a freeze checked in `cgroup.events`.
   The VM walk passed, and found two bugs, both fixed (Findings 13, 14):
   nothing was held in a real login session, and a frozen app kept
-  `isle-session` from restarting a crashed compositor. Next: 12b.7, the
-  host run with the user.
+  `isle-session` from restarting a crashed compositor.
+- P12b is done (2026-12-10): B199 and B200, ARCHITECTURE's How Focus
+  decides, and the sheet's outcome with the host run's checklist. Host
+  runs are now the user's own, run from a sheet's checklist; a packet
+  closes without one. Next: P20f's plan for review, then P20c, P20d,
+  P20e, P20g, P14c and P21.

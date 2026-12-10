@@ -4,6 +4,8 @@ Planned 2026-12-07 and approved the same day. 12b.1's probes done
 2026-12-07 (Findings 7–11); choices 3, 7–10 and 12 revised by them and
 accepted by the user the same day. The board (12b.2) accepted 2026-12-08:
 choices 4, 5, 15 and 16 as drawn, the gentler action named Slow down.
+Built by 2026-12-08 and closed 2026-12-10, B199 and B200; the host run is
+the user's own.
 
 While a game is in front, Isle already holds the performance profile, turns
 night light off, holds banners and keeps the screen awake. Everything else
@@ -447,11 +449,9 @@ The walk, release build in the VM, with real input:
 
 ### 12b.7 · The host and close
 
-Package and install. With the user: a real game through Steam with
-Firefox paused and the chat app slowed down; Cmd+Tab to each and
-back; a voice call left running; the compositor restarted from a VT with
-an app paused. Then the decisions from the next free number,
-ARCHITECTURE's How Focus decides extended, this sheet's outcome.
+The decisions, B199 and B200; ARCHITECTURE's How Focus decides extended;
+this sheet's outcome. The host run is the user's, from the checklist in
+the outcome.
 
 ## Not in P12b
 
@@ -471,7 +471,7 @@ setting. Instant replay.
 - `cargo test` passes headless for choice 18.
 - Choice 19's bars hold.
 - Choice 20's walk passes in the VM.
-- The host run passes with the user.
+- The host run passes; the user runs it.
 
 ## Risks
 
@@ -487,3 +487,41 @@ setting. Instant replay.
 - A systemd call that never answers would leave a hold unreleased; each
   call has a timeout, and a release that fails is retried at the next
   focus change and at start.
+
+## Outcome
+
+Built 2026-12-07 to 12-08 in phases 12b.0–12b.6 and closed 2026-12-10.
+B199 and B200 record the decisions; ARCHITECTURE's How Focus decides
+carries the hold and the thaw. Differences from the plan:
+
+- **Mission Control and the lock** release by taking the game out of
+  front, as well as by the explicit rule; the test for them passes either
+  way.
+- **A freeze is checked for a second.** A scope that does not say
+  `frozen 1` by then is thawed and counts as not held.
+- **`isle-session` changed too** (Finding 14): it drains the compositor's
+  output for at most two seconds, so an app that outlives the compositor,
+  frozen or not, never holds the restart back; `platform.md`'s Supervisor
+  rule 3 says so.
+
+Bars in the VM: release in 39 ms and focus 84 ms after; a frozen Firefox
+still connected after thirty minutes with no byte added; 80 or more game
+frames in 1.5 s while `FreezeUnit` takes 2 s (headless).
+
+Found by the walk and fixed: nothing was held in a login session, since
+`app.slice` was looked for above the compositor's own cgroup (Finding 13);
+a frozen app kept a crashed compositor from restarting (Finding 14).
+
+The host run, the user's own, after `tools/package.sh`:
+
+- A real game through Steam, Firefox on Pause and a chat app on Slow down:
+  `isle focus` lists both once the game has been in front three seconds,
+  and Steam is not held.
+- Cmd+Tab to Firefox and to the chat app, and back to the game: each is
+  live at once, and both are held again three seconds after the game is
+  back in front.
+- A voice call in the chat app left running through the game: the app is
+  slowed down, never paused, and the call does not drop.
+- The compositor restarted from a VT (`pkill -KILL -x isle-compositor`)
+  with Firefox paused: Isle is back within seconds and Firefox is thawed.
+- The journal (`journalctl --user -b | grep -i panic`) holds no panic.

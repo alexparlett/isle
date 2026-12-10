@@ -490,6 +490,18 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   profile is held through power-profiles-daemon, and the shell draws solid
   and still. When the last silencer ends, what waited is summarised in one
   banner.
+- **Game Mode holds listed apps back** (B199). `game_hold.rs` acts once a
+  game window has been in front for the delay: each listed app's scopes
+  are lowered (`CPUWeight=idle`) or frozen through the user manager on the
+  worker, after the live cgroups show none holds a game, its launcher or
+  the focused app. A frozen scope is sent nothing (`Isle::app_frozen`
+  gates configures, frame callbacks, output changes and the pointer), and
+  `isle-tray` and `isle-media` skip its bus names.
+- **Thaw first, record first** (B200). `game_hold_release_then` queues what
+  a held app is about to receive (a focus, a notification's action, Force
+  Quit, the session's end) and runs it once every thaw has answered.
+  `held.json` is written before any call and replayed at start, so a crash
+  leaves nothing frozen.
 
 ## How the lock holds
 

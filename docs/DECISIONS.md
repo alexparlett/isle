@@ -2407,3 +2407,38 @@ ships in `plasma-workspace`), the bridge inside the compositor's window
 manager (Smithay's `X11Wm` owns its connection, and `GetImage` would wait
 on the main loop), hiding Wine's window alone (the icon stays out of
 reach).
+
+**B199 · Game Mode holds listed apps back through systemd's freezer.**
+Chosen 2026-12-07 by the owner (P12b), after a read of NFUA OS. Each app
+is Leave running, Slow down or Pause while a game window is in front,
+kept as two lists, `focus.game-mode-slow-down` and `focus.game-mode-pause`,
+an app in one at most. Once a game window has been in front for
+`timing.game-hold-ms`, the compositor gives the listed apps' scopes, Isle's
+`app-isle-*.scope` and any other scope under the user's `app.slice` holding
+a process of the app, `CPUWeight=idle` through `SetUnitProperties(runtime)`
+or `FreezeUnit`, a freeze trusted only once the scope's `cgroup.events`
+says `frozen 1`. The calls run on the worker (B9). A scope holding a game
+window's process or an ancestor's, the focused app's scope, Isle's own
+processes and Xwayland are never touched, checked against the live cgroups
+when acting. An app with a stream playing or recording is slowed down
+instead, and paused when the stream ends. Rejected: a manual Gaming Focus
+holding apps back with no game; SIGSTOP for processes outside a scope;
+IO weight, which the user manager is not delegated; cores of the game's
+own, which buy nothing on the host's one-CCD processor; marking a paused
+app in the switcher.
+
+**B200 · A held app is thawed before anything reaches it, and a crash
+thaws it.** Chosen 2026-12-07 by the owner (P12b). Anything that brings a
+held app forward (a focus on its window by any route, a notification's
+action or reply, Force Quit) or ends the hold (no game in front, Mission
+Control, the lock, the session's end) releases every held app and waits
+for systemd to answer before it acts; a later focus request overtakes one
+waiting. While an app is frozen it is sent no configure, frame callback,
+output change or pointer event, so its socket never fills, and services
+skip its bus names. `held.json` in `isle-state` records each scope and its
+weight before the first call and is replayed at the compositor's start, so
+a supervisor restart after a crash thaws it; the supervisor drains the
+compositor's output for at most two seconds, since a frozen app keeps it
+open. Rejected: thawing in the background while focus moves, which shows a
+hung window; marking the record after acting, which a crash in between
+loses.

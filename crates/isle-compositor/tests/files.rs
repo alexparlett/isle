@@ -1189,6 +1189,42 @@ async fn columns_preview_takes_the_room_the_columns_leave() {
         })
         .count();
     assert!(coloured > 200, "the JSON's highlighted lines are drawn: {coloured} coloured pixels");
+
+    // A PDF shows its first page, white, which nothing else in the dark window is.
+    std::fs::write(
+        home.join("Pictures/page.pdf"),
+        "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n",
+    )
+    .unwrap();
+    reveal(&isle, &app, &home.join("Pictures/page.pdf")).await;
+    let pdf = home.join(".cache/thumbnails");
+    wait_until(|| async { std::fs::read_dir(pdf.join("x-large")).or_else(|_| std::fs::read_dir(pdf.join("large"))).map(|d| d.count() >= 2).unwrap_or(false) }).await;
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    let shot = isle.keep_shot("files-columns-preview-pdf").await;
+    let white = (w.y.max(0) as usize..((w.y + w.height) as usize).min(shot.height))
+        .flat_map(|y| (w.x.max(0) as usize + 480..((w.x + w.width) as usize).min(shot.width)).map(move |x| (x, y)))
+        .filter(|&(x, y)| shot.at(x, y).iter().all(|&c| c > 240))
+        .count();
+    assert!(white > 5000, "the PDF's page is drawn: {white} white pixels");
+
+    // An archive lists its names on a page.
+    let staged = isle.dir.join("archive-staging");
+    std::fs::create_dir_all(staged.join("inside")).unwrap();
+    for name in ["alpha.txt", "beta.txt", "gamma.txt"] {
+        std::fs::write(staged.join("inside").join(name), name).unwrap();
+    }
+    let tarred = std::process::Command::new("bsdtar")
+        .arg("-czf")
+        .arg(home.join("Pictures/bundle.tar.gz"))
+        .arg("-C")
+        .arg(&staged)
+        .arg("inside")
+        .status()
+        .unwrap();
+    assert!(tarred.success());
+    reveal(&isle, &app, &home.join("Pictures/bundle.tar.gz")).await;
+    isle.keep_shot("files-columns-preview-archive").await;
+
     reveal(&isle, &app, &home.join("Downloads/blob.bin")).await;
     isle.keep_shot("files-columns-preview-icon").await;
 }

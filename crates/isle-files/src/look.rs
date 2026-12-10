@@ -73,7 +73,7 @@ pub fn highlight(path: &Path, text: &str, dark: bool) -> Vec<Line> {
         .collect()
 }
 
-fn is_archive(mime: &str) -> bool {
+pub fn is_archive(mime: &str) -> bool {
     ["zip", "x-tar", "compressed-tar", "x-7z", "x-rar", "x-bzip", "x-xz", "zstd", "gzip"].iter().any(|k| mime.contains(k))
 }
 
@@ -98,11 +98,7 @@ pub fn read(path: &Path, dark: bool) -> Shown {
         return Shown::Media(mime.starts_with("video/"));
     }
     if is_archive(&mime) {
-        let listed = std::process::Command::new("bsdtar").arg("-tf").arg(path).stderr(std::process::Stdio::null()).output();
-        if let Some(out) = listed.ok().filter(|o| o.status.success()) {
-            return Shown::Listing(String::from_utf8_lossy(&out.stdout).lines().take(5000).map(str::to_owned).collect());
-        }
-        return Shown::Facts;
+        return list_archive(path, 5000).map(Shown::Listing).unwrap_or(Shown::Facts);
     }
     if is_text(&mime, types)
         && let Some(lines) = read_text(path, TEXT_LIMIT, dark)
@@ -110,6 +106,17 @@ pub fn read(path: &Path, dark: bool) -> Shown {
         return Shown::Text(lines);
     }
     Shown::Facts
+}
+
+/// The first `limit` names in an archive, by `bsdtar -t`; blocks on the file.
+pub fn list_archive(path: &Path, limit: usize) -> Option<Vec<String>> {
+    let out = std::process::Command::new("bsdtar").arg("-tf").arg(path).stderr(std::process::Stdio::null()).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).lines().take(limit).map(str::to_owned).collect())
+}
+
+/// An archive's names as lines, in the listing's grey.
+pub fn listing_lines(names: Vec<String>) -> Vec<Line> {
+    names.into_iter().map(|n| vec![((140, 140, 140), n)]).collect()
 }
 
 /// Whether Quick Look shows a file of kind `mime` as text.
@@ -192,10 +199,7 @@ impl Component for Look {
             Some(Shown::Text(lines)) => TextView { lines }.into_element(),
             Some(Shown::Pdf(count)) => Pages { path: self.path.clone(), count }.into_element(),
             Some(Shown::Media(video)) => Media { path: self.path.clone(), video }.into_element(),
-            Some(Shown::Listing(names)) => {
-                let lines = names.into_iter().map(|n| vec![((140, 140, 140), n)]).collect();
-                TextView { lines }.into_element()
-            }
+            Some(Shown::Listing(names)) => TextView { lines: listing_lines(names) }.into_element(),
             Some(Shown::Facts) => self.facts.clone(),
         };
         rect().expanded().center().background(colour(t.colour_view)).child(body)

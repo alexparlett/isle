@@ -60,8 +60,11 @@ const FACTS_SHOWN: usize = 3;
 
 /// A text file is read this far for its page.
 const PAGE_LIMIT: usize = 8 * 1024;
+/// An archive's page lists this many names.
+const PAGE_NAMES: usize = 200;
 
-/// A text file's first lines, as Quick Look highlights them, on a page `size` square.
+/// A text file's first lines as Quick Look highlights them, or an archive's names, on a page
+/// `size` square.
 fn text_page(theme: &isle_tokens::Theme, lines: Vec<look::Line>, size: f32) -> Element {
     let t = &theme.tokens;
     let font = text::metrics(theme, text::Style::Footnote).0;
@@ -194,17 +197,26 @@ impl Component for Preview {
                 }
             });
         });
-        // A text item's page: what Quick Look shows of it, read on a worker.
+        // A text item's or an archive's page: what Quick Look shows of it, read on a worker.
         let mut page = use_state(|| None::<(PathBuf, Vec<look::Line>)>);
         let paging = shown
             .as_ref()
-            .filter(|e| !e.is_dir() && look::is_text(e.mime.as_deref().unwrap_or(""), isle_apps::mime::types()))
-            .map(|e| (e.path.clone(), e.modified, dark));
+            .filter(|e| !e.is_dir())
+            .and_then(|e| {
+                let mime = e.mime.as_deref().unwrap_or("");
+                let archive = look::is_archive(mime);
+                (archive || look::is_text(mime, isle_apps::mime::types())).then(|| (e.path.clone(), e.modified, dark, archive))
+            });
         use_side_effect_with_deps(&paging, move |paging| {
-            let Some((path, _, dark)) = paging.clone() else { return };
+            let Some((path, _, dark, archive)) = paging.clone() else { return };
             spawn(async move {
                 let read = path.clone();
-                if let Some(Some(lines)) = off_thread(move || look::read_text(&read, PAGE_LIMIT, dark)).await {
+                let lines = off_thread(move || match archive {
+                    true => look::list_archive(&read, PAGE_NAMES).map(look::listing_lines),
+                    false => look::read_text(&read, PAGE_LIMIT, dark),
+                })
+                .await;
+                if let Some(Some(lines)) = lines {
                     page.set(Some((path, lines)));
                 }
             });

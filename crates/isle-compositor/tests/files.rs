@@ -625,7 +625,8 @@ async fn a_panel_is_a_sheet_on_the_asking_window() {
             .deserialize::<(u32, std::collections::HashMap<String, zbus::zvariant::OwnedValue>)>()
             .unwrap()
     });
-    wait_until(|| async { isle.windows().await.into_iter().any(|w| w.app_id == APP && w.parent == parent) }).await;
+    // The first panel is still listed a moment after it answers.
+    wait_until(|| async { isle.windows().await.into_iter().any(|w| w.app_id == APP && w.parent == parent && w.id != sheet.id) }).await;
     std::process::Command::new("kill").arg(asking.pid().to_string()).status().unwrap();
     let (response, _) = asked.await.unwrap();
     assert_eq!(response, 1, "cancelled");
@@ -1632,6 +1633,11 @@ async fn window_menu_open(isle: &Isle) -> bool {
     shell.list().await.unwrap().into_iter().any(|s| s.name == "window-menu" && s.open)
 }
 
+/// Waits for Files to finish listing a folder after the `before` listings it had logged.
+async fn listed_after(app: &Client, before: usize) {
+    wait_until(|| async { app.lines_with("listed").len() > before }).await;
+}
+
 /// A secondary click whose menu the compositor draws outside the window.
 async fn context_menu(isle: &Isle, at: (f64, f64)) {
     secondary(isle, at).await;
@@ -1648,6 +1654,7 @@ async fn context_menus_act_on_what_was_clicked() {
     let (app, home) = start_files(&mut isle, &bin, &[]);
     let w = isle.wait_for_window(APP).await;
     app.wait_for_part("serving FileManager1").await;
+    app.wait_for_part("listed").await;
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     let pause = |ms| tokio::time::sleep(std::time::Duration::from_millis(ms));
     let files = || async { isle.windows().await.into_iter().filter(|x| x.app_id == APP).count() };
@@ -1669,9 +1676,11 @@ async fn context_menus_act_on_what_was_clicked() {
     isle.keep_shot("files-context-ring").await;
     type_text(&isle, "copy").await;
     isle.chord(&[ENTER]).await;
+    wait_until(|| async { !window_menu_open(&isle).await }).await;
     pause(300).await;
+    let before = app.lines_with("listed").len();
     isle.chord(&[SUPER, SHIFT, KEY_O]).await;
-    pause(400).await;
+    listed_after(&app, before).await;
     isle.chord(&[SUPER, KEY_V]).await;
     wait_until(|| async { home.join("Documents/todo.txt").exists() }).await;
     assert!(!home.join("Documents/notes.md").exists(), "only the item clicked was copied");
@@ -1687,9 +1696,10 @@ async fn context_menus_act_on_what_was_clicked() {
     // A sidebar row's menu: Open in New Tab on Pictures, where New Folder then lands.
     let pictures = (w.x as f64 + 60., w.y as f64 + 52. + 8. + 28. + 12. + 24. + 28. * 3. + 14.);
     context_menu(&isle, pictures).await;
+    let before = app.lines_with("listed").len();
     type_text(&isle, "open").await;
     isle.chord(&[ENTER]).await;
-    pause(500).await;
+    listed_after(&app, before).await;
     isle.chord(&[SUPER, SHIFT, KEY_N]).await;
     wait_until(|| async { home.join("Pictures/untitled folder").exists() }).await;
     isle.chord(&[ESC]).await;
@@ -1706,11 +1716,12 @@ async fn context_menus_act_on_what_was_clicked() {
         isle.chord(&[DOWN]).await;
     }
     isle.chord(&[ENTER]).await;
-    pause(400).await;
+    wait_until(|| async { kept_tabs(&isle).matches("Folder").count() == 1 }).await;
 
     // The Menu key opens the selection's menu from the keyboard: Duplicate.
+    let before = app.lines_with("listed").len();
     isle.chord(&[SUPER, SHIFT, KEY_H]).await;
-    pause(500).await;
+    listed_after(&app, before).await;
     click(&isle, list_row(&w, 4.), &[], 1).await;
     isle.chord(&[MENU_KEY]).await;
     wait_until(|| async { window_menu_open(&isle).await }).await;
@@ -1780,6 +1791,7 @@ async fn the_toolbar_more_path_menu_sidebar_toggle_and_fold() {
     let (app, home) = start_files(&mut isle, &bin, &[]);
     let w = isle.wait_for_window(APP).await;
     app.wait_for_part("serving FileManager1").await;
+    app.wait_for_part("listed").await;
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     let pause = |ms| tokio::time::sleep(std::time::Duration::from_millis(ms));
     let test = isle.test().await;
@@ -1789,7 +1801,7 @@ async fn the_toolbar_more_path_menu_sidebar_toggle_and_fold() {
     let right = w.x as f64 + w.width as f64 - 16.;
     let more = (right - 180. - 4. - 30. - 4. - 15., w.y as f64 + 26.);
     click(&isle, more, &[], 1).await;
-    pause(300).await;
+    wait_until(|| async { window_menu_open(&isle).await }).await;
     isle.keep_shot("files-toolbar-more").await;
     type_text(&isle, "dup").await;
     isle.chord(&[ENTER]).await;
@@ -2735,6 +2747,15 @@ async fn a_panel_for_a_full_screen_x11_window_floats_over_it() {
     let host = isle.window(parent).await;
     assert_eq!(panel.desktop, host.desktop, "on the game's Space");
     wait_until(|| async { isle.windows().await[0].id == panel.id && isle.window(panel.id).await.focused }).await;
-    let centre = panel.x + panel.width / 2;
-    assert!((centre - 960).abs() <= 1, "centred over it: {panel:?}");
+    // The panel is listed as soon as it maps, before it is placed over the game.
+    let centred = |w: &isle_ipc::WindowInfo| (w.x + w.width / 2 - 960).abs() <= 1;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let panel = loop {
+        let now = isle.window(panel.id).await;
+        if centred(&now) || std::time::Instant::now() > deadline {
+            break now;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    };
+    assert!(centred(&panel), "centred over it: {panel:?}");
 }

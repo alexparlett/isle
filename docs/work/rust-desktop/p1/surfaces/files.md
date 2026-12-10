@@ -127,9 +127,9 @@ drop ring (below).
   in `colour-text-2` at the trailing edge less `space-s`. The selection in
   the focused column is `colour-accent`; the path's selections in the
   columns before it are `colour-selection-unfocused`.
-- **The preview column**: last, `size-inspector` wide, `colour-window`,
-  holding the preview's content (below); the view scrolls sideways so it is
-  always whole in view.
+- **The preview column**: last, filling what the columns leave and never
+  narrower than `size-inspector`, `colour-window`, holding the preview's
+  content (below); the view scrolls sideways so it is always whole in view.
 
 ### The preview
 
@@ -137,7 +137,7 @@ Padding `space-l`, content top-aligned and scrolling:
 
 | Part | Look |
 |---|---|
-| Thumbnail | Quick Look's renderer fitted into the pane's width (228 at 260) and at most as tall, centred: images and video frames at `radius-control` with a `colour-hairline` edge; anything drawn as an icon (apps, documents without a renderer, folders) at `size-app-icon-hero` (128) |
+| Thumbnail | Quick Look's renderer fitted into the pane's width (228 at 260), at most as tall and at most half the pane's height, centred: images and video frames at `radius-control` with a `colour-hairline` edge; anything drawn as an icon (apps, documents without a renderer, folders) at `size-app-icon-hero` (128) |
 | Name, kind | `space-m`; the name in `type-style-title-3` `colour-text`, centred, wrapping to three lines then cut in the middle; under it, `space-xxs`, "Markdown document, 4 KB" in `type-style-callout` `colour-text-2` |
 | Information | `space-l`; "Information" in `type-style-subheadline` semibold `colour-text-2`; a `colour-hairline`; rows of `size-control-small` (20): the label leading in `type-style-callout` `colour-text-2`, the value trailing in `type-style-callout` `colour-text`, tabular, cut in the middle. Created, Modified, Last opened, then the kind's facts; a folder's size reads "Calculating…" in `colour-text-2` until counted |
 | Show More | `space-xs` under the rows, trailing: a plain button in `colour-accent-text`, `type-style-callout` |

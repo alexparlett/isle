@@ -1136,6 +1136,45 @@ async fn columns_move_the_tab_and_back_follows() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn columns_preview_takes_the_room_the_columns_leave() {
+    let Some(bin) = files_bin() else {
+        eprintln!("skipped: build isle-files first");
+        return;
+    };
+    let mut isle = Isle::start("files-columns-preview").await;
+    let (app, home) = start_files(&mut isle, &bin, &[]);
+    isle.wait_for_window(APP).await;
+    app.wait_for_part("serving FileManager1").await;
+    reveal(&isle, &app, &home.join("Pictures/red.png")).await;
+    isle.chord(&[SUPER, KEY_3]).await;
+    app.wait_for_part("id=\"as-columns\"").await;
+    isle.chord(&[SUPER, SHIFT, KEY_P]).await;
+    app.wait_for_part("id=\"toggle-preview\"").await;
+    let thumb_dir = home.join(".cache/thumbnails");
+    wait_until(|| async { std::fs::read_dir(thumb_dir.join("large")).or_else(|_| std::fs::read_dir(thumb_dir.join("x-large"))).map(|d| d.count() >= 1).unwrap_or(false) }).await;
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    let shot = isle.keep_shot("files-columns-preview").await;
+    let w = isle.wait_for_window(APP).await;
+
+    // The red picture: wider than the inspector's 228, and centred in the room right of the
+    // one column, not in a column of the inspector's width beside it.
+    let (mut left, mut right) = (usize::MAX, 0);
+    for y in (w.y.max(0) as usize)..((w.y + w.height) as usize).min(shot.height) {
+        for x in (w.x.max(0) as usize)..((w.x + w.width) as usize).min(shot.width) {
+            let [r, g, b] = shot.at(x, y);
+            if r > 200 && g < 60 && b < 60 {
+                left = left.min(x);
+                right = right.max(x);
+            }
+        }
+    }
+    assert!(right > left && right - left > 240, "the picture fills the preview column: {left}..{right}");
+    let edge = (w.x + w.width) as usize;
+    let centre = (left + right) / 2;
+    assert!(edge - centre < 600, "the preview column fills to the window's edge: picture centred at {centre}, window ends {edge}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn hidden_files_shown_are_kept_across_launches() {
     let Some(bin) = files_bin() else {
         eprintln!("skipped: build isle-files first");

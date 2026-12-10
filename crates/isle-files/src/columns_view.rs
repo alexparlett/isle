@@ -87,6 +87,7 @@ impl Component for ColumnsView {
         let mut view_menu = self.interact.view_menu;
         use_drop(move || view_menu.set(false));
         let min = t.size_column_min;
+        let mut room = use_state(|| 0f32);
 
         // The tab's place is the last column; the columns before it run down from the first
         // column's folder, which moves to the place when the place leaves it.
@@ -143,6 +144,8 @@ impl Component for ColumnsView {
         };
         let shown_widths = widths.read().clone();
         let every = *all_width.read();
+        // The preview column takes what the columns leave, never less than the inspector.
+        let preview_width = (*room.read() - all.iter().map(|(_, f)| width_of(&shown_widths, every, f)).sum::<f32>()).max(t.size_inspector);
         // A column's trailing divider: dragged its width, ⌥ every column's; double-clicked,
         // fitted to its names; its menu offers Right Size.
         let divider = move |folder: PathBuf, listing: State<Tab>, width: f32| {
@@ -262,13 +265,17 @@ impl Component for ColumnsView {
                     .maybe_child(preview.map(|items| Preview {
                         items,
                         folder: None,
-                        width: t.size_inspector,
+                        width: preview_width,
                         pane: true,
                         action: None,
                         on_resize: None,
                     })),
             );
-        rect().expanded().maybe_child(right_sizing).child(strip)
+        rect()
+            .expanded()
+            .on_sized(move |e: Event<SizedEventData>| room.set_if_modified(e.area.width()))
+            .maybe_child(right_sizing)
+            .child(strip)
     }
 }
 

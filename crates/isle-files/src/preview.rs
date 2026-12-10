@@ -121,6 +121,14 @@ impl Component for Preview {
         let mut resizing = use_state(|| None::<(f64, f32)>);
         let mut live = use_state(|| None::<f32>);
         let width = live.read().unwrap_or(self.width);
+        let mut tall = use_state(|| f32::MAX);
+        // The pane's thumbnail fills its width up to half its height, leaving the facts in view;
+        // Quick Look's keeps the inspector's.
+        let fit = if self.pane {
+            (width - 2. * t.space_l).min(*tall.read() / 2.).max(t.size_app_icon_hero)
+        } else {
+            t.size_inspector - 2. * t.space_l
+        };
         let shown = match self.items.as_slice() {
             [] => self.folder.clone(),
             [one] => Some(one.clone()),
@@ -171,7 +179,7 @@ impl Component for Preview {
                 };
                 body.child(crate::thumbnail::Thumbnail {
                     entry: entry.clone(),
-                    size: t.size_inspector - 2. * t.space_l,
+                    size: fit,
                     dark,
                     remote: false,
                 })
@@ -302,6 +310,7 @@ impl Component for Preview {
         rect()
             .width(Size::px(width))
             .height(Size::fill())
+            .on_sized(move |e: Event<SizedEventData>| tall.set_if_modified(e.area.height()))
             .on_global_pointer_move(move |e: Event<PointerEventData>| {
                 let Some((x0, start)) = *resizing.peek() else { return };
                 // The leading edge moved left widens the pane.

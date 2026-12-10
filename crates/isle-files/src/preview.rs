@@ -1,6 +1,6 @@
 //! The preview: the inspector at the window's trailing edge in Icons and List, the last
 //! column in Columns (`p1/structure/files.md` § The preview; `surfaces/files.md` § The
-//! preview). Quick Look's renderer replaces the icon in 15.13.
+//! preview).
 
 use std::path::PathBuf;
 
@@ -8,7 +8,7 @@ use freya::prelude::*;
 use isle_fs::Entry;
 use isle_ui::{colour, text, use_theme};
 
-use crate::{format, list_view, window::off_thread};
+use crate::{format, list_view, look, window::off_thread};
 
 #[derive(Clone, PartialEq)]
 pub struct Preview {
@@ -57,6 +57,40 @@ pub fn kind_facts(path: &std::path::Path, mime: &str) -> Vec<(&'static str, Stri
 
 /// How many facts show before Show More.
 const FACTS_SHOWN: usize = 3;
+
+/// A text file is read this far for its page.
+const PAGE_LIMIT: usize = 8 * 1024;
+
+/// A text file's first lines, as Quick Look highlights them, on a page `size` square.
+fn text_page(theme: &isle_tokens::Theme, lines: Vec<look::Line>, size: f32) -> Element {
+    let t = &theme.tokens;
+    let font = text::metrics(theme, text::Style::Footnote).0;
+    let line = font * 1.4;
+    let fits = ((size - 2. * t.space_s) / line).floor().max(0.) as usize;
+    rect()
+        .width(Size::px(size))
+        .height(Size::px(size))
+        .padding(t.space_s)
+        .background(colour(t.colour_view))
+        .corner_radius(t.radius_control)
+        .border(Border::new().fill(colour(t.colour_hairline)).width(1.).alignment(BorderAlignment::Inner))
+        .overflow(Overflow::Clip)
+        .a11y_role(AccessibilityRole::Document)
+        .children(lines.into_iter().take(fits).map(|runs| {
+            rect()
+                .width(Size::fill())
+                .height(Size::px(line))
+                .child(
+                    paragraph()
+                        .font_family("JetBrains Mono")
+                        .font_size(font)
+                        .max_lines(1)
+                        .spans_iter(runs.into_iter().map(|((r, g, b), run)| Span::new(run).color(Color::from_rgb(r, g, b)))),
+                )
+                .into_element()
+        }))
+        .into_element()
+}
 
 /// A folder's size and count, counted on a thread of its own.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -160,6 +194,21 @@ impl Component for Preview {
                 }
             });
         });
+        // A text item's page: what Quick Look shows of it, read on a worker.
+        let mut page = use_state(|| None::<(PathBuf, Vec<look::Line>)>);
+        let paging = shown
+            .as_ref()
+            .filter(|e| !e.is_dir() && look::is_text(e.mime.as_deref().unwrap_or(""), isle_apps::mime::types()))
+            .map(|e| (e.path.clone(), e.modified, dark));
+        use_side_effect_with_deps(&paging, move |paging| {
+            let Some((path, _, dark)) = paging.clone() else { return };
+            spawn(async move {
+                let read = path.clone();
+                if let Some(Some(lines)) = off_thread(move || look::read_text(&read, PAGE_LIMIT, dark)).await {
+                    page.set(Some((path, lines)));
+                }
+            });
+        });
         let body = rect()
             .width(Size::fill())
             .padding(t.space_l)
@@ -177,12 +226,17 @@ impl Component for Preview {
                 } else {
                     format::size(entry.size)
                 };
-                body.child(crate::thumbnail::Thumbnail {
-                    entry: entry.clone(),
-                    size: fit,
-                    dark,
-                    remote: false,
-                    icon: Some(t.size_app_icon_hero),
+                let lines = page.read().as_ref().filter(|(p, _)| *p == entry.path && paging.is_some()).map(|(_, l)| l.clone());
+                body.child(match lines {
+                    Some(lines) => text_page(&theme, lines, fit),
+                    None => crate::thumbnail::Thumbnail {
+                        entry: entry.clone(),
+                        size: fit,
+                        dark,
+                        remote: false,
+                        icon: Some(t.size_app_icon_hero),
+                    }
+                    .into_element(),
                 })
                     .child(rect().height(Size::px(t.space_m)))
                     .child(

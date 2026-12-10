@@ -1173,9 +1173,23 @@ async fn columns_preview_takes_the_room_the_columns_leave() {
     let centre = (left + right) / 2;
     assert!(edge - centre < 600, "the preview column fills to the window's edge: picture centred at {centre}, window ends {edge}");
 
-    // A file with no picture keeps its icon at the hero size however wide the column.
-    std::fs::write(home.join("Pictures/data.json"), "{\"a\": 1}\n").unwrap();
+    // A text file shows its first lines on a page; a file with nothing to show keeps its icon
+    // at the hero size however wide the column.
+    let json = (0..40).map(|i| format!("  \"key{i}\": [{i}, true, \"value\"],\n")).collect::<String>();
+    std::fs::write(home.join("Pictures/data.json"), format!("{{\n{json}  \"end\": null\n}}\n")).unwrap();
     reveal(&isle, &app, &home.join("Pictures/data.json")).await;
+    let shot = isle.keep_shot("files-columns-preview-text").await;
+    let w = isle.wait_for_window(APP).await;
+    // Highlighted runs are coloured, which nothing else in the dark window is.
+    let coloured = (w.y.max(0) as usize..((w.y + w.height) as usize).min(shot.height))
+        .flat_map(|y| (w.x.max(0) as usize + 480..((w.x + w.width) as usize).min(shot.width)).map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            let [r, g, b] = shot.at(x, y);
+            r.max(g).max(b) as i32 - r.min(g).min(b) as i32 > 60
+        })
+        .count();
+    assert!(coloured > 200, "the JSON's highlighted lines are drawn: {coloured} coloured pixels");
+    reveal(&isle, &app, &home.join("Downloads/blob.bin")).await;
     isle.keep_shot("files-columns-preview-icon").await;
 }
 

@@ -104,15 +104,25 @@ pub fn read(path: &Path, dark: bool) -> Shown {
         }
         return Shown::Facts;
     }
-    if mime.starts_with("text/") || types.is_a(&mime, isle_apps::mime::PLAIN) {
-        use std::io::Read;
-        let mut head = Vec::with_capacity(TEXT_LIMIT);
-        if std::fs::File::open(path).and_then(|f| f.take(TEXT_LIMIT as u64).read_to_end(&mut head)).is_ok() {
-            let text = String::from_utf8_lossy(&head);
-            return Shown::Text(highlight(path, &text, dark));
-        }
+    if is_text(&mime, types)
+        && let Some(lines) = read_text(path, TEXT_LIMIT, dark)
+    {
+        return Shown::Text(lines);
     }
     Shown::Facts
+}
+
+/// Whether Quick Look shows a file of kind `mime` as text.
+pub fn is_text(mime: &str, types: &isle_apps::mime::Types) -> bool {
+    mime.starts_with("text/") || types.is_a(mime, isle_apps::mime::PLAIN)
+}
+
+/// The first `limit` bytes of `path`, highlighted; blocks on the file.
+pub fn read_text(path: &Path, limit: usize, dark: bool) -> Option<Vec<Line>> {
+    use std::io::Read;
+    let mut head = Vec::with_capacity(limit);
+    std::fs::File::open(path).and_then(|f| f.take(limit as u64).read_to_end(&mut head)).ok()?;
+    Some(highlight(path, &String::from_utf8_lossy(&head), dark))
 }
 
 /// An SVG drawn at `SVG_PIXELS` along its longer side, as PNG, so that it scales and centres

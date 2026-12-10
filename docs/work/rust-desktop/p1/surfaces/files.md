@@ -137,7 +137,7 @@ Padding `space-l`, content top-aligned and scrolling:
 
 | Part | Look |
 |---|---|
-| Thumbnail | Quick Look's renderer fitted into the pane's width (228 at 260), at most as tall and at most half the pane's height, centred: images and video frames at `radius-control` with a `colour-hairline` edge; anything drawn as an icon (apps, documents without a renderer, folders) at `size-app-icon-hero` (128) |
+| Thumbnail | Quick Look's renderer fitted into the pane's width (228 at 260), at most as tall and at most half the pane's height, centred: images and video frames at `radius-control` with a `colour-hairline` edge; text and code as a square page in `colour-view` at `radius-control` with a `colour-hairline` edge, its first lines highlighted as Quick Look highlights them, in JetBrains Mono at `type-style-footnote`, inset `space-s`, cut at the page's edges; anything drawn as an icon (apps, documents without a renderer, folders) at `size-app-icon-hero` (128) |
 | Name, kind | `space-m`; the name in `type-style-title-3` `colour-text`, centred, wrapping to three lines then cut in the middle; under it, `space-xxs`, "Markdown document, 4 KB" in `type-style-callout` `colour-text-2` |
 | Information | `space-l`; "Information" in `type-style-subheadline` semibold `colour-text-2`; a `colour-hairline`; rows of `size-control-small` (20): the label leading in `type-style-callout` `colour-text-2`, the value trailing in `type-style-callout` `colour-text`, tabular, cut in the middle. Created, Modified, Last opened, then the kind's facts; a folder's size reads "Calculating…" in `colour-text-2` until counted |
 | Show More | `space-xs` under the rows, trailing: a plain button in `colour-accent-text`, `type-style-callout` |

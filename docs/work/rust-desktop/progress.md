@@ -1,5 +1,11 @@
 # Progress
 
+## 2026-12-11 (P21 done)
+
+- `main` is now the new Isle, and v1's last state is the `v1` tag. What
+  is left of v1 on the machine is a short checklist in the sheet's
+  outcome.
+
 ## 2026-12-11 (P21 built)
 
 - v1 is out of the repository: its shell, Hyprland config and plugins,

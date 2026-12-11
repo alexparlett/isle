@@ -423,7 +423,8 @@ Flathub, the AUR and AppImages, each catalogue named where you look, with
 updates by catalogue and what an install brings or a removal takes said
 first. Intent: platform.md Updates, apps.md.
 
-**P21 · Cut-over.** Planned and approved 2026-12-11: `p21-cutover.md`.
+**P21 · Cut-over.** Done 2026-12-11: `p21-cutover.md`, B16 done, B27
+revised.
 The host already runs the new Isle daily, so P21 goes ahead of P14c, whose
 remainder moves after it with the v1 import dropped. v1's tree, greeter,
 tools and units removed; `main` tagged `v1` and fast-forwarded to this

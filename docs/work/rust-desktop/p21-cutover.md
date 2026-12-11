@@ -191,3 +191,23 @@ Built 2026-12-11 in phases 21.0–21.3.
 4. **`B101`'s "Beside v1"** in ARCHITECTURE still holds while Hyprland is
    installed: the greeter lists it and xremap's condition keeps it out of
    Isle. It goes if the user removes Hyprland (choice 13).
+
+## Outcome
+
+Built and closed on 2026-12-11. `main` fast-forwarded to the program's
+branch and pushed with the `v1` tag; `feature/rust-desktop` deleted here,
+its remote copy and the v1-era remote branches left for the user. No
+decision of its own: B16 marked done and B27 revised. The host checklist
+(choice 13) went to the user:
+
+- `systemctl --user disable --now xremap.service isle-dev-sync.service`,
+  then remove both unit files, `xremap.service.d/` and
+  `~/.local/bin/isle-dev-sync`.
+- Remove `~/.local/share/isle`, `~/.config/quickshell` and
+  `~/.config/hypr`.
+- `sudo pacman -Rns quickshell hyprsunset xremap-hypr-bin`; Hyprland
+  itself only if no fallback session is wanted.
+
+Differences from the plan: `tools/pkexec-as-sudo/` went too (Finding 1);
+the proof excluded `isle-record`, which the host's ffmpeg headers break
+before and after (Finding 2).

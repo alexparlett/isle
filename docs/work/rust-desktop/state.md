@@ -1080,3 +1080,10 @@
   against the host's ffmpeg 9.1 headers, before and after P21. Next: 21.4
   at the user's word (`main` fast-forwarded, pushes, branch deletions,
   the host checklist).
+- P21 is done (2026-12-11): `main` is the new Isle, pushed with the `v1`
+  tag; work goes on a branch per packet off `main`. The host checklist is
+  the user's; `origin/feature/rust-desktop` and the v1-era remote
+  branches are left until the user says. Open, from before: `isle-record`
+  against the host's ffmpeg 9.1 headers, wordfreq's ranked list, the
+  fork's content-type hook. Next: P20c, P20d, P20e, P20g and the trimmed
+  P14c, in the user's order.

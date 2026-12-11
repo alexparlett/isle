@@ -249,8 +249,64 @@ the walk passes.
 - **`GNOME` in `XDG_CURRENT_DESKTOP`** may send GTK, Electron or Chromium
   down GNOME-only paths. 14c.3 tests before anything ships, with the
   per-process fallback ready.
-- **GTK 3's accent reload by name toggle** is untried; the fallback is the
+- **GTK 3's accent reload by name toggle** was untried; the fallback is the
   app's next start, said in Appearance's accent row.
 - **Taking over v1's files** could meet one the user edited after v1
   wrote it. Only a file whose first line is v1's marker is taken; any
   other is the user's.
+
+## Findings
+
+Built 2026-12-11 in phases 14c.0–14c.6 and 14c.8, and walked in the VM;
+14c.7, the bootstrap, was cut (below).
+
+1. **Light and dark are live everywhere they were meant to be.** With the
+   app open: libadwaita (zenity), GTK 3 (gvim), Qt Widgets (Designer),
+   KDE Frameworks (KDE Connect) and kitty all followed a switch. Qt
+   repaints most of a window at once; widgets an app paints itself, such
+   as Designer's form area, follow on their next repaint.
+2. **GTK 3's accent reload by name toggle works.** A token change in the
+   same appearance moved gvim's bars from `#1e1f23` to `#402020` and back
+   live, through `Isle-dark` ↔ `Isle-dark-2`. libadwaita takes a new
+   accent on its next start, as planned (Text Editor's selection turned
+   pink after a restart).
+3. **The Qt route is the session's own** (choice 11's first form, not the
+   fallback). `Isle:GNOME` with `xdgdesktopportal`: Designer took the GTK 3
+   palette and GNOME's button order, and its Open went to Files' panel
+   under the session's portal, so `isle-portals.conf` is still found first.
+   The side effects tested: Isle's own readers split the list and its
+   autostart passes `Isle` itself; the four entries that `OnlyShowIn=GNOME`
+   would add on the host are hidden helpers no launcher lists; Firefox looks
+   the same under both names. One change of behaviour: Chromium and
+   Electron apps choose their password store from the desktop name, and
+   `GNOME` moves them from the plain-text store to the keyring. Secrets
+   saved before still decrypt; new ones go to the keyring, which a locked
+   keyring asks to unlock (the guest's is out of step with its login and
+   asked; the host's unlocks at sign-in).
+4. **Without adw-gtk3 the GTK 3 themes build on GTK's own Adwaita**
+   (`resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css`)
+   instead of importing a missing file, which left GTK 3 apps unstyled in
+   the guest. adw-gtk-theme is an optional dependency.
+5. **The cursor index is written only where its theme is installed,** and
+   an index Isle wrote is taken away when the theme is not: one naming a
+   missing Bibata hid the system's default cursor in the guest.
+6. **btop's theme is a key, not a block.** btop rewrites `btop.conf` on
+   exit and drops comments, so `color_theme` is set in place, replacing
+   only `Default` or `TTY`.
+7. **`--undo` needs no record of the appearance.** A key is Isle's when it
+   holds a value any accent, mode and contrast would render, so undo finds
+   the keys whatever appearance last wrote them.
+8. **kitty's reload signals only the kittys of this home,** read from each
+   one's environment, so a test's scratch home never reaches the user's
+   terminals.
+9. **Not themed in Appearance.** A file of the user's in Isle's place is
+   named in a row that shows only then (zathura's, in the walk); the
+   compositor carries the list in `Shell1.Theme`.
+10. **A sign-in once stalled in the guest** after the greeter exited
+    (greetd's worker never started the session), and the next start had no
+    `XDG_RUNTIME_DIR`. A reboot cleared it and it did not recur; nothing in
+    P14c touches that path. Recorded in case it returns.
+
+**Cut: the bootstrap (14c.7),** by the user at the build. Its proof needs
+a freshly provisioned guest, a full CachyOS download, and there is one
+machine; it is the roadmap's conditional Bootstrap entry.

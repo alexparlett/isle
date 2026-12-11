@@ -226,6 +226,32 @@ impl Source {
             .unwrap_or_else(|| "blue".into())
     }
 
+    /// Every token for `appearance` as the file writes it, keyed as `resolve` keys them
+    /// (`colour-window`, `term-red`, `icon-theme`): what other programs' files are filled from.
+    pub fn values(&self, appearance: &Appearance) -> BTreeMap<String, String> {
+        let accent = if self.accents().contains(&appearance.accent) {
+            appearance.accent.clone()
+        } else {
+            self.default_accent()
+        };
+        flat::resolve(
+            &self.entries,
+            appearance.mode,
+            &accent,
+            appearance.increase_contrast,
+        )
+        .into_iter()
+        .map(|(key, value)| {
+            let text = match value {
+                Raw::Text(t) => t,
+                Raw::Number(n) if n.fract() == 0.0 => format!("{}", n as i64),
+                Raw::Number(n) => format!("{n}"),
+            };
+            (key, text)
+        })
+        .collect()
+    }
+
     /// The tokens for `appearance`; an accent the file does not have falls back to its default.
     pub fn theme(&self, appearance: &Appearance) -> Result<Theme, String> {
         let mut appearance = appearance.clone();

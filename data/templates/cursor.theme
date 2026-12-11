@@ -1,0 +1,4 @@
+# Written by Isle: the cursor X11 clients draw.
+[Icon Theme]
+Name=Default
+Inherits={{icon-cursor}}

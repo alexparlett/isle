@@ -1,0 +1,13 @@
+org.gnome.desktop.interface gtk-theme '{{gtk-theme}}'
+org.gnome.desktop.interface color-scheme '{{color-scheme}}'
+org.gnome.desktop.interface accent-color '{{accent-name}}'
+org.gnome.desktop.interface icon-theme '{{icon-theme}}'
+org.gnome.desktop.interface cursor-theme '{{icon-cursor}}'
+org.gnome.desktop.interface cursor-size {{icon-cursor-size}}
+org.gnome.desktop.interface font-name '{{font-sans}} {{font-size-base}}'
+org.gnome.desktop.interface document-font-name '{{font-sans}} {{font-size-document-base}}'
+org.gnome.desktop.interface monospace-font-name '{{font-mono}} {{font-size-base}}'
+org.gnome.desktop.interface text-scaling-factor {{text-scale}}
+org.gnome.desktop.interface enable-animations {{enable-animations}}
+org.gnome.desktop.a11y.interface high-contrast {{high-contrast}}
+org.gnome.desktop.wm.preferences button-layout 'close,minimize,maximize:'

@@ -1,5 +1,6 @@
 //! The compositor: one calloop loop, its backends, outputs, input and shells (B9).
 
+mod apps_theme;
 mod autostart;
 pub mod backend;
 mod background_effect;
@@ -254,6 +255,8 @@ pub fn run(kind: backend::Kind, greeter: bool) -> Result<(), Box<dyn std::error:
         state.greeter_start();
         return run_loop(event_loop, state, None);
     }
+    isle.apps_theme.enabled = true;
+    isle.render_apps_theme();
     isle.load_places(&runtime);
     isle.load_pip(&runtime);
     isle.load_osk(&runtime);

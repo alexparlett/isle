@@ -23,12 +23,6 @@ const GREETER: &str = "systemd-cat -t isle-greeter isle-compositor --greeter";
 /// The greeter's command before its output went to the journal.
 const GREETER_ON_VT: &str = "isle-compositor --greeter";
 
-const XREMAP_DROP_IN: &str = "\
-# v1's remapper rewrites Cmd chords before Isle sees them; Isle's session does without it.
-[Unit]
-ConditionEnvironment=!XDG_CURRENT_DESKTOP=Isle
-";
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Who {
     Root,
@@ -117,12 +111,12 @@ pub const STEPS: &[Step] = &[
         undo: files_folders::undo,
     },
     Step {
-        id: "xremap",
+        id: "ssh-agent",
         who: Who::User,
-        what: "xremap runs in every session but Isle's",
-        check: xremap::check,
-        apply: xremap::apply,
-        undo: xremap::undo,
+        what: "gcr's SSH agent starts with your sessions, its keys in the keyring",
+        check: ssh_agent::check,
+        apply: ssh_agent::apply,
+        undo: ssh_agent::undo,
     },
 ];
 
@@ -442,48 +436,59 @@ mod files_folders {
     }
 }
 
-mod xremap {
+mod ssh_agent {
     use super::*;
 
+    const UNIT: &str = "gcr-ssh-agent.socket";
+
     fn unit(env: &Env) -> PathBuf {
-        env.config_home.join("systemd/user/xremap.service")
+        env.at("/usr/lib/systemd/user").join(UNIT)
     }
 
-    fn drop_in(env: &Env) -> PathBuf {
-        env.config_home.join("systemd/user/xremap.service.d/isle.conf")
+    /// The link `systemctl --user enable` makes, from the socket's `WantedBy`.
+    fn wants(env: &Env) -> PathBuf {
+        env.config_home.join("systemd/user/sockets.target.wants").join(UNIT)
+    }
+
+    fn enabled_globally(env: &Env) -> bool {
+        ["/etc/systemd/user/sockets.target.wants", "/usr/lib/systemd/user/sockets.target.wants"]
+            .iter()
+            .any(|d| std::fs::symlink_metadata(env.at(d).join(UNIT)).is_ok())
     }
 
     pub fn check(env: &Env) -> Check {
-        if std::fs::symlink_metadata(unit(env)).is_err() {
+        if !unit(env).exists() {
             return Check::NotHere;
         }
-        match std::fs::read_to_string(drop_in(env)) {
-            Ok(text) if text == XREMAP_DROP_IN => Check::Done,
-            Ok(_) => Check::Blocked(format!("{} is not Isle's", drop_in(env).display())),
-            Err(_) => Check::Due,
+        if std::fs::symlink_metadata(wants(env)).is_ok() || enabled_globally(env) {
+            Check::Done
+        } else {
+            Check::Due
         }
     }
 
     pub fn apply(env: &Env) -> Result<Undo, String> {
-        let path = drop_in(env);
-        std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-        write(&path, XREMAP_DROP_IN)?;
+        let link = wants(env);
+        std::fs::create_dir_all(link.parent().unwrap()).map_err(|e| e.to_string())?;
+        std::os::unix::fs::symlink(unit(env), &link).map_err(|e| e.to_string())?;
         env.reload_user_units();
+        if env.reload {
+            let _ = Command::new("systemctl").args(["--user", "start", UNIT]).status();
+        }
         Ok(Undo::new())
     }
 
     pub fn undo(env: &Env, _: &Undo) -> Result<(), String> {
-        let path = drop_in(env);
-        match std::fs::read_to_string(&path) {
-            Ok(text) if text == XREMAP_DROP_IN => {
-                std::fs::remove_file(&path).map_err(|e| e.to_string())?;
-                let _ = std::fs::remove_dir(path.parent().unwrap());
-                env.reload_user_units();
-                Ok(())
+        let link = wants(env);
+        if std::fs::read_link(&link).is_ok_and(|t| t == unit(env)) {
+            if env.reload {
+                let _ = Command::new("systemctl").args(["--user", "stop", UNIT]).status();
             }
-            Ok(_) => Err(format!("{} has been edited since; left as it is", path.display())),
-            Err(_) => Ok(()),
+            std::fs::remove_file(&link).map_err(|e| e.to_string())?;
+            let _ = std::fs::remove_dir(link.parent().unwrap());
+            env.reload_user_units();
         }
+        Ok(())
     }
 }
 
@@ -544,6 +549,17 @@ fn apply_steps(env: &Env, who: Who, ids: &[&str], dir: &StateDir) -> bool {
 fn undo_steps(env: &Env, who: Who, dir: &StateDir) -> bool {
     let (mut record, _) = dir.load::<Setup>();
     let mut ok = true;
+    // A step this Isle no longer has cannot be undone; its record goes.
+    let gone: Vec<String> = record
+        .steps
+        .keys()
+        .filter(|id| !STEPS.iter().any(|s| s.id == id.as_str()))
+        .cloned()
+        .collect();
+    for id in gone {
+        println!("skipped  {id:<8} Isle no longer has this step");
+        record.steps.remove(&id);
+    }
     for step in STEPS.iter().rev().filter(|s| s.who == who) {
         let Some(done) = record.steps.get(step.id) else {
             continue;
@@ -564,6 +580,22 @@ fn undo_steps(env: &Env, who: Who, dir: &StateDir) -> bool {
         ok = false;
     }
     ok
+}
+
+/// Takes away the files, blocks and keys the compositor wrote to theme installed apps.
+fn undo_theme(env: &Env) {
+    let Some(home) = isle_theme::Home::from_env() else {
+        return;
+    };
+    let tokens = env.config_home.join("isle/tokens.kdl");
+    let source = std::fs::read_to_string(&tokens)
+        .ok()
+        .and_then(|t| isle_tokens::Source::with_user(&t, &tokens).ok())
+        .map_or_else(isle_tokens::Source::shipped, |(s, _)| s);
+    let contexts = isle_theme::every_context(&source, 1.0);
+    let templates = std::path::Path::new(isle_theme::TEMPLATES);
+    isle_theme::undo(templates, &home, &contexts, &mut isle_theme::System);
+    println!("undone   {:<8} installed apps' theme files", "theme");
 }
 
 /// The root half, run again through sudo or pkexec with the steps to act on.
@@ -607,6 +639,7 @@ pub fn run(check_only: bool, undo: bool, as_root: &[String]) -> ExitCode {
     }
 
     if undo {
+        undo_theme(&env);
         let user = undo_steps(&env, Who::User, &records(Who::User));
         let (root_record, _) = records(Who::Root).load::<Setup>();
         let root = root_record.steps.is_empty() || escalate("undo", &[]);
@@ -840,25 +873,41 @@ mod tests {
     }
 
     #[test]
-    fn xremap_gets_its_condition_only_where_it_is_installed() {
-        let scratch = Scratch::new("xremap");
-        assert_eq!((step("xremap").check)(&scratch.env()), Check::NotHere);
-        scratch.put("config/systemd/user/xremap.service", "[Service]\n");
-        let drop_in = scratch.0.join("config/systemd/user/xremap.service.d/isle.conf");
-        round_trip(&scratch, "xremap", &[&drop_in]);
-        assert!(!drop_in.parent().unwrap().exists());
+    fn the_ssh_agent_is_enabled_only_where_gcr_is_installed_and_not_already_on() {
+        let scratch = Scratch::new("ssh-agent");
+        assert_eq!((step("ssh-agent").check)(&scratch.env()), Check::NotHere);
+        scratch.put("root/usr/lib/systemd/user/gcr-ssh-agent.socket", "[Socket]\n");
+        let link = scratch.0.join("config/systemd/user/sockets.target.wants/gcr-ssh-agent.socket");
+        round_trip(&scratch, "ssh-agent", &[&link]);
+        assert!(!link.parent().unwrap().exists());
+        scratch.put("root/etc/systemd/user/sockets.target.wants/gcr-ssh-agent.socket", "");
+        assert_eq!((step("ssh-agent").check)(&scratch.env()), Check::Done);
     }
 
     #[test]
     fn a_record_undoes_only_what_it_did() {
         let scratch = Scratch::new("record");
-        scratch.put("config/systemd/user/xremap.service", "[Service]\n");
+        scratch.put("root/usr/lib/systemd/user/gcr-ssh-agent.socket", "[Socket]\n");
         let mine = scratch.put("config/xdg-desktop-portal/portals.conf", "x\n");
         let env = scratch.env();
         let dir = StateDir::new(scratch.0.join("state"));
-        assert!(apply_steps(&env, Who::User, &["xremap"], &dir));
+        assert!(apply_steps(&env, Who::User, &["ssh-agent"], &dir));
         assert!(undo_steps(&env, Who::User, &dir));
         assert_eq!(std::fs::read_to_string(&mine).unwrap(), "x\n");
+        assert!(dir.load::<Setup>().0.steps.is_empty());
+    }
+
+    #[test]
+    fn a_recorded_step_isle_no_longer_has_is_dropped_by_undo() {
+        let scratch = Scratch::new("gone");
+        let dir = StateDir::new(scratch.0.join("state"));
+        let mut record = Setup::default();
+        record.steps.insert(
+            "xremap".into(),
+            SetupStep { applied_at: 1, undo: Undo::new() },
+        );
+        dir.save(&record).unwrap();
+        assert!(undo_steps(&scratch.env(), Who::User, &dir));
         assert!(dir.load::<Setup>().0.steps.is_empty());
     }
 }

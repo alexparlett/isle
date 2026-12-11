@@ -1,5 +1,14 @@
 # Progress
 
+## 2026-12-11 (P14c built)
+
+- Installed apps take Isle's colours again and follow light and dark while
+  open: GTK apps, Qt apps, kitty, btop and zathura. Qt apps' Open and Save
+  go to Files' panels. Window controls in GTK apps and Chromium sit on the
+  left, as Isle's do. Chromium and VS Code keep new passwords in your
+  keyring rather than a plain file. The one-command install for a fresh
+  machine is set aside until there is a second machine.
+
 ## 2026-12-11 (P14c planned)
 
 - Planned theming your installed apps from Isle's own colours again: the

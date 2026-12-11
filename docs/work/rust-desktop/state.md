@@ -1115,3 +1115,12 @@
   fingerprint to P20e; the second GPU its own conditional entry. Approved
   as planned the same day. Next: the build, 14c.0–14c.8, on `p14c-setup`;
   14c.9's host run is the user's.
+- P14c built 2026-12-11 on `p14c-setup` (14c.0–14c.6, 14c.8) and walked in
+  the VM: `isle-theme` renders GTK 3 and 4, `kdeglobals`, kitty, btop,
+  zathura, fontconfig, the cursor index and the flags files on every theme
+  change; the session is `Isle:GNOME` with `xdgdesktopportal`; `isle
+  setup` has the SSH agent step and drops the xremap record. Findings in
+  the sheet; the one behaviour change to know is Chromium and Electron
+  moving to the keyring. The bootstrap (14c.7) was cut by the user, its
+  proof needing a fresh guest; it is the roadmap's conditional Bootstrap
+  entry. Next: the commit, then 14c.9's host run, which is the user's.

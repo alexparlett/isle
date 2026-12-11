@@ -35,6 +35,7 @@ optdepends=(
   'noto-fonts-emoji: emoji'
   'papirus-icon-theme: app icons'
   'bibata-cursor-theme: the cursor'
+  'adw-gtk-theme: GTK 3 apps in Isle'"'"'s colours'
 )
 provides=(isle)
 conflicts=(isle)
@@ -141,4 +142,8 @@ package() {
   install -Dm644 data/icons/phosphor/LICENSE "$pkgdir/usr/share/licenses/$pkgname/phosphor"
   install -Dm644 data/words/en.txt "$pkgdir/usr/share/isle/words/en.txt"
   install -Dm644 data/words/LICENSE "$pkgdir/usr/share/licenses/$pkgname/wordfreq"
+  # The templates installed apps' theme files are rendered from.
+  find data/templates -type f -printf '%P\0' | while IFS= read -r -d '' f; do
+    install -Dm644 "data/templates/$f" "$pkgdir/usr/share/isle/templates/$f"
+  done
 }

@@ -4579,6 +4579,8 @@ dependencies = [
  "isle-providers",
  "isle-settings",
  "isle-state",
+ "isle-theme",
+ "isle-tokens",
  "isle-updates",
  "libc",
  "serde",
@@ -4625,6 +4627,7 @@ dependencies = [
  "isle-state",
  "isle-sun",
  "isle-sysinfo",
+ "isle-theme",
  "isle-tokens",
  "isle-tray",
  "isle-ui",
@@ -5161,6 +5164,15 @@ dependencies = [
  "tracing",
  "zbus",
  "zvariant",
+]
+
+[[package]]
+name = "isle-theme"
+version = "0.1.0"
+dependencies = [
+ "isle-tokens",
+ "libc",
+ "tracing",
 ]
 
 [[package]]

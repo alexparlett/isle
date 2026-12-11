@@ -69,6 +69,8 @@ pub struct Desktop {
     pub tokens_status: State<Option<SettingsStatus>>,
     /// The user's `tokens.kdl` as the compositor has it in force; empty for none.
     pub tokens_text: State<String>,
+    /// Installed apps left unthemed for a file of the user's, as the compositor last rendered.
+    pub theme_skipped: State<Vec<String>>,
     /// Requests from launches and activations, oldest first, for the app to take.
     pub requests: State<Vec<Request>>,
     /// The app's own commands chosen from its menus or keys, oldest first, for it to take.
@@ -232,6 +234,7 @@ pub fn provide_for_tests(desktop_values: BTreeMap<String, Value>) -> Desktop {
         status: State::create(None),
         tokens_status: State::create(None),
         tokens_text: State::create(String::new()),
+        theme_skipped: State::create(Vec::new()),
         requests: State::create(Vec::new()),
         commands: State::create(Vec::new()),
         writes: State::create(Vec::new()),
@@ -349,6 +352,7 @@ pub fn run_with(spec: Spec, delegate: impl Delegate) {
         status: State::create_global(None),
         tokens_status: State::create_global(None),
         tokens_text: State::create_global(String::new()),
+        theme_skipped: State::create_global(Vec::new()),
         requests: State::create_global(Vec::new()),
         commands: State::create_global(Vec::new()),
         writes: State::create_global(Vec::new()),

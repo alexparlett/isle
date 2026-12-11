@@ -147,6 +147,7 @@ impl Isle {
         // Each tree is woken, and the loop's next dispatch re-renders it.
         self.shell.set_theme(theme);
         self.notify(crate::worker::Event::ThemeChanged);
+        self.render_apps_theme();
     }
 
     /// The theme as apps read it from `Shell1.Theme`.
@@ -165,6 +166,7 @@ impl Isle {
             increase_contrast: a.increase_contrast,
             reduce_motion: a.reduce_motion,
             reduce_transparency: a.reduce_transparency,
+            skipped: self.apps_theme.skipped.clone(),
         }
     }
 }

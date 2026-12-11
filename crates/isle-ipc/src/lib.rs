@@ -69,6 +69,8 @@ pub struct ThemeInfo {
     pub increase_contrast: bool,
     pub reduce_motion: bool,
     pub reduce_transparency: bool,
+    /// Installed apps whose theme file Isle did not write, a file of the user's being there.
+    pub skipped: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]

@@ -95,6 +95,7 @@ impl Component for Appearance {
                 desktop.set("appearance.mode", Value::Str(MODES[i].0.into()))
             }),
         };
+        let skipped = desktop.theme_skipped.read().clone();
         let (nav, at) = (Nav::get(), self.at.clone());
         let sheet = self.at.sub.clone();
         rect()
@@ -125,6 +126,19 @@ impl Component for Appearance {
                     .into_element(),
                 ],
             ))
+            .maybe(!skipped.is_empty(), |el| {
+                el.child(form::group(
+                    None,
+                    vec![
+                        r.info("installed-apps", "Not themed", skipped.join(", "))
+                            .description(
+                                "A file of your own is where Isle's would be. Move it \
+                                 away for these apps to follow your appearance.",
+                            )
+                            .into_element(),
+                    ],
+                ))
+            })
             .child(form::group(
                 Some("Windows".into()),
                 vec![

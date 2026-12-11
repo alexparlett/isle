@@ -49,6 +49,7 @@ isle-store = { path = "crates/isle-store" }
 isle-search = { path = "crates/isle-search" }
 isle-shell = { path = "crates/isle-shell" }
 isle-tokens = { path = "crates/isle-tokens" }
+isle-theme = { path = "crates/isle-theme" }
 isle-tray = { path = "crates/isle-tray" }
 isle-ui = { path = "crates/isle-ui" }
 isle-updates = { path = "crates/isle-updates" }

@@ -99,8 +99,7 @@ loaded.
 
 **Settled in P2.** `kdl` 6.7 parses; `knus` reads only KDL v1. A Set is
 written into the file's own text at its value's span, never by printing
-the document, which loses whitespace (B36). No `include`. How v1's keys map
-onto the new schema is P14c's import.
+the document, which loses whitespace (B36). No `include`.
 
 ### State
 
@@ -582,9 +581,12 @@ Wi-Fi and suspend without an admin password.
    restore.
 6. The environment, pushed into the systemd user manager and the D-Bus
    activation environment, and removed at logout:
-   `XDG_CURRENT_DESKTOP=Isle`, `XDG_SESSION_TYPE=wayland`,
-   `WAYLAND_DISPLAY`, `DISPLAY`, `QT_QPA_PLATFORM=wayland;xcb`,
-   `QT_QPA_PLATFORMTHEME=gtk3`, `GDK_BACKEND=wayland,x11,*`,
+   `XDG_CURRENT_DESKTOP=Isle:GNOME`, `XDG_SESSION_DESKTOP=Isle`,
+   `XDG_SESSION_TYPE=wayland`, `WAYLAND_DISPLAY`, `DISPLAY`,
+   `QT_QPA_PLATFORM=wayland;xcb`, `QT_QPA_PLATFORMTHEME=xdgdesktopportal`
+   (Qt takes the GTK 3 theme as its base through `GNOME` and asks the
+   portal for its file dialogs: Theming installed apps),
+   `GDK_BACKEND=wayland,x11,*`,
    `ELECTRON_OZONE_PLATFORM_HINT=auto`, `SSH_AUTH_SOCK`, cursor theme and
    size from tokens, v1's NVIDIA variables when
    `/proc/driver/nvidia/version` exists, `~/.local/bin` on `PATH` (inventory
@@ -596,7 +598,8 @@ session. D39.
 **Answered in P14b.** Isle's own greetd client on the compositor's worker
 (B140). The session writes the greeter's choices to
 `/var/lib/isle/greeter/<user>/`, a settings file and a picture (B141).
-Fingerprint sign-in and autologin are P14c's.
+Fingerprint sign-in and autologin are P20e's, with Users & Groups' rows
+(`p14c-setup.md` choice 2).
 
 ### Supervisor and crash records
 
@@ -662,7 +665,9 @@ half-finished change. D22: no installer image. D77, D79: one authorisation.
 D83: what Isle calls arrives with Isle.
 
 **Answered in P14a.** One package, `isle-git`, its version the commit
-(B100). The bootstrap command, autologin and the PAM lines are P14c's.
+(B100). The bootstrap command was cut from P14c and waits for a second
+machine (the roadmap's Bootstrap entry); the keyring's PAM lines shipped
+in Isle's own services (P14a, P14b); autologin and fingerprint are P20e's.
 
 ### Updates
 
@@ -987,7 +992,7 @@ gave before.
 |---|---|---|
 | preferences (about 80 keys) and the `prefs` IPC target | `prefs.json` through a watched FileView, `qs ipc` | Settings (imported once, B27), `isle settings` |
 | theme tokens, light and dark, sunrise auto, contrast, text scale, fonts | `tokens.json`, `Theme.qml`, `sun.py` | Design tokens |
-| GTK 3 and 4, libadwaita, Qt, kitty, btop, zathura, flags files, Settings portal | `theme/render.py` and templates, `QT_QPA_PLATFORMTHEME=gtk3`, xdg-desktop-portal-gtk | Theming installed apps; Qt's variable in Session start |
+| GTK 3 and 4, libadwaita, Qt, kitty, btop, zathura, flags files, Settings portal | `theme/render.py` and templates, `QT_QPA_PLATFORMTHEME=gtk3`, xdg-desktop-portal-gtk | Theming installed apps (`isle-theme`); Qt's variables in Session start |
 | audio, network, Bluetooth, power, media, disks, brightness, game detection | Quickshell types, `pw-mon`, `wpctl`, `udisksctl`, brightnessctl, ddcutil, `gdbus monitor` | Service crates |
 | users, date and time, region, devices, printers | Python scripts, `timedatectl`, `localectl`, `lp` | Service crates; pages in `apps.md` |
 | desktop entries, default apps, AppImages | `entries.py`, `defaults.py`, `appimages.py` | App index and launching |

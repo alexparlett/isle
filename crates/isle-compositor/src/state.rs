@@ -75,6 +75,8 @@ pub struct Isle {
     pub to_loop: Option<crate::worker::ToLoop>,
     /// Processes Feral GameMode has registered as games.
     pub gamemode_pids: std::collections::HashSet<i32>,
+    /// Installed apps' theme files, rendered on each theme change.
+    pub apps_theme: crate::apps_theme::AppsTheme,
     pub inhibit_state: smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState,
     pub x11_grabs: crate::keyboard::inhibit::X11Grabs,
     /// The window the keys were taken back from, until focus moves.
@@ -583,6 +585,7 @@ impl Isle {
             worker: None,
             to_loop: None,
             gamemode_pids: Default::default(),
+            apps_theme: Default::default(),
             inhibit_state,
             x11_grabs: Default::default(),
             keys_taken_back: None,

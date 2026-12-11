@@ -212,6 +212,8 @@ impl State {
             self.isle.refresh_identity(id);
         }
         self.isle.notify(Event::WindowsChanged);
+        // The flags files follow the apps installed.
+        self.isle.render_apps_theme();
     }
 
     /// The close path of Cmd+W, the close light, the switcher and Mission Control: a

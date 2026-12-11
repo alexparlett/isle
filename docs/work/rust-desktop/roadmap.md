@@ -350,8 +350,10 @@ as a notification; Focus's "Until the end of this event"; the Calendars
 pane. Intent: platform.md Calendars, shell.md.
 
 **P20e · System panes.** Storage on `isle-scan`, Date & Time, Language &
-Region, Users & Groups, Login Password, Printers, TCP/IP and DNS editing;
-General's provider row and bars 11 and 12 of P13. Intent: apps.md Settings.
+Region, Users & Groups (with automatic login and fingerprint sign-in as
+`isle setup` steps its rows call, from P14c), Login Password, Printers,
+TCP/IP and DNS editing; General's provider row and bars 11 and 12 of P13.
+Intent: apps.md Settings.
 
 **P20f · On-screen keyboard.** Done 2026-12-11: `p20f-keyboard.md`,
 B201–B205. A keyboard device of the engine's own on the Mac
@@ -441,9 +443,16 @@ GTK 4 through `gtk.css` media blocks, GTK 3 through two Isle themes over
 adw-gtk3, Qt through the portal platform theme so its file dialogs reach
 Files' panels, `kdeglobals`, kitty, btop, zathura, fonts, cursor and the
 flags files; v1's frozen renders taken over. `isle setup` enables the gcr
-SSH agent; the bootstrap command (cuttable). Autologin and fingerprint
+SSH agent; the bootstrap command was cut by the user at the build, its
+proof needing a fresh guest (the Bootstrap entry below). Autologin and fingerprint
 sign-in move to P20e's Users & Groups; the keyring lines were already
 shipped; no group is needed. Intent: platform.md, compositor.md.
+
+**Bootstrap.** Started when Isle is to go on a second machine; cut from
+P14c at its build. `tools/bootstrap.sh`: paru, `isle-git` from the
+PKGBUILD, `isle setup` with one authorisation, proved on a freshly
+provisioned guest (platform.md Packaging and setup 6, bar 12; P14c choice
+16). Intent: platform.md.
 
 **Second GPU.** Started if a screen is ever on the iGPU; from P14c at its
 planning, none being. Scan-out of a second GPU's connectors (moved from

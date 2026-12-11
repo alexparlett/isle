@@ -446,6 +446,9 @@ impl AppHandle {
                     if *desktop.tokens_text.peek() != info.tokens {
                         desktop.tokens_text.set(info.tokens.clone());
                     }
+                    if *desktop.theme_skipped.peek() != info.skipped {
+                        desktop.theme_skipped.set(info.skipped.clone());
+                    }
                 }
                 Inbound::Update(desktop::Update::TokensStatus(status)) => {
                     desktop.tokens_status.set(Some(status));

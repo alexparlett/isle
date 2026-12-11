@@ -1,0 +1,6 @@
+/* Written by Isle from its tokens; Appearance changes it. A file of your own here is left alone. */
+:root {
+  --window-radius: {{radius-window}}px;
+  --document-font-family: "{{font-sans}}";
+  --monospace-font-family: "{{font-mono}}";
+}

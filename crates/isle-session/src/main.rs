@@ -89,11 +89,12 @@ fn compositor_path() -> PathBuf {
 /// The variables every program of the session gets (`platform.md`, Session start 6).
 fn session_environment() -> Vec<(String, String)> {
     let mut vars = vec![
-        ("XDG_CURRENT_DESKTOP", "Isle".to_owned()),
+        // GNOME after Isle has Qt's portal theme build on the GTK 3 theme.
+        ("XDG_CURRENT_DESKTOP", "Isle:GNOME".to_owned()),
         ("XDG_SESSION_DESKTOP", "Isle".to_owned()),
         ("XDG_SESSION_TYPE", "wayland".to_owned()),
         ("QT_QPA_PLATFORM", "wayland;xcb".to_owned()),
-        ("QT_QPA_PLATFORMTHEME", "gtk3".to_owned()),
+        ("QT_QPA_PLATFORMTHEME", "xdgdesktopportal".to_owned()),
         ("GDK_BACKEND", "wayland,x11,*".to_owned()),
         ("ELECTRON_OZONE_PLATFORM_HINT", "auto".to_owned()),
     ];

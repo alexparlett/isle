@@ -1064,3 +1064,13 @@
   the sheet ends with its outcome. Still open from it: wordfreq's ranked
   list (a download, its credit and a PKGBUILD line) and the fork's hook for
   Qt's in-window content type.
+- P21 planned 2026-12-11 in `p21-cutover.md`, for review, ahead of P14c:
+  the user pointed out the host has run the new Isle daily for some time,
+  so nothing of v1 is in use and the cut-over waits on nothing. Choices:
+  v1's tree and tools removed whole, `spikes/` and `fingerprint.sh` kept;
+  `main` tagged `v1` and fast-forwarded (no commit of its own since the
+  merge base); the v1 import (B27) dropped, P14c trimmed to theming, PAM
+  and a second GPU; a branch per packet after cut-over; pushes, remote
+  branch deletions and the host checklist at the user's word. Approved
+  as planned the same day. Next: the build, 21.0–21.3, then the move and
+  close (21.4) at the user's word.

@@ -1,5 +1,11 @@
 # Progress
 
+## 2026-12-11 (P21 planned)
+
+- The cut-over is planned: v1 leaves the repository, its last state kept
+  under a `v1` tag, and `main` becomes the new Isle. The host already runs
+  it every day, so nothing waits on the switch packet any more.
+
 ## 2026-12-11 (P20f done)
 
 - 20f.10, the close: the user counted the host run as passed. B201 (a

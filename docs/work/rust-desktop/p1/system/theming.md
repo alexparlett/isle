@@ -238,8 +238,9 @@ Not a token, but every client-side title bar reads it: gsettings
 `org.gnome.desktop.wm.preferences button-layout` set to
 `close,minimize,maximize:` puts libadwaita's, Firefox's and Chromium's
 controls on the left in macOS's order. The host's v1 value is
-`icon:minimize,maximize,close`. Their look stays the toolkit's
-(`window-chrome.md`, B25).
+`icon:minimize,maximize,close`. GTK 4 and GTK 3 title bars draw them as
+Isle's traffic lights from the same tokens (B206); Firefox's and
+Chromium's own and Electron's keep their toolkit's look.
 
 ### What cannot be themed
 

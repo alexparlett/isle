@@ -161,6 +161,22 @@ fn rendered(dir: &Path, name: &str, context: &Context) -> Result<String, String>
     render(&template(dir, name)?, context).map_err(|e| format!("template {name}: {e}"))
 }
 
+/// The traffic lights' glyphs, under `glyphs/` in the templates.
+const GLYPHS: [&str; 3] = ["close", "minimise", "zoom"];
+
+/// Renders the glyphs for `context` and sets each as `glyph-<name>`, on one line for an
+/// inline image.
+fn glyphs(templates: &Path, context: &mut Context) -> Result<Vec<(&'static str, String)>, String> {
+    let mut out = Vec::new();
+    for name in GLYPHS {
+        let svg = rendered(templates, &format!("glyphs/{name}.svg"), context)?;
+        let line = svg.lines().map(str::trim).collect::<String>();
+        context.set(&format!("glyph-{name}"), &line);
+        out.push((name, line));
+    }
+    Ok(out)
+}
+
 fn mode_name(mode: Mode) -> &'static str {
     match mode {
         Mode::Dark => "dark",
@@ -393,10 +409,20 @@ pub fn apply(
     for m in [Mode::Dark, Mode::Light] {
         let mut c = context.for_mode(m);
         c.set("gtk3-base", &gtk3_base(home, m));
-        match rendered(templates, "gtk-3.0/gtk.css", &c) {
-            Ok(text) => {
+        let theme = glyphs(templates, &mut c)
+            .and_then(|g| rendered(templates, "gtk-3.0/gtk.css", &c).map(|t| (g, t)));
+        match theme {
+            Ok((glyphs, text)) => {
                 for name in gtk3_names(m) {
                     let path = Paths::theme(home, &name);
+                    let Some(dir) = path.parent() else { continue };
+                    // The glyphs first, so a reload the stylesheet sets off finds them.
+                    for (glyph, svg) in &glyphs {
+                        let file = dir.join("assets").join(format!("{glyph}.svg"));
+                        let svg = format!("<!-- {} from its tokens. -->\n{svg}\n", own::MARKER);
+                        theme_changed |=
+                            report.wrote("GTK 3", &file, own::file(&file, &svg)) && m == mode;
+                    }
                     let wrote = report.wrote("GTK 3", &path, own::file(&path, &text));
                     theme_changed |= wrote && m == mode;
                 }
@@ -422,6 +448,8 @@ pub fn apply(
 
     // GTK 4: one file with both appearances, so a switch is live.
     let gtk4 = (|| {
+        let mut context = context.clone();
+        glyphs(templates, &mut context)?;
         let head = rendered(templates, "gtk-4.0/gtk.css", &context)?;
         let dark = rendered(
             templates,

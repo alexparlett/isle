@@ -45,3 +45,40 @@
 @define-color shade_color {{colour-shadow}};
 @define-color borders {{colour-hairline-strong}};
 @define-color unfocused_borders {{colour-hairline}};
+
+/* The title bar buttons drawn as Isle's traffic lights. */
+button.titlebutton.close,
+button.titlebutton.minimize,
+button.titlebutton.maximize {
+  min-width: 12px;
+  min-height: 12px;
+  margin: 0 1px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background-repeat: no-repeat;
+  background-position: center;
+  box-shadow: inset 0 0 0 0.5px {{traffic-edge}};
+  transition: none;
+}
+button.titlebutton.close > image,
+button.titlebutton.minimize > image,
+button.titlebutton.maximize > image {
+  margin: -2px;
+  opacity: 0;
+}
+button.titlebutton.close { background-color: {{traffic-close}}; margin-left: 9px; }
+button.titlebutton.minimize { background-color: {{traffic-minimise}}; }
+button.titlebutton.maximize { background-color: {{traffic-zoom}}; }
+button.titlebutton.close:backdrop,
+button.titlebutton.minimize:backdrop,
+button.titlebutton.maximize:backdrop {
+  background-color: {{colour-fill-strong}};
+  box-shadow: inset 0 0 0 0.5px {{traffic-off-edge}};
+}
+button.titlebutton.close:hover { background-color: {{traffic-close}}; background-image: url("assets/close.svg"); }
+button.titlebutton.minimize:hover { background-color: {{traffic-minimise}}; background-image: url("assets/minimise.svg"); }
+button.titlebutton.maximize:hover { background-color: {{traffic-zoom}}; background-image: url("assets/zoom.svg"); }
+button.titlebutton.close:active { background-color: {{traffic-close-pressed}}; }
+button.titlebutton.minimize:active { background-color: {{traffic-minimise-pressed}}; }
+button.titlebutton.maximize:active { background-color: {{traffic-zoom-pressed}}; }

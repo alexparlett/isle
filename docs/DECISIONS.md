@@ -2511,3 +2511,18 @@ plate, with Close alone in its strip and no suggestions; the face moves up
 by its height, and dozing hides it with the field. The session's keyboard
 stays hidden under the lock and shows again on unlock. The greeter reads
 the setting from the look the session publishes (B141).
+
+**B206 · GTK's window controls are drawn as Isle's traffic lights.** Built
+in P14c, at the user's word after the build, reversing P1's "their look
+stays the toolkit's". The GTK 4 stylesheet and both GTK 3 themes draw
+`windowcontrols` and `titlebutton` as the lights: the `traffic` colours,
+the 12 point size, 8 apart and 16 from the edge, the 0.5 edge, grey and
+edgeless in an inactive window (an edge with Increase Contrast), the
+pressed colours, and the glyphs on hover, from one set of SVG templates
+(`glyphs/`). GTK 4 takes them inline as data URLs and shows all three on
+hovering the group, as Isle does; GTK 3 loads no data URL, so they are
+files in its themes' `assets/`, and it shows the hovered light's alone,
+having no hover on the group. GTK's own icon is drawn transparent, since
+an icon by name ignores `-gtk-icon-source`. Rejected: Isle's title bars
+over GTK's (GTK keeps its client-side bar), and leaving the toolkit's
+look, which the user chose against.

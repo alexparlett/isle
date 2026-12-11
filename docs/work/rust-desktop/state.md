@@ -1123,4 +1123,7 @@
   the sheet; the one behaviour change to know is Chromium and Electron
   moving to the keyring. The bootstrap (14c.7) was cut by the user, its
   proof needing a fresh guest; it is the roadmap's conditional Bootstrap
-  entry. Next: the commit, then 14c.9's host run, which is the user's.
+  entry. Committed as `7b490021`. Then, at the user's word, 14c.6a: GTK
+  4's and GTK 3's window controls drawn as Isle's traffic lights (B206),
+  walked in the VM. Next: its commit, then 14c.9's host run, which is the
+  user's.

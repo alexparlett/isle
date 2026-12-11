@@ -111,6 +111,7 @@ fn every_template_renders_in_both_appearances_and_contrasts() {
             let mut c = context(mode, "green", contrast);
             c.set("gtk-theme", "Isle-dark");
             c.set("gtk3-base", "/usr/share/themes/adw-gtk3/gtk-3.0/gtk.css");
+            glyphs(&templates(), &mut c).unwrap_or_else(|e| panic!("{e}"));
             for name in &names {
                 let text = rendered(&templates(), name, &c).unwrap_or_else(|e| panic!("{e}"));
                 assert!(!text.contains("{{") && !text.contains("}}"), "{name}");
@@ -146,6 +147,14 @@ fn a_fresh_home_gets_every_target_and_undo_takes_them_away() {
     let gtk3 = read(&home.data.join("themes/Isle-light/gtk-3.0/gtk.css"));
     assert!(gtk3.contains("usr-share/themes/adw-gtk3/gtk-3.0/gtk.css"));
     assert!(read(&home.data.join("themes/Isle-dark-2/gtk-3.0/gtk.css")).contains("adw-gtk3-dark"));
+    assert!(
+        read(&home.data.join("themes/Isle-light/gtk-3.0/assets/close.svg"))
+            .contains("stroke='rgb(122,12,8)'")
+    );
+    assert!(
+        read(&home.config.join("gtk-4.0/gtk.css"))
+            .contains("url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'")
+    );
     assert!(read(&home.config.join("gtk-3.0/settings.ini")).contains("gtk-theme-name=Isle-dark\n"));
     assert!(
         read(&home.config.join("kdeglobals"))
@@ -304,6 +313,9 @@ fn a_template_that_does_not_render_writes_nothing_for_its_target() {
         "gtk-4.0/settings.ini",
         "kdeglobals",
         "gsettings",
+        "glyphs/close.svg",
+        "glyphs/minimise.svg",
+        "glyphs/zoom.svg",
     ]) {
         let to = dir.join(name);
         std::fs::create_dir_all(to.parent().unwrap()).unwrap();

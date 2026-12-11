@@ -1,5 +1,7 @@
 :root {
   --window-bg-color: {{colour-window}};
+  --isle-traffic-off: {{colour-fill-strong}};
+  --isle-traffic-off-edge: {{traffic-off-edge}};
   --window-fg-color: {{colour-text}};
   --view-bg-color: {{colour-view}};
   --view-fg-color: {{colour-text}};

@@ -245,6 +245,17 @@ pub fn names(source: &Source, appearance: &Appearance) -> Names {
     if let Some(accent) = n.get("colour-accent").cloned() {
         set(&mut n, "focus-ring", accent);
     }
+    // An inactive window's lights have an edge only with Increase Contrast, as Isle's do.
+    let off_edge = if appearance.increase_contrast {
+        n.get("colour-hairline-strong").cloned()
+    } else {
+        None
+    };
+    set(
+        &mut n,
+        "traffic-off-edge",
+        off_edge.unwrap_or_else(|| "transparent".into()),
+    );
 
     let first = |list: Option<&String>| {
         list.and_then(|l| l.split(',').next())

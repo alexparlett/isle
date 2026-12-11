@@ -102,6 +102,8 @@ target that can take it, live where the target allows.
     `close,minimize,maximize:` (`system/theming.md` Window controls), so
     libadwaita's, Firefox's and Chromium's own title bars put them on the
     left in macOS's order. Isle's own title bars are unaffected (B25).
+    Added after the build: GTK 4 and GTK 3 draw them as Isle's traffic
+    lights (14c.6a, B206).
 11. **Qt:** the session sets `XDG_CURRENT_DESKTOP=Isle:GNOME` and
     `QT_QPA_PLATFORMTHEME=xdgdesktopportal` (`session-2026.md` §6): Qt 5
     and 6 take the GTK 3 theme as their base, so the palette still comes
@@ -207,6 +209,12 @@ changes.
 The gcr step; the xremap step retired; v1's renders taken over and
 `qt6ct.conf` removed; Appearance's skipped-target line.
 
+### 14c.6a · Traffic lights in GTK
+
+Added at the user's word after the build: GTK 4's `windowcontrols` and
+GTK 3's `titlebutton` drawn as Isle's lights, compared side by side with
+Isle's own title bar in the VM (B206).
+
 ### 14c.7 · The bootstrap (cuttable)
 
 `tools/bootstrap.sh` on a fresh guest.
@@ -302,7 +310,14 @@ Built 2026-12-11 in phases 14c.0–14c.6 and 14c.8, and walked in the VM;
 9. **Not themed in Appearance.** A file of the user's in Isle's place is
    named in a row that shows only then (zathura's, in the walk); the
    compositor carries the list in `Shell1.Theme`.
-10. **A sign-in once stalled in the guest** after the greeter exited
+10. **GTK's controls are Isle's lights** (14c.6a). libadwaita's matched
+    Isle's own title bar pixel for pixel at rest, inactive and hovered, in
+    both appearances, and its close still closes. GTK 3 matches at rest and
+    inactive, but shows only the hovered light's glyph, and loads its
+    glyphs from files: it has no hover on the group and no data URLs.
+    Firefox draws its own buttons unless told to use GTK's, so it keeps
+    its look.
+11. **A sign-in once stalled in the guest** after the greeter exited
     (greetd's worker never started the session), and the next start had no
     `XDG_RUNTIME_DIR`. A reboot cleared it and it did not recur; nothing in
     P14c touches that path. Recorded in case it returns.

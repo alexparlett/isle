@@ -8,6 +8,8 @@
   left, as Isle's do. Chromium and VS Code keep new passwords in your
   keyring rather than a plain file. The one-command install for a fresh
   machine is set aside until there is a second machine.
+- GTK apps' own title bars now draw their close, minimise and zoom
+  buttons as Isle's traffic lights, glyphs on hover.
 
 ## 2026-12-11 (P14c planned)
 

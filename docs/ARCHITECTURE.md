@@ -1275,11 +1275,10 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   for the greeter's cache, its state and the published looks; the NVIDIA
   profile in `/etc` (the driver reads no `/usr/share` directory); an i2c
   `uaccess` rule and `i2c-dev` for DDC/CI.
-- **Beside v1** (B101). Isle's greeter chooses the session (B140), tuigreet
-  standing in when it cannot draw (B142). Each desktop's
-  portals file chooses from the one backend file; xremap carries a
-  condition on `XDG_CURRENT_DESKTOP`; the lock marker is named for the
-  logind session; the logs are apart.
+- **Beside another desktop** (B101). Isle's greeter lists every installed
+  session (B140), tuigreet standing in when it cannot draw (B142). Each
+  desktop's portals file chooses from the one backend file; the lock
+  marker is named for the logind session; the logs are apart.
 - **Login Items** (B102). `isle_apps::autostart` reads the entries; the
   compositor waits on the worker until the user manager names its display
   and `graphical-session.target` is active, then launches the items not

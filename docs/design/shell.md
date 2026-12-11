@@ -442,9 +442,9 @@ Open for its packet: none.
 
 macOS's Accessibility Keyboard: an on-screen keyboard for pointer users (D37). It is not driven by a controller (B22).
 
-1. The keyboard never takes focus; it is a keyboard device of Isle's own on the Mac profile, so its keys reach whatever holds focus as the Mac keyboard's would, Cmd translation and the desktop's chords included, and its modifiers are Sticky Keys' latch (`p20f-keyboard.md` choice 2).
+1. The keyboard never takes focus; it is a keyboard device of Isle's own on the Mac profile, so its keys reach whatever holds focus as the Mac keyboard's would, Cmd translation and the desktop's chords included, and its modifiers are Sticky Keys' latch (B201).
 2. Keys are pressed with the pointer; word completions are offered.
-3. It floats where the user drags it, at the bottom centre of its screen at first, and nothing reflows under it; the place is kept across restarts (`p20f-keyboard.md` choice 12).
+3. It floats where the user drags it, at the bottom centre of its screen at first, and nothing reflows under it; the place is kept across restarts (B203).
 4. It opens from a chord, Control Centre's Accessibility module and the lock screen.
 
 v1 lessons kept

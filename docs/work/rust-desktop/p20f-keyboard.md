@@ -381,3 +381,26 @@ from More; ⌥⌘F5 both ways; Spotlight's Hide action; the lock's keyboard
 typing into the field; the greeter's keyboard signing in. Control Centre's
 switch and the Sticky Keys display are covered by headless tests. No panic
 or core dump in the journal.
+
+## Outcome
+
+Built and walked in the VM on 2026-12-11 in phases 20f.0–20f.9, rebuilt
+to float the same day from the board and walked again; the user counted
+the host run (20f.10) as passed on 2026-12-11 without its checklist
+recorded, so the ultrawide's paragraph and chord, the lock unlocked with
+it and the greeter with the KVM away have no result of their own, nor do
+choice 21's bars. B201–B205 record the decisions; ARCHITECTURE has How the
+on-screen keyboard types. Differences from the plan:
+
+- **It floats** (B203): choices 10, 12, 13 and 16 amended at the board;
+  the work area reserve and the window moves were built, walked and taken
+  out.
+- **The open motion is a fade,** not a slide (Finding 2).
+- **Accents are hit-tested by the compositor** (Finding 5).
+- **`text-input-v3` is served only while the keyboard shows** (Finding 7).
+
+Left open, both small and outside the host run: the ranked list is not
+shipped, `/usr/share/dict` standing in until wordfreq's English is
+downloaded with its credit and a PKGBUILD line (Finding 9); Qt's second
+field in one window keeps its suggestions until the Smithay fork reports
+every committed content type (Finding 8).

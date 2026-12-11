@@ -352,10 +352,8 @@ pane. Intent: platform.md Calendars, shell.md.
 Region, Users & Groups, Login Password, Printers, TCP/IP and DNS editing;
 General's provider row and bars 11 and 12 of P13. Intent: apps.md Settings.
 
-**P20f · On-screen keyboard.** Planned 2026-11-05, approved 2026-12-11
-with four amendments and amended again to float, built and walked in the
-VM 2026-12-11:
-`p20f-keyboard.md`. A keyboard device of the engine's own on the Mac
+**P20f · On-screen keyboard.** Done 2026-12-11: `p20f-keyboard.md`,
+B201–B205. A keyboard device of the engine's own on the Mac
 profile, so chords and Cmd translation act as on the Mac keyboard, with
 the Sticky Keys latch shared; a glass panel fitted to its keys, never
 taking focus or counting as a click outside, dragged where the user wants

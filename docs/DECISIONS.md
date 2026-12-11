@@ -2442,3 +2442,68 @@ compositor's output for at most two seconds, since a frozen app keeps it
 open. Rejected: thawing in the background while focus moves, which shows a
 hung window; marking the record after acting, which a crash in between
 loses.
+
+**B201 · The on-screen keyboard is a keyboard of Isle's own.** Built in
+P20f. Its keys come from a keyboard device, `isle-osk`, pinned to the Mac
+profile by its name, through the same path as a physical keyboard's
+(`key_from_device`), so the engine translates them as the Mac keyboard's,
+desktop chords included, and an Isle app gets ⌘ as Super. Its modifiers
+always latch, through the engine's Sticky Keys latch, so a latch made on
+the panel and one made on the keyboard are one. The lock drops a virtual
+keyboard's presses, and this is not one, so the lock's own panel types the
+password with no exemption. Shown is a setting,
+`keyboard.on-screen-keyboard`, beside Sticky Keys and Slow Keys; ⌥⌘F5,
+Control Centre, Spotlight and Settings › Accessibility set it. Rejected:
+Isle's injected source, which aims at one window untranslated and so loses
+chords; a virtual keyboard or v1's `wtype`, which the lock refuses.
+
+**B202 · Its clicks never move focus.** Built in P20f. The panel is
+`Layer::Keyboard`, over the overlay and a prompt's scrim, under the lock
+and the idle dim. A press on it reaches it ahead of every grab and is
+never a click outside, so Spotlight, a pinned Control Centre and a menu
+chain stay open while it types into them, and keyboard focus and stacking
+are untouched. A held letter types at once and offers its accents after
+the repeat delay; while the press is held the compositor hit-tests the
+accent cells itself from the geometry the shell draws them by, since
+Freya sends no enter or leave while a press begun elsewhere is held.
+
+**B203 · It floats where it is dragged, and nothing reflows.** Chosen
+2026-12-11 by the owner at the board "Floating on-screen keyboard",
+reversing P1's solid panel docked full width (`keyboard-osk.md`) and
+P20f's first build, which held the bottom of the work area and moved
+windows out of its way. The panel is glass fitted to its keys, the
+panel's radius and shadow, padded so the keys' corners sit concentric; it
+is solid over a full-screen window on its screen, under Reduce
+Transparency and in Game Mode, so no blur runs over a game. It starts at
+the bottom centre, `space-xxl` above the edge, and is dragged by the
+grip at the strip's leading end or any gap between keys, onto any screen;
+its offset from the bottom centre is the `keyboard` state domain, held
+inside the screen when screens change. More's Move to {display} stays for
+those who do not drag. It covers what lies under it; the user moves it.
+Rejected: the reserve, which resized filled windows and moved floating
+ones on every show and hide; resizing the panel.
+
+**B204 · Suggestions follow the word typed on the panel, and none for a
+secret.** Built in P20f. The word under way is the keyboard's own, the
+letters typed on it since a space, a focus change or a click elsewhere;
+three completions show in the strip, a word offered only when the layout
+has a key for every letter, and a pick deletes the word and types the
+completion and a space. The list is to be wordfreq's English by rank (CC
+BY-SA 4.0) in `data/words/`; until it ships, `/usr/share/dict` stands in,
+shorter words first. None show
+on the lock, the greeter or a prompt, or in a field whose app declares a
+password or PIN through `text-input-v3`'s content purpose, which the
+compositor serves with no input method behind it, only while the keyboard
+is shown, through the Smithay fork's compositor-as-input-method switch.
+Rejected: an input method (`input-method-v2` with IBus or fcitx), which
+would own typing for one purpose; guessing a password from a window's
+title.
+
+**B205 · The lock and the greeter draw their own keyboard.** Built in
+P20f. When `keyboard.keyboard-on-lock-screen` is on, the lock's utilities
+gain a keyboard button that opens `lock-keyboard` on `Layer::Lock` over the
+face: the same panel fitted and fixed at the bottom centre, on a lock
+plate, with Close alone in its strip and no suggestions; the face moves up
+by its height, and dozing hides it with the field. The session's keyboard
+stays hidden under the lock and shows again on unlock. The greeter reads
+the setting from the look the session publishes (B141).

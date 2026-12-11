@@ -1058,3 +1058,9 @@
   Next: those two, then the close (decisions, among them the reversal of
   P1's solid docked panel, ARCHITECTURE's How the on-screen keyboard
   types, the outcome); the host run is the user's.
+- P20f is done (2026-12-11): the user counted the host run as passed, its
+  checklist unrecorded. B201–B205 recorded, ARCHITECTURE has How the
+  on-screen keyboard types, `shell.md` and `compositor.md` cite them, and
+  the sheet ends with its outcome. Still open from it: wordfreq's ranked
+  list (a download, its credit and a PKGBUILD line) and the fork's hook for
+  Qt's in-window content type.

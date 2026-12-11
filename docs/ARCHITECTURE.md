@@ -309,6 +309,38 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   (B45). Isle's own keys (paste, emoji) are aimed at a window by id and
   sent as that app's own chord or typed through a keymap made for them.
 
+## How the on-screen keyboard types
+
+- **A keyboard of Isle's own** (B201). `isle-osk` is one of the seat's
+  keyboards on the Mac profile; a key pressed on the panel goes down
+  through `key_from_device` and up when the pointer lets go, and a
+  modifier is `Engine::latch`, the Sticky Keys latch. A suggestion or an
+  accent is typed as strokes through the layout's own keys, found by
+  `isle_keys::osk::Legends` from the device's keymap.
+- **The compositor holds the state, the shell draws it.** `osk.rs` builds
+  a `Frame` per open panel (the screen, the panel's origin, solid or
+  glass, legends at the latched level, the word's suggestions, the accents,
+  More) and hands it to `OskSurface`, `keyboard` on `Layer::Keyboard` and
+  `lock-keyboard` on `Layer::Lock`; the surface covers the output and
+  takes the pointer only where its hit shapes are. The shell sends back
+  `OskAction`s.
+- **Presses ahead of everything** (B202). `osk_button` takes a press on a
+  panel before grabs and clicks outside see it and forwards it to the
+  shell; keyboard focus is never moved. While a letter is held the accent
+  row is hit-tested by the compositor from `isle_shell::osk::accent_cells`.
+- **The drag** (B203). `Grab` from the grip or a gap records the pointer's
+  place on the panel; `move_pointer` hands motion to `osk_drag_to`, which
+  works out the offset from the bottom centre on the screen under the
+  pointer, kept inside it by `panel_origin`, and moves the panel there,
+  across screens included. The release saves the offset through the
+  `keyboard` domain's saver. Hot corners and the top edge are off during
+  the drag.
+- **Words and secrets** (B204). `isle_keys::words` completes the word
+  under way, which the compositor keeps from the panel's own keys. While
+  the keyboard shows, the seat serves `text-input-v3` as its own input
+  method; a field's content purpose arrives through `TextInputActivation`
+  on enable, and a password's turns suggestions off.
+
 ## How a text field edits
 
 - **Two buffers, one set of chords (B160).** A field whose text is not a

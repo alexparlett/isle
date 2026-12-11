@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-12-11 (P20f done)
+
+- 20f.10, the close: the user counted the host run as passed. B201 (a
+  keyboard of Isle's own), B202 (clicks that never move focus), B203
+  (floating where dragged, reversing P1's docked panel), B204 (suggestions,
+  none for a secret), B205 (the lock's and the greeter's). ARCHITECTURE
+  gains How the on-screen keyboard types; the sheet ends with its outcome;
+  the roadmap and `state.md` mark it done. The ranked word list and Qt's
+  second field stay open.
+
 ## 2026-12-11 (P20f built)
 
 - The on-screen keyboard works: ⌥⌘F5, Control Centre, Spotlight or

@@ -310,15 +310,6 @@ impl Component for Media {
             let mut player = player.clone();
             move || player.stop()
         });
-        let playing = player.state() == freya::video::PlaybackState::Playing;
-        let toggle = {
-            let player = player.clone();
-            move |_| {
-                let mut player = player.clone();
-                player.toggle();
-            }
-        };
-        let progress = player.progress().clamp(0., 1.) as f32;
         rect()
             .expanded()
             .content(Content::flex())
@@ -330,36 +321,52 @@ impl Component for Media {
                     .maybe_child(player.frame().map(|frame| image(frame).expanded().aspect_ratio(AspectRatio::Min).image_cover(ImageCover::Center)))
                     .maybe_child((!self.video).then(|| Glyph::new("music-notes", t.size_app_icon_hero, colour(t.colour_text_3)))),
             )
-            .child(
-                rect()
-                    .width(Size::fill())
-                    .height(Size::px(t.size_row_large))
-                    .padding((0., t.space_l))
-                    .horizontal()
-                    .content(Content::flex())
-                    .cross_align(Alignment::Center)
-                    .spacing(t.space_m)
-                    .child(
-                        rect()
-                            .width(Size::px(t.size_control))
-                            .height(Size::px(t.size_control))
-                            .center()
-                            .a11y_role(AccessibilityRole::Button)
-                            .a11y_alt(if playing { "Pause" } else { "Play" })
-                            .on_press(toggle)
-                            .child(Glyph::new(if playing { "pause" } else { "play" }, t.size_glyph, colour(t.colour_text)).fill(true)),
-                    )
-                    .child(
-                        rect()
-                            .width(Size::flex(1.))
-                            .height(Size::px(4.))
-                            .corner_radius(2.)
-                            .background(colour(t.colour_fill_strong))
-                            .child(rect().width(Size::percent(progress * 100.)).height(Size::fill()).corner_radius(2.).background(colour(t.colour_accent))),
-                    )
-                    .child(text::line(&theme, text::Style::Callout, colour(t.colour_text_2), clock(player.position()))),
-            )
+            .child(controls(&theme, &player, t.space_l))
     }
+}
+
+/// Play or pause, the progress and the time, in a row `size-row-large` tall inset `inset`.
+pub fn controls(theme: &isle_tokens::Theme, player: &freya::video::VideoPlayer, inset: f32) -> Element {
+    let t = &theme.tokens;
+    let playing = player.state() == freya::video::PlaybackState::Playing;
+    let toggle = {
+        let player = player.clone();
+        move |_| {
+            let mut player = player.clone();
+            // toggle does nothing while idle, before the first play.
+            if player.state() == freya::video::PlaybackState::Idle { player.play() } else { player.toggle() }
+        }
+    };
+    // The player's progress runs to 100.
+    let progress = (player.progress() / 100.).clamp(0., 1.) as f32;
+    rect()
+        .width(Size::fill())
+        .height(Size::px(t.size_row_large))
+        .padding((0., inset))
+        .horizontal()
+        .content(Content::flex())
+        .cross_align(Alignment::Center)
+        .spacing(t.space_m)
+        .child(
+            rect()
+                .width(Size::px(t.size_control))
+                .height(Size::px(t.size_control))
+                .center()
+                .a11y_role(AccessibilityRole::Button)
+                .a11y_alt(if playing { "Pause" } else { "Play" })
+                .on_press(toggle)
+                .child(Glyph::new(if playing { "pause" } else { "play" }, t.size_glyph, colour(t.colour_text)).fill(true)),
+        )
+        .child(
+            rect()
+                .width(Size::flex(1.))
+                .height(Size::px(4.))
+                .corner_radius(2.)
+                .background(colour(t.colour_fill_strong))
+                .child(rect().width(Size::percent(progress * 100.)).height(Size::fill()).corner_radius(2.).background(colour(t.colour_accent))),
+        )
+        .child(text::line(theme, text::Style::Callout, colour(t.colour_text_2), clock(player.position())))
+        .into_element()
 }
 
 fn clock(at: std::time::Duration) -> String {

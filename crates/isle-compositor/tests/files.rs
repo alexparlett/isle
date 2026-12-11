@@ -1274,6 +1274,89 @@ async fn columns_preview_takes_the_room_the_columns_leave() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_preview_plays_a_recording_from_its_still() {
+    let Some(bin) = files_bin() else {
+        eprintln!("skipped: build isle-files first");
+        return;
+    };
+    let mut isle = Isle::start("files-preview-play").await;
+    let (app, home) = start_files(&mut isle, &bin, &[]);
+    let clip = home.join("Pictures/clip.mp4");
+    let tone = home.join("Pictures/tone.wav");
+    let made = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-f", "lavfi", "-i", "testsrc=duration=6:size=320x240:rate=10", "-pix_fmt", "yuv420p"])
+        .arg(&clip)
+        .status()
+        .is_ok_and(|s| s.success())
+        && std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-f", "lavfi", "-i", "sine=duration=3"])
+            .arg(&tone)
+            .status()
+            .is_ok_and(|s| s.success());
+    if !made {
+        eprintln!("skipped: no ffmpeg");
+        return;
+    }
+    isle.wait_for_window(APP).await;
+    app.wait_for_part("serving FileManager1").await;
+    reveal(&isle, &app, &clip).await;
+    isle.chord(&[SUPER, KEY_3]).await;
+    app.wait_for_part("id=\"as-columns\"").await;
+    isle.chord(&[SUPER, SHIFT, KEY_P]).await;
+    app.wait_for_part("id=\"toggle-preview\"").await;
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    let w = isle.wait_for_window(APP).await;
+
+    // The still: testsrc's saturated bars, the frame's box found from rows full of them (the
+    // accent's Show More is saturated too, but a short run).
+    let saturated = |shot: &common::Shot| {
+        let (mut l, mut r, mut t, mut b) = (usize::MAX, 0, usize::MAX, 0);
+        let mut picture = Vec::new();
+        for y in (w.y.max(0) as usize)..((w.y + w.height) as usize).min(shot.height) {
+            let row: Vec<(usize, usize, [u8; 3])> = ((w.x.max(0) as usize + 480)..((w.x + w.width) as usize).min(shot.width))
+                .map(|x| (x, y, shot.at(x, y)))
+                .filter(|(_, _, [cr, cg, cb])| *cr.max(cg).max(cb) as i32 - *cr.min(cg).min(cb) as i32 > 100)
+                .collect();
+            if row.len() > 100 {
+                l = l.min(row[0].0);
+                r = r.max(row[row.len() - 1].0);
+                (t, b) = (t.min(y), b.max(y));
+                picture.extend(row);
+            }
+        }
+        (l, r, t, b, picture)
+    };
+    let still = isle.keep_shot("files-preview-video-still").await;
+    let (left, right, _, bottom, before) = saturated(&still);
+    assert!(right > left + 200, "the video's still is drawn: {left}..{right}");
+
+    // Play: the bright glyph at the leading end of the row under the still, which the
+    // thumbnailer edges with a film strip wider than the bars.
+    let glyph: Vec<(usize, usize)> = (bottom + 4..bottom + 140)
+        .flat_map(|y| (left.saturating_sub(100)..left + 40).map(move |x| (x, y)))
+        .filter(|&(x, y)| still.at(x, y).iter().all(|&c| c > 200))
+        .collect();
+    assert!(!glyph.is_empty(), "Play is under the still");
+    let at = (
+        glyph.iter().map(|p| p.0).sum::<usize>() as f64 / glyph.len() as f64,
+        glyph.iter().map(|p| p.1).sum::<usize>() as f64 / glyph.len() as f64,
+    );
+    let test = isle.test().await;
+    test.pointer_to(at.0, at.1).await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    click(&isle, at, &[], 1).await;
+    tokio::time::sleep(std::time::Duration::from_millis(2000)).await;
+    let playing = isle.keep_shot("files-preview-video-playing").await;
+    let (_, _, _, _, after) = saturated(&playing);
+    let changed = before.iter().filter(|(x, y, c)| playing.at(*x, *y) != *c).count();
+    assert!(changed > 500 && !after.is_empty(), "the frames move once played: {changed} pixels changed");
+
+    reveal(&isle, &app, &tone).await;
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    isle.keep_shot("files-preview-audio").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn hidden_files_shown_are_kept_across_launches() {
     let Some(bin) = files_bin() else {
         eprintln!("skipped: build isle-files first");

@@ -63,6 +63,51 @@ const PAGE_LIMIT: usize = 8 * 1024;
 /// An archive's page lists this many names.
 const PAGE_NAMES: usize = 200;
 
+/// A recording's picture with Quick Look's controls under it, still until Play: a video's
+/// frame from its thumbnail, then the playing frames; audio's cover or icon.
+#[derive(Clone, PartialEq)]
+struct Clip {
+    entry: Entry,
+    size: f32,
+    dark: bool,
+}
+
+impl Component for Clip {
+    fn render(&self) -> impl IntoElement {
+        let theme = use_theme();
+        let t = &theme.tokens;
+        let player = use_hook({
+            let path = self.entry.path.clone();
+            move || freya::video::VideoPlayer::create(path.into())
+        });
+        use_drop({
+            let mut player = player.clone();
+            move || player.stop()
+        });
+        let picture = match player.frame() {
+            Some(frame) => rect()
+                .width(Size::px(self.size))
+                .height(Size::px(self.size))
+                .center()
+                .child(image(frame).expanded().aspect_ratio(AspectRatio::Min).image_cover(ImageCover::Center))
+                .into_element(),
+            None => crate::thumbnail::Thumbnail {
+                entry: self.entry.clone(),
+                size: self.size,
+                dark: self.dark,
+                remote: false,
+                icon: Some(t.size_app_icon_hero),
+            }
+            .into_element(),
+        };
+        rect()
+            .width(Size::px(self.size))
+            .cross_align(Alignment::Center)
+            .child(picture)
+            .child(crate::look::controls(&theme, &player, 0.))
+    }
+}
+
 /// A text file's first lines as Quick Look highlights them, or an archive's names, on a page
 /// `size` square.
 fn text_page(theme: &isle_tokens::Theme, lines: Vec<look::Line>, size: f32) -> Element {
@@ -239,8 +284,14 @@ impl Component for Preview {
                     format::size(entry.size)
                 };
                 let lines = page.read().as_ref().filter(|(p, _)| *p == entry.path && paging.is_some()).map(|(_, l)| l.clone());
+                let mime = entry.mime.as_deref().unwrap_or("");
+                let recording = mime.starts_with("video/") || mime.starts_with("audio/");
                 body.child(match lines {
                     Some(lines) => text_page(&theme, lines, fit),
+                    None if recording => rect()
+                        .key(entry.path.to_string_lossy().into_owned())
+                        .child(Clip { entry: entry.clone(), size: fit, dark })
+                        .into_element(),
                     None => crate::thumbnail::Thumbnail {
                         entry: entry.clone(),
                         size: fit,

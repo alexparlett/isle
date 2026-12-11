@@ -186,6 +186,15 @@ mod tests {
     }
 
     #[test]
+    fn the_shipped_english_list_is_ranked_and_read_whole() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/words");
+        let words = Words::ranked(&std::fs::read_to_string(dir.join("en.txt")).unwrap());
+        assert_eq!(words.sorted.len(), 50_000, "every line is a word the list keeps");
+        assert_eq!(words.complete("ke"), vec!["key", "keep", "kept"]);
+        assert_eq!(words.complete("caf"), vec!["café", "cafe", "caffeine"]);
+    }
+
+    #[test]
     fn an_unranked_list_puts_shorter_words_first_and_drops_possessives() {
         let words = Words::unranked("keyboards\nkey's\nkeys\nkey\nkeyboard\n");
         assert_eq!(words.complete("ke"), vec!["keys", "key", "keyboard"]);

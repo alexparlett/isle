@@ -8,7 +8,7 @@ pkgrel=1
 pkgdesc='A macOS-style desktop: its own Wayland compositor, shell and apps'
 arch=(x86_64)
 url='https://github.com/alexparlett/isle'
-license=('LicenseRef-Isle' 'MIT')
+license=('LicenseRef-Isle' 'MIT' 'CC-BY-SA-4.0')
 depends=(
   archlinux-appstream-data
   ffmpeg fontconfig freetype2 gcc-libs glibc libdisplay-info libglvnd libinput
@@ -139,4 +139,6 @@ package() {
   install -Dm644 data/ananicy/isle.rules "$pkgdir/etc/ananicy.d/30-isle/isle.rules"
   install -Dm644 data/modules/isle.conf "$pkgdir/usr/lib/modules-load.d/isle.conf"
   install -Dm644 data/icons/phosphor/LICENSE "$pkgdir/usr/share/licenses/$pkgname/phosphor"
+  install -Dm644 data/words/en.txt "$pkgdir/usr/share/isle/words/en.txt"
+  install -Dm644 data/words/LICENSE "$pkgdir/usr/share/licenses/$pkgname/wordfreq"
 }

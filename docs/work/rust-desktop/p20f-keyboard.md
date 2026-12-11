@@ -399,8 +399,8 @@ on-screen keyboard types. Differences from the plan:
 - **Accents are hit-tested by the compositor** (Finding 5).
 - **`text-input-v3` is served only while the keyboard shows** (Finding 7).
 
-Left open, both small and outside the host run: the ranked list is not
-shipped, `/usr/share/dict` standing in until wordfreq's English is
-downloaded with its credit and a PKGBUILD line (Finding 9); Qt's second
+Left open, small and outside the host run: the ranked list (Finding 9)
+shipped after the close, on 2026-12-11, with swearing and slurs left out
+(B204); Qt's second
 field in one window keeps its suggestions until the Smithay fork reports
 every committed content type (Finding 8).

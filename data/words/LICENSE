@@ -1,0 +1,25 @@
+en.txt: the fifty thousand most frequent English words in wordfreq 3.1.1's
+large English list, most frequent first, cut to words of letters alone.
+
+wordfreq's data, by Robyn Speer (https://github.com/rspeer/wordfreq), is
+licensed under Creative Commons Attribution-ShareAlike 4.0 International
+(https://creativecommons.org/licenses/by-sa/4.0/), and en.txt with it.
+Changes: words with digits, punctuation or apostrophes removed; the list cut
+after fifty thousand words; frequencies replaced by their order.
+
+wordfreq credits its sources, and so does this list:
+
+- Google Books Ngram Viewer (http://books.google.com/ngrams) and Google
+  Books Syntactic Ngrams.
+- The Leeds Internet Corpus, University of Leeds Centre for Translation
+  Studies (http://corpus.leeds.ac.uk/list.html).
+- Wikipedia (http://www.wikipedia.org).
+- ParaCrawl (https://paracrawl.eu).
+- OPUS OpenSubtitles 2018 (http://opus.nlpl.eu/OpenSubtitles.php), from the
+  OpenSubtitles project (http://www.opensubtitles.org/).
+- SUBTLEX-US and SUBTLEX-UK by Marc Brysbaert et al., freely available
+  data (http://crr.ugent.be/programs-data/subtitle-frequencies).
+- Word counts from the streaming Twitter API, collected by wordfreq.
+
+Robyn Speer. (2022). rspeer/wordfreq: v3.0 (v3.0.2). Zenodo.
+https://doi.org/10.5281/zenodo.7199437

@@ -2490,9 +2490,11 @@ secret.** Built in P20f. The word under way is the keyboard's own, the
 letters typed on it since a space, a focus change or a click elsewhere;
 three completions show in the strip, a word offered only when the layout
 has a key for every letter, and a pick deletes the word and types the
-completion and a space. The list is to be wordfreq's English by rank (CC
-BY-SA 4.0) in `data/words/`; until it ships, `/usr/share/dict` stands in,
-shorter words first. None show
+completion and a space. English is wordfreq 3.1.1's fifty thousand
+likeliest words by rank (CC BY-SA 4.0, credited in the package), cut by
+`tools/words.py` with swearing and slurs left out (`en-excluded.txt`, at
+the owner's word): such a word can be typed, never suggested. Another
+language uses its `/usr/share/dict` list, shorter words first. None show
 on the lock, the greeter or a prompt, or in a field whose app declares a
 password or PIN through `text-input-v3`'s content purpose, which the
 compositor serves with no input method behind it, only while the keyboard

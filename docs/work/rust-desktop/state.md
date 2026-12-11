@@ -1085,10 +1085,15 @@
   the user's; `origin/feature/rust-desktop` and the v1-era remote
   branches are left until the user says. Open, from before: `isle-record`
   against the host's ffmpeg 9.1 headers, wordfreq's ranked list, the
-  fork's content-type hook. Next: P20c, P20d, P20e, P20g and the trimmed
+  fork's content-type hook (the first two since done). Next: P20c, P20d, P20e, P20g and the trimmed
   P14c, in the user's order.
 - `isle-record` builds again (2026-12-11, `fix/isle-record-ffmpeg`):
   `ffmpeg-sys-next` 9.1.1 and `ffmpeg-next` 9.1.0 bind the host's ffmpeg
   9.1 headers, whose CUDA array types 9.0.0's bindgen could not resolve.
   The workspace builds whole, the package's frozen build passes and the
   four recording tests pass.
+- wordfreq's English list ships (2026-12-11, `words/wordfreq-en`):
+  `data/words/en.txt`, 50,000 words by rank, cut by `tools/words.py` from
+  the wordfreq 3.1.1 wheel with `en-excluded.txt`'s swearing and slurs out
+  at the user's word (B204 updated); its credit and CC BY-SA 4.0 in the
+  package. Open from P20f: the fork's content-type hook alone.

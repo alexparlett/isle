@@ -1091,7 +1091,9 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   first commit, and the compositor hangs it as a sheet under the parent's
   bar and counts it under the parent's app. A request with no parent, or
   an X11 parent, gets a window of its own. One panel per parent; a second
-  request waits.
+  request waits. A parent that goes takes its panel with it; one already
+  gone when Files imports its handle gets `destroyed` back, and the panel
+  closes as it opens and answers cancel.
 - **What it answers.** Open, Save collapsed and expanded, SaveFiles as a
   folder; filters by glob and by MIME type with wildcards, choices, the
   current filter and `writable`. A chosen file joins `recently-used.xbel`.

@@ -25,7 +25,7 @@ use wayland_protocols::xdg::{
     foreign::zv2::client::{
         zxdg_exported_v2::{self, ZxdgExportedV2},
         zxdg_exporter_v2::ZxdgExporterV2,
-        zxdg_imported_v2::ZxdgImportedV2,
+        zxdg_imported_v2::{self, ZxdgImportedV2},
         zxdg_importer_v2::ZxdgImporterV2,
     },
     shell::client::xdg_toplevel::XdgToplevel,
@@ -74,10 +74,20 @@ pub use isle_menu_v1::{OpenedBy, Side};
 
 pub use gtk_surface1::Gesture;
 
-/// The queue's state: what an export's handle event brought.
+/// The queue's state: what an export's handle event brought, and whether an imported
+/// parent is gone.
 #[derive(Default)]
 struct Globals {
     handle: Option<String>,
+    parent_gone: bool,
+}
+
+impl Dispatch<ZxdgImportedV2, ()> for Globals {
+    fn event(state: &mut Self, _: &ZxdgImportedV2, event: zxdg_imported_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let zxdg_imported_v2::Event::Destroyed = event {
+            state.parent_gone = true;
+        }
+    }
 }
 
 impl Dispatch<ZxdgExportedV2, ()> for Globals {
@@ -124,7 +134,6 @@ wayland_client::delegate_noop!(Globals: ignore WlCompositor);
 wayland_client::delegate_noop!(Globals: ignore WlRegion);
 wayland_client::delegate_noop!(Globals: ignore ZxdgImporterV2);
 wayland_client::delegate_noop!(Globals: ignore ZxdgExporterV2);
-wayland_client::delegate_noop!(Globals: ignore ZxdgImportedV2);
 wayland_client::delegate_noop!(Globals: ignore XdgWmDialogV1);
 wayland_client::delegate_noop!(Globals: ignore XdgDialogV1);
 wayland_client::delegate_noop!(Globals: ignore XdgToplevel);
@@ -148,6 +157,8 @@ pub struct Extras {
     menu: Option<(IsleMenuV1, std::cell::RefCell<Option<futures_channel::mpsc::UnboundedReceiver<()>>>)>,
     /// Another app's window this one is the modal child of, kept while it is.
     _parent: Option<(ZxdgImportedV2, Option<XdgDialogV1>)>,
+    /// The parent's handle named no window when it was imported.
+    parent_gone: bool,
     backdrop: Option<(ExtBackgroundEffectSurfaceV1, WlCompositor, QueueHandle<Globals>)>,
 }
 
@@ -180,7 +191,7 @@ impl Extras {
         // The display and surface are winit's and outlive the window this is kept beside.
         let backend = unsafe { Backend::from_foreign_display(display.cast()) };
         let connection = Connection::from_backend(backend);
-        let (globals, queue) = match registry_queue_init::<Globals>(&connection) {
+        let (globals, mut queue) = match registry_queue_init::<Globals>(&connection) {
             Ok(found) => found,
             Err(err) => {
                 warn!("the compositor's globals could not be listed: {err}");
@@ -243,6 +254,11 @@ impl Extras {
             });
             Some((imported, dialog))
         });
+        // A handle that is no longer exported is answered with `destroyed` at once.
+        let parent_gone = parent.is_some() && {
+            let mut state = Globals::default();
+            queue.roundtrip(&mut state).is_ok() && state.parent_gone
+        };
         let _ = connection.flush();
         let extras = Self {
             display: display.cast(),
@@ -258,10 +274,16 @@ impl Extras {
             _float: float,
             menu,
             _parent: parent,
+            parent_gone,
             backdrop: effect,
         };
         extras.set_backdrop(backdrop);
         Some(extras)
+    }
+
+    /// Whether the window was opened on another app's window that had already gone.
+    pub fn parent_gone(&self) -> bool {
+        self.parent_gone
     }
 
     /// The window's surface, for objects bound on another queue.

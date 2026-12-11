@@ -414,6 +414,10 @@ impl<A: App + 'static> App for Frame<A> {
                 drags,
                 shown,
             );
+            // A panel opened on a window that has gone has no one to answer: it closes.
+            if self.extras.borrow().as_ref().is_some_and(|e| e.parent_gone()) {
+                app.close(key);
+            }
             if let Some(extras) = self.extras.borrow().as_ref() {
                 app.start_data(extras.display);
                 if let Some(data) = app.data() {

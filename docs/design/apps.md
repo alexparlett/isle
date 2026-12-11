@@ -307,7 +307,8 @@ searches as places; Icons, List and Columns views; a preview; Quick Look; Get In
     window of its own when there is no parent. No chooser or Quick Look code loads into the
     compositor (B26).
 23. The portal reply is held until the user accepts or cancels, and exactly one of the two answers it;
-    closing the chooser, or Files ending, answers cancel, so no app waits forever (D67).
+    closing the chooser, the asking window going, or Files ending, answers cancel, so no app waits
+    forever (D67).
 24. OpenFile (one or many, files or folders, filters as a type picker, choices), SaveFile (a name and
     a type in a folder) and SaveFiles (a folder, with the names joined on) are one chooser (D67).
 25. The chooser has Files' places, views, search, Quick Look, New Folder, Go to Folder, hidden files

@@ -634,6 +634,49 @@ async fn a_panel_is_a_sheet_on_the_asking_window() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_panel_asked_for_by_a_window_already_gone_answers_cancel_and_closes() {
+    let Some(bin) = files_bin() else {
+        eprintln!("skipped: build isle-files first");
+        return;
+    };
+    let mut isle = Isle::start("files-panel-gone-parent").await;
+    let (app, _home) = start_files(&mut isle, &bin, &[]);
+    isle.wait_for_window(APP).await;
+    app.wait_for_part("serving FileManager1").await;
+    let asking = isle.client("isle.test.Red", "ff0000");
+    asking.wait_for("keyboard-enter").await;
+    asking.send("export");
+    let handle = loop {
+        let line = asking.lines.lock().unwrap().iter().find_map(|l| l.strip_prefix("exported ").map(str::to_owned));
+        if let Some(handle) = line {
+            break handle;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    };
+    isle.wait_for_window("isle.test.Red").await;
+    std::process::Command::new("kill").arg(asking.pid().to_string()).status().unwrap();
+    wait_until(|| async { !isle.windows().await.iter().any(|w| w.app_id == "isle.test.Red") }).await;
+
+    let frontend = zbus::connection::Builder::address(isle.bus_address().as_str()).unwrap().build().await.unwrap();
+    frontend.request_name("org.freedesktop.portal.Desktop").await.unwrap();
+    let parent_handle = format!("wayland:{handle}");
+    let options: std::collections::HashMap<String, zbus::zvariant::OwnedValue> = Default::default();
+    let request = zbus::zvariant::ObjectPath::try_from("/org/freedesktop/portal/desktop/request/1_1/g").unwrap();
+    let body = (request, "isle.test.Red", parent_handle.as_str(), "Choose for a gone window", options);
+    let asked = frontend.call_method(
+        Some("org.freedesktop.impl.portal.desktop.isle"),
+        "/org/freedesktop/portal/desktop",
+        Some("org.freedesktop.impl.portal.FileChooser"),
+        "OpenFile",
+        &body,
+    );
+    let reply = tokio::time::timeout(std::time::Duration::from_secs(10), asked).await.expect("the panel answers").unwrap();
+    let (response, _) = reply.body().deserialize::<(u32, std::collections::HashMap<String, zbus::zvariant::OwnedValue>)>().unwrap();
+    assert_eq!(response, 1, "cancelled");
+    wait_until(|| async { !isle.windows().await.iter().any(|w| w.app_id == APP && w.title == "Choose for a gone window") }).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_save_panel_with_no_files_window_is_a_collapsed_sheet_not_files_main_window() {
     let Some(bin) = files_bin() else {
         eprintln!("skipped: build isle-files first");

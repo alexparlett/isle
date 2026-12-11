@@ -1087,3 +1087,8 @@
   against the host's ffmpeg 9.1 headers, wordfreq's ranked list, the
   fork's content-type hook. Next: P20c, P20d, P20e, P20g and the trimmed
   P14c, in the user's order.
+- `isle-record` builds again (2026-12-11, `fix/isle-record-ffmpeg`):
+  `ffmpeg-sys-next` 9.1.1 and `ffmpeg-next` 9.1.0 bind the host's ffmpeg
+  9.1 headers, whose CUDA array types 9.0.0's bindgen could not resolve.
+  The workspace builds whole, the package's frozen build passes and the
+  four recording tests pass.

@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-12-11 (P20f)
+
+- P20f reviewed against the code: the engine already treats a virtual
+  keyboard as a device through `key_from_device`, the work area already
+  leaves exclusive zones and Stage Manager's strip, and no
+  `text-input-v3` is served. Approved with four amendments: the four keys
+  in `keyboard`, not a missing `accessibility` section; the lock's drop of
+  virtual keyboards' presses exempting the on-screen keyboard's device;
+  wordfreq's English data named as the list; 20f.5 cuttable.
+
 ## 2026-12-10 (P12b done)
 
 - Game Mode's While playing is finished: apps on Pause or Slow down are

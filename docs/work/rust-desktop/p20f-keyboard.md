@@ -1,6 +1,7 @@
 # P20f · On-screen keyboard
 
-Planned 2026-11-05, for review.
+Planned 2026-11-05. Reviewed by the user on 2026-12-11: approved with
+four amendments (choices 7, 14, 16 and 20f.5, marked *amended*).
 
 macOS's Accessibility Keyboard for Isle: a keyboard drawn at the bottom of
 a screen that the pointer types with, into whatever has focus, without ever
@@ -81,8 +82,8 @@ it covers nothing but a full-screen window's foot.
 ### Completions
 
 7. **Words come from a shipped ranked list.** `data/words/en.txt`, the
-   most frequent fifty thousand English words, from a frequency list under
-   CC BY-SA 4.0 credited in the package. Another layout's language uses
+   most frequent fifty thousand English words, *amended:* from wordfreq's
+   English data (CC BY-SA 4.0), credited in the package. Another layout's language uses
    its `/usr/share/dict` list unranked, shorter words first, and no list
    gives no suggestions. Matching is a prefix search in the sorted list.
 8. **The word under way is the keyboard's own,** the letters typed on it
@@ -117,8 +118,10 @@ it covers nothing but a full-screen window's foot.
     likewise, with no transitions.
 13. **One screen:** that of the focused window when it opens, until it is
     closed or More's Move to {display} moves it.
-14. **Shown is a setting,** `accessibility.on-screen-keyboard`, so it
-    comes back after a restart and a sign-in, as macOS's. Locking hides it
+14. **Shown is a setting,** `keyboard.on-screen-keyboard`, so it
+    comes back after a restart and a sign-in, as macOS's. *Amended:* the
+    four keys live in the `keyboard` section beside Sticky Keys and Slow
+    Keys, since there is no `accessibility` section. Locking hides it
     and unlocking shows it again.
 
 ### Opening
@@ -136,7 +139,10 @@ it covers nothing but a full-screen window's foot.
     keyboard button in the utilities' row, the panel as a lock plate with
     no strip and no More, the face moved up by its height, typing into
     the field through the same device. Dozing hides it with the field.
-    The session's keyboard stays hidden under the lock.
+    The session's keyboard stays hidden under the lock. *Amended:* the
+    lock drops every virtual keyboard's presses today; the on-screen
+    keyboard's device is exempt, by its id, or the lock's keyboard could
+    not type the password.
 17. **The greeter reads On the lock screen** from the look the session
     publishes (B141), so a sign-in can be typed with the pointer when the
     keyboard behind the KVM is missing.
@@ -197,7 +203,7 @@ it covers nothing but a full-screen window's foot.
 - `isle-keys`: the completions (the list, the prefix search, the word under
   way) and the accent table.
 - `data/words/en.txt` and its credit; the package installs it.
-- `isle-settings`: the four keys; the shortcut loses its `P20` mark.
+- `isle-settings`: the four keys in `keyboard`; the shortcut loses its `P20` mark.
 - `isle-system-settings`: Accessibility's Keyboard group.
 
 ## Phases
@@ -229,11 +235,15 @@ The layer; pointer events that keep focus and are never outside; the work
 area reserve and reflow; full screen and the game; one screen and Move to
 {display}; the hot corners. Tests.
 
-### 20f.5 · Completions
+### 20f.5 · Completions (cuttable)
 
 The shipped list and its credit; the dict fallback; the word under way;
 the typed replacement; `text-input-v3`'s purpose and the password cases.
-Tests.
+Tests. *Amended:* cuttable. It is the riskiest phase (`text-input-v3`
+served with no input method behind it) and the least used, since the
+keyboard's main use is the lock and the greeter, where suggestions are
+off; if the walk finds GTK or Qt fields waiting on it, it is cut and the
+strip shows no suggestions.
 
 ### 20f.6 · Opening and settings
 

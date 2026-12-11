@@ -1038,3 +1038,9 @@
   runs are now the user's own, run from a sheet's checklist; a packet
   closes without one. Next: P20f's plan for review, then P20c, P20d,
   P20e, P20g, P14c and P21.
+- P20f reviewed and approved 2026-12-11 with four amendments: its settings
+  in the `keyboard` section, the lock exempting its device from the drop
+  of virtual keyboards' presses, wordfreq's English data as the word list,
+  and completions (20f.5) cuttable if `text-input-v3` makes GTK or Qt
+  fields wait. 20f.1 and 20f.8 were built ahead (B145, B146). Next: build
+  from 20f.0 at the user's word.

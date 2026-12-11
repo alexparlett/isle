@@ -433,15 +433,21 @@ pointing at the tag for v1's record; the host's leftovers a checklist.
 
 ## After cut-over
 
-**P14c · The rest of setup.** Split from P14b at the user's choice
-(2026-11-01); moved after cut-over and trimmed by P21 (2026-12-11), the
-switch having happened without it and the v1 import dropped (B27
-revised). Theming installed apps from tokens as P1's `system/theming.md`
-maps them (`session-2026.md` §7 and §8), with Qt apps reaching Isle's file
-panels (§6). The rest of `isle setup`: keyring and fingerprint PAM lines,
-autologin, groups, the bootstrap command. Scan-out of a second GPU's
-connectors (moved from P2; §2), if a screen is on the iGPU by then.
-Intent: platform.md, compositor.md.
+**P14c · Theming and the rest of setup.** Split from P14b at the user's
+choice (2026-11-01); moved after cut-over and trimmed by P21; planned
+and approved 2026-12-11: `p14c-setup.md`. Installed apps themed from tokens
+by a new `isle-theme` crate on the worker, live where the target allows:
+GTK 4 through `gtk.css` media blocks, GTK 3 through two Isle themes over
+adw-gtk3, Qt through the portal platform theme so its file dialogs reach
+Files' panels, `kdeglobals`, kitty, btop, zathura, fonts, cursor and the
+flags files; v1's frozen renders taken over. `isle setup` enables the gcr
+SSH agent; the bootstrap command (cuttable). Autologin and fingerprint
+sign-in move to P20e's Users & Groups; the keyring lines were already
+shipped; no group is needed. Intent: platform.md, compositor.md.
+
+**Second GPU.** Started if a screen is ever on the iGPU; from P14c at its
+planning, none being. Scan-out of a second GPU's connectors (moved from
+P2; `session-2026.md` §2). Intent: compositor.md.
 
 **Trackpad.** Started when a trackpad is used; from P16 at its review.
 libinput's swipe, pinch and hold events claimed or forwarded through

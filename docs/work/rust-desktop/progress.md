@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-11 (P14c planned)
+
+- Planned theming your installed apps from Isle's own colours again: the
+  GTK, terminal and Qt colours you have now are v1's, frozen since v1 was
+  removed. Qt apps would also open Files' Open and Save panels. Waits on
+  your review.
+
 ## 2026-12-11 (P21 done)
 
 - `main` is now the new Isle, and v1's last state is the `v1` tag. What

@@ -1104,3 +1104,14 @@
   `isle`, pinned at its merge, `11f49a76`); the compositor reads it as it reads an
   enable. A headless test switches a field to a password that way; it
   times out without the hook. Nothing is open from P20f.
+- P14c planned 2026-12-11 in `p14c-setup.md`, for review, as Theming and
+  the rest of setup. Read on the host first: the GTK, kitty, btop, zathura
+  and `qt6ct` files are v1's renders, frozen since P21 removed
+  `theme/render.py`; the login keyring already unlocks through Isle's PAM
+  services; fprintd finds no reader; no screen is on the iGPU. So:
+  theming in a new `isle-theme` crate (choices 5–14), the Qt route through
+  `xdgdesktopportal` with `Isle:GNOME` tested first, v1's renders taken
+  over, a gcr-socket setup step, the bootstrap cuttable; autologin and
+  fingerprint to P20e; the second GPU its own conditional entry. Approved
+  as planned the same day. Next: the build, 14c.0–14c.8, on `p14c-setup`;
+  14c.9's host run is the user's.

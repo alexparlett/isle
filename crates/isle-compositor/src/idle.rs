@@ -696,13 +696,18 @@ impl State {
 
     /// After each dispatch: outputs that came or went, and windows that changed what holds.
     pub fn idle_after_dispatch(&mut self) {
-        for (output, added) in std::mem::take(&mut self.isle.idle.output_events) {
-            if added {
-                self.idle_output_added(&output);
+        let outputs = std::mem::take(&mut self.isle.idle.output_events);
+        for (output, added) in &outputs {
+            if *added {
+                self.idle_output_added(output);
             } else {
-                self.idle_output_removed(&output);
+                self.idle_output_removed(output);
             }
         }
+        if !outputs.is_empty() {
+            self.osk_outputs_changed();
+        }
+        self.osk_refresh_solid();
         if self.isle.idle.windows_changed.take() {
             self.idle_holds_changed();
             self.refresh_prompts();

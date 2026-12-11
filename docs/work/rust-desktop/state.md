@@ -1044,3 +1044,17 @@
   and completions (20f.5) cuttable if `text-input-v3` makes GTK or Qt
   fields wait. 20f.1 and 20f.8 were built ahead (B145, B146). Next: build
   from 20f.0 at the user's word.
+- P20f built 2026-12-11, 20f.0–20f.9, and walked in the VM (the sheet's
+  Findings): the device on the Mac profile with the engine's latch, the
+  panel on `Layer::Keyboard` under the lock and over prompts, floating
+  where it is dragged with its offset in the `keyboard` state domain
+  (rebuilt from the board the same day: choices 10, 12, 13 and 16
+  amended; Findings 11–12), accents hit-tested by the compositor, completions from
+  `/usr/share/dict` until wordfreq's list ships, `text-input-v3` served
+  while the keyboard is shown for the password purpose, the lock's and the
+  greeter's keyboards. 17 headless tests in `tests/osk.rs`. Open: Qt's
+  in-window focus moves (Finding 8) need a content-type hook in the Smithay
+  fork; wordfreq's English list needs downloading and a PKGBUILD line.
+  Next: those two, then the close (decisions, among them the reversal of
+  P1's solid docked panel, ARCHITECTURE's How the on-screen keyboard
+  types, the outcome); the host run is the user's.

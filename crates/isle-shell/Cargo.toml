@@ -18,6 +18,7 @@ freya-embed.workspace = true
 isle-search.workspace = true
 isle-ui.workspace = true
 isle-tokens.workspace = true
+isle-keys.workspace = true
 smithay.workspace = true
 tracing.workspace = true
 

@@ -96,6 +96,7 @@ use wayland_protocols::wp::relative_pointer::zv1::client::{
 };
 use wayland_protocols::wp::commit_timing::v1::client::{wp_commit_timer_v1, wp_commit_timing_manager_v1};
 use wayland_protocols::wp::content_type::v1::client::{wp_content_type_manager_v1, wp_content_type_v1};
+use wayland_protocols::wp::text_input::zv3::client::{zwp_text_input_manager_v3, zwp_text_input_v3};
 use wayland_protocols::wp::color_management::v1::client::{
     wp_color_management_surface_feedback_v1, wp_color_management_surface_v1, wp_color_manager_v1,
     wp_image_description_creator_params_v1, wp_image_description_info_v1, wp_image_description_v1,
@@ -170,6 +171,9 @@ struct Client {
     tags: Option<xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1>,
     inhibits: Option<zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1>,
     idle_inhibits: Option<zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1>,
+    text_inputs: Option<zwp_text_input_manager_v3::ZwpTextInputManagerV3>,
+    /// The text field's purpose, enabled on each `enter`.
+    text_field: Option<(zwp_text_input_v3::ZwpTextInputV3, zwp_text_input_v3::ContentPurpose)>,
     idle_inhibitor: Option<zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1>,
     idle_notifier: Option<ext_idle_notifier_v1::ExtIdleNotifierV1>,
     activation: Option<xdg_activation_v1::XdgActivationV1>,
@@ -1157,6 +1161,18 @@ impl Client {
                 }
             }
             ("keep-open", _) => self.keep_open = true,
+            ("text-field", _) => {
+                use zwp_text_input_v3::ContentPurpose;
+                let purpose = match rest.first() {
+                    Some(&"password") => ContentPurpose::Password,
+                    _ => ContentPurpose::Normal,
+                };
+                if let (Some(manager), Some(seat)) = (&self.text_inputs, &self.seat) {
+                    let field = self.text_field.take().map(|(f, _)| f);
+                    let field = field.unwrap_or_else(|| manager.get_text_input(seat, qh, ()));
+                    self.text_field = Some((field, purpose));
+                }
+            }
             ("idle-inhibit", _) => {
                 if let Some(manager) = &self.idle_inhibits {
                     self.idle_inhibitor =
@@ -1286,6 +1302,32 @@ impl Dispatch<wp_color_management_surface_feedback_v1::WpColorManagementSurfaceF
     }
 }
 
+impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for Client {
+    fn event(
+        state: &mut Self,
+        field: &zwp_text_input_v3::ZwpTextInputV3,
+        event: zwp_text_input_v3::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let zwp_text_input_v3::Event::Enter { .. } = event
+            && let Some((_, purpose)) = state.text_field.as_ref()
+        {
+            use zwp_text_input_v3::ContentHint;
+            let hint = if *purpose == zwp_text_input_v3::ContentPurpose::Password {
+                ContentHint::SensitiveData | ContentHint::HiddenText
+            } else {
+                ContentHint::None
+            };
+            field.enable();
+            field.set_content_type(hint, *purpose);
+            field.commit();
+            say(0, "text-input enter".into());
+        }
+    }
+}
+
 macro_rules! no_events {
     ($($ty:ty),*) => {$(
         impl Dispatch<$ty, ()> for Client {
@@ -1303,6 +1345,7 @@ no_events!(
     wp_commit_timing_manager_v1::WpCommitTimingManagerV1,
     wp_commit_timer_v1::WpCommitTimerV1,
     wp_content_type_manager_v1::WpContentTypeManagerV1,
+    zwp_text_input_manager_v3::ZwpTextInputManagerV3,
     wp_content_type_v1::WpContentTypeV1,
     wp_color_management_surface_v1::WpColorManagementSurfaceV1,
     wp_image_description_creator_params_v1::WpImageDescriptionCreatorParamsV1
@@ -1431,6 +1474,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
                 "zwp_idle_inhibit_manager_v1" => {
                     state.idle_inhibits = Some(registry.bind(name, 1, qh, ()))
                 }
+                "zwp_text_input_manager_v3" => state.text_inputs = Some(registry.bind(name, 1, qh, ())),
                 "ext_idle_notifier_v1" => state.idle_notifier = Some(registry.bind(name, 1, qh, ())),
                 "org_kde_kwin_appmenu_manager" => state.appmenus = Some(registry.bind(name, 2, qh, ())),
                 "gtk_shell1" => state.gtk_shell = Some(registry.bind(name, 5, qh, ())),
@@ -2283,6 +2327,8 @@ fn main() {
         tags: None,
         inhibits: None,
         idle_inhibits: None,
+        text_inputs: None,
+        text_field: None,
         keep_open: false,
         idle_inhibitor: None,
         idle_notifier: None,

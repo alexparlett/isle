@@ -1,5 +1,21 @@
 # Progress
 
+## 2026-12-11 (P20f built)
+
+- The on-screen keyboard works: ⌥⌘F5, Control Centre, Spotlight or
+  Settings › Accessibility show it as a glass panel you drag anywhere,
+  which comes back where you left it, with nothing moving under it; it
+  types into anything with focus without taking focus itself, ⌘ chords
+  included. Over a full-screen window or in Game Mode it turns solid. Holding a letter offers its
+  accents; suggestions follow the word being typed, none in a password
+  field. The lock and the login screen have their own, from a button, when
+  On the lock screen is on.
+- Walked in the VM: found and fixed an accent row that couldn't be chosen
+  or read, the lock's keyboard taking no clicks, and the keyboard not
+  showing at sign-in. Two gaps are open: Qt's second field in a window
+  still shows suggestions for a password, and the ranked word list waits on
+  a download.
+
 ## 2026-12-11 (P20f)
 
 - P20f reviewed against the code: the engine already treats a virtual

@@ -118,6 +118,18 @@ pub struct Keyboard {
     /// Milliseconds a key must be held to count; 0 turns Slow Keys off.
     #[setting(default = 0, range = 0..=2000)]
     pub slow_keys: i32,
+    /// The on-screen keyboard shows at the bottom of a screen.
+    #[setting(default = false)]
+    pub on_screen_keyboard: bool,
+    /// The on-screen keyboard offers words completing the one being typed.
+    #[setting(default = true)]
+    pub word_suggestions: bool,
+    /// The on-screen keyboard has a row of function keys.
+    #[setting(default = false)]
+    pub show_function_keys: bool,
+    /// The lock screen and the greeter offer the on-screen keyboard.
+    #[setting(default = false)]
+    pub keyboard_on_lock_screen: bool,
     /// Cmd shortcuts are sent as each app's own (B21).
     #[setting(default = true)]
     pub translate: bool,

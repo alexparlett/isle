@@ -119,7 +119,7 @@ fn styled(theme: &Theme, size: f32, line: f32, weight: f32, ink: Color, words: S
 
 /// A lock plate: glass at the user's position with no blur pass, since the backdrop is
 /// already soft; solid under Reduce Transparency, edged under Increase Contrast.
-fn plate(theme: &Theme, solid: bool, radius: f32) -> freya::prelude::Rect {
+pub(crate) fn plate(theme: &Theme, solid: bool, radius: f32) -> freya::prelude::Rect {
     let t = &theme.tokens;
     let contrast = theme.appearance.increase_contrast;
     let fill = if solid || theme.appearance.reduce_transparency {
@@ -233,8 +233,10 @@ impl Component for FaceView {
         let column_top = top + date_line + t.space_xs + time_line + t.space_xxxl;
         root = root.child(column(&theme, face, column_top, frame.width, &actions));
 
+        // With the keyboard up, what stands on the foot stands on its top (P20f choice 16).
+        let foot = frame.height - if face.keyboard == Some(true) { face.keyboard_height } else { 0.0 };
         let field_h = t.size_control_large;
-        let field_top = frame.height * 0.8 - field_h / 2.0;
+        let field_top = foot * 0.8 - field_h / 2.0;
         let name_line = t.type_style_title_3_line;
         let name_top = field_top - t.space_m - name_line;
         let picture_top = name_top - t.space_s - t.size_avatar;
@@ -252,9 +254,9 @@ impl Component for FaceView {
                         .opacity(lower)
                         .child(status_line(&theme, &face.line, ink, ink_2)),
                 )
-                .child(power_row(&theme, face, frame.height, lower, &actions))
-                .child(utilities(&theme, face, frame.width, frame.height, lower, &actions))
-                .maybe_child(session_menu(&theme, greeter, frame.height, &actions))
+                .child(power_row(&theme, face, foot, lower, &actions))
+                .child(utilities(&theme, face, frame.width, foot, lower, &actions))
+                .maybe_child(session_menu(&theme, greeter, foot, &actions))
                 .into_element();
         }
         let greeter = face.greeter.as_ref();
@@ -303,16 +305,16 @@ impl Component for FaceView {
                 .child(rect().height(Size::px(t.space_s)))
                 .child(status_line(&theme, &face.line, ink, ink_2)),
         );
-        root.child(power_row(&theme, face, frame.height, lower, &actions))
+        root.child(power_row(&theme, face, foot, lower, &actions))
             .child(utilities(
                 &theme,
                 face,
                 frame.width,
-                frame.height,
+                foot,
                 lower,
                 &actions,
             ))
-            .maybe_child(greeter.and_then(|g| session_menu(&theme, g, frame.height, &actions)))
+            .maybe_child(greeter.and_then(|g| session_menu(&theme, g, foot, &actions)))
             .into_element()
     }
 }
@@ -892,6 +894,24 @@ fn utilities(
                                 .background(colour(t.colour_warn)),
                         )
                 })),
+        );
+    }
+    if let Some(on) = face.keyboard {
+        let actions = actions.clone();
+        row = row.child(
+            plate(theme, face.solid, capsule_h / 2.0)
+                .width(Size::px(capsule_h))
+                .height(Size::px(capsule_h))
+                .maybe(on, |el| el.background(colour(t.colour_fill_strong)))
+                .center()
+                .a11y_focusable(true)
+                .a11y_role(AccessibilityRole::Button)
+                .a11y_alt(if on { "Hide on-screen keyboard" } else { "Show on-screen keyboard" })
+                .on_press(move |e: Event<PressEventData>| {
+                    e.stop_propagation();
+                    send(&actions, LockAction::Keyboard);
+                })
+                .child(Glyph::new("keyboard", t.size_glyph, colour(t.colour_text)).fill(on)),
         );
     }
     if let Some((percent, charging)) = face.battery {

@@ -24,6 +24,8 @@ use crate::state::Isle;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Stage {
     Cursor,
+    /// The on-screen keyboard, over prompts and their scrim.
+    Keyboard,
     Prompt,
     Scrim,
     ShellOverlay,
@@ -157,6 +159,7 @@ impl Isle {
         }
         let from = match layer {
             isle_shell::Layer::Overlay | isle_shell::Layer::Lock => Stage::LayerOverlay,
+            isle_shell::Layer::Keyboard => Stage::Prompt,
             isle_shell::Layer::Prompt => Stage::Scrim,
             isle_shell::Layer::Top => Stage::Windows,
             isle_shell::Layer::Background => return,
@@ -210,7 +213,7 @@ impl Isle {
         if self.lock.locked {
             self.render_locked(output, renderer, cursor, true, push);
         } else {
-            let from = if pointer { Stage::Cursor } else { Stage::Prompt };
+            let from = if pointer { Stage::Cursor } else { Stage::Keyboard };
             self.render_elements_from(renderer, output, cursor, from, CAPTURE_SURFACES, None, true, push);
         }
     }
@@ -301,6 +304,9 @@ impl Isle {
             self.shell
                 .elements_without(output, layer, leave, &mut |e| push(IsleElement::Shell(e)))
         };
+        if from <= Stage::Keyboard {
+            shell(isle_shell::Layer::Keyboard, push);
+        }
         // A prompt and the island over its scrim, the scrim over the rest.
         let prompting = self.scrimmed();
         if from <= Stage::Prompt && prompting {
@@ -446,6 +452,7 @@ impl Isle {
     ) -> bool {
         let from = match layer {
             isle_shell::Layer::Overlay => Stage::LayerOverlay,
+            isle_shell::Layer::Keyboard => Stage::Prompt,
             isle_shell::Layer::Prompt => Stage::Scrim,
             isle_shell::Layer::Top => Stage::Windows,
             isle_shell::Layer::Lock | isle_shell::Layer::Background => return false,

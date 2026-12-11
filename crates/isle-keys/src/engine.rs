@@ -275,7 +275,15 @@ impl Engine {
         } else {
             self.shift_taps = 0;
         }
-        if !self.sticky || role == Role::Level3 {
+        if !self.sticky {
+            return;
+        }
+        self.cycle_latch(role);
+    }
+
+    /// Moves a modifier from free to latched to locked and back to free.
+    fn cycle_latch(&mut self, role: Role) {
+        if role == Role::Level3 || role == Role::Key {
             return;
         }
         match self.latched.iter().position(|l| l.role == role) {
@@ -509,6 +517,17 @@ impl Engine {
             let want = self.desired(ctx);
             self.sync(want, ctx, &mut out);
         }
+        out
+    }
+
+    /// A modifier latched by a click on the on-screen keyboard, whether or not Sticky Keys is
+    /// on: free to latched to locked and back, with the modifiers the client holds after.
+    pub fn latch<A>(&mut self, role: Role, ctx: &Ctx) -> Vec<Out<A>> {
+        let mut out = Vec::new();
+        self.shift_taps = 0;
+        self.cycle_latch(role);
+        let want = self.desired(ctx);
+        self.sync(want, ctx, &mut out);
         out
     }
 
@@ -786,6 +805,35 @@ mod tests {
             f.up(SHIFT);
         }
         assert!(f.engine.take_sticky_toggle());
+    }
+
+    #[test]
+    fn the_on_screen_keyboard_latches_with_sticky_keys_off() {
+        let mut f = Fixture::new();
+        assert_eq!(f.with(|e, ctx| e.latch::<&str>(Role::Shift, ctx)), vec![Press(SHIFT)]);
+        assert_eq!(f.down(C), vec![Press(C)]);
+        assert_eq!(f.up(C), vec![Release(C), Release(SHIFT)], "the latch ends with the key");
+        assert_eq!(f.with(|e, ctx| e.latch::<&str>(Role::Cmd, ctx)), vec![], "Cmd is withheld");
+        assert_eq!(f.down(C), vec![Press(CTRL), Press(C)]);
+        f.up(C);
+        for _ in 0..2 {
+            f.with(|e, ctx| e.latch::<&str>(Role::Option, ctx));
+        }
+        assert_eq!(f.engine.latches().collect::<Vec<_>>(), vec![(Role::Option, true)]);
+        f.with(|e, ctx| e.latch::<&str>(Role::Option, ctx));
+        assert_eq!(f.engine.latches().count(), 0, "a third click frees it");
+    }
+
+    #[test]
+    fn a_latch_from_the_on_screen_keyboard_is_the_one_a_tap_ends() {
+        let mut f = Fixture::new();
+        f.engine.set_sticky(true);
+        f.with(|e, ctx| e.latch::<&str>(Role::Ctrl, ctx));
+        f.with(|e, ctx| e.latch::<&str>(Role::Ctrl, ctx));
+        assert_eq!(f.engine.latches().collect::<Vec<_>>(), vec![(Role::Ctrl, true)]);
+        f.down(CTRL);
+        f.up(CTRL);
+        assert_eq!(f.engine.latches().count(), 0, "a physical tap frees the locked latch");
     }
 
     #[test]

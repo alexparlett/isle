@@ -108,6 +108,7 @@ nothing already shipped; a glyph it lacks is drawn by Isle.
 | `isle-keyboard-slash` | `keyboard` with a slash | shortcuts inhibited (`island.md`) |
 | `isle-equaliser` | three bars | the island's media face, Control Centre's players |
 | `isle-record-screen`, `-window`, `-portion` | the shot glyph with a filled dot at its foot trailing | Capture's modes |
+| `isle-grip` | six dots in two columns, Phosphor's dot size | the on-screen keyboard's grip (P20f) |
 | `isle-trash-full` | `trash` with paper over its rim | Files' sidebar row for a Trash with items in it |
 | Isle's folders | the plain folder and the special folders (Documents, Downloads and so on), one family | Files and its panels |
 

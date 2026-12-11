@@ -34,6 +34,8 @@ pub enum Layer {
     /// A system prompt: over everything a client can show and the shell's overlays, with the
     /// compositor's scrim under it; under the lock.
     Prompt,
+    /// The on-screen keyboard: over prompts and their scrim, under the lock and the idle dim.
+    Keyboard,
     /// The lock's own, drawn only while the session is locked and only by the lock's path.
     Lock,
 }
@@ -123,6 +125,8 @@ pub enum Action {
     Switcher(crate::switcher::SwitcherAction),
     /// From Stage Manager's column.
     Stage(crate::stage::StageAction),
+    /// From the on-screen keyboard.
+    Osk(crate::osk::OskAction),
     /// From Spotlight.
     Spotlight(crate::spotlight::SpotlightAction),
     /// From the widgets dashboard.

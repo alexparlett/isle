@@ -204,6 +204,8 @@ impl State {
             .cloned()
             .unwrap_or_default();
         let (profile, guessed) = match config.profile {
+            // The on-screen keyboard is a Mac keyboard whatever the settings say (P20f choice 2).
+            _ if name == crate::osk::NAME => (Profile::Mac, false),
             KeyboardProfile::Mac => (Profile::Mac, false),
             KeyboardProfile::Pc => (Profile::Pc, false),
             KeyboardProfile::Auto => (hint.unwrap_or_else(|| Profile::guess(name)), true),
@@ -508,7 +510,7 @@ impl State {
         self.key_from_device(id, name, code, key_state, time);
     }
 
-    fn key_from_device(
+    pub(crate) fn key_from_device(
         &mut self,
         id: &str,
         name: &str,
@@ -753,6 +755,10 @@ impl State {
         }
         self.show_latches();
         self.update_bar_option();
+        if id != crate::osk::DEVICE && key_state == KeyState::Pressed {
+            self.isle.osk.word.reset();
+        }
+        self.osk_changed();
     }
 
     /// Sticky Keys' latched modifiers on the island, and the alert sound for one just set.
@@ -778,6 +784,8 @@ impl State {
                 Some(Latch { key, locked })
             })
             .collect();
+        // The open keyboard draws its own latches (P20f choice 19).
+        let latched = if self.isle.osk.output.is_some() { Vec::new() } else { latched };
         if self.isle.island.model.set_latched(latched) {
             self.isle.refresh_island();
         }
@@ -842,7 +850,7 @@ impl State {
     }
 
     /// A held chord whose modifiers are let go is told so: the switcher commits then.
-    fn check_held_chord(&mut self) {
+    pub(crate) fn check_held_chord(&mut self) {
         let Some((id, mut mods)) = self.isle.held_chord else {
             return;
         };
@@ -1051,6 +1059,7 @@ impl State {
         self.emit(released, InputTime::now());
         keyboard.set_focus(self, target, serial);
         self.keys_back_on_focus();
+        self.osk_focus_changed();
         if matches!(self.isle.recording, Some(inject::Recording::Chord(_))) {
             self.cancel_recording();
         }

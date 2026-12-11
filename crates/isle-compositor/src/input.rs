@@ -112,7 +112,7 @@ impl State {
         if !self.isle.lock.locked && !self.picking() {
             self.send_relative_motion(delta, delta_unaccel, time);
         }
-        if !self.isle.lock.locked && !self.pointer_constrained() {
+        if !self.isle.lock.locked && !self.pointer_constrained() && self.isle.osk.drag.is_none() {
             self.top_edge_motion(delta);
             self.hot_corner_motion();
             self.stage_edge_motion();
@@ -124,7 +124,7 @@ impl State {
         self.idle_activity();
         let from = self.isle.seat.get_pointer().unwrap().current_location();
         self.move_pointer(location, time);
-        if !self.isle.lock.locked {
+        if !self.isle.lock.locked && self.isle.osk.drag.is_none() {
             self.top_edge_motion(location - from);
             self.hot_corner_motion();
             self.stage_edge_motion();
@@ -149,6 +149,10 @@ impl State {
             self.isle.queue_pointer_redraw_all();
             return;
         }
+        if self.osk_drag_to(location) {
+            return;
+        }
+        self.osk_pointer(location);
         let under = self.isle.pointer_under(location);
         let pointer = self.isle.seat.get_pointer().unwrap();
         pointer.motion(
@@ -214,6 +218,9 @@ impl State {
                 self.isle.taken_buttons.remove(&button);
             }
             self.pick_button(button, button_state);
+            return;
+        }
+        if self.osk_button(button, button_state) {
             return;
         }
         if !self.isle.lock.locked && self.thumbnail_button(button, button_state) {

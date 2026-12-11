@@ -999,15 +999,18 @@ impl State {
                 })
         };
         const COMMANDS: [&str; 5] = ["sleep", "restart", "shut-down", "dark-mode", "edit-widgets"];
+        let keyboard = if isle.settings.keyboard.on_screen_keyboard { "hide-keyboard" } else { "show-keyboard" };
         let mut action_list: Vec<actions::Action> = actions::catalogue()
             .iter()
-            .filter(|a| COMMANDS.contains(&a.id.as_str()) || crate::binds::built(&a.id))
+            .filter(|a| {
+                COMMANDS.contains(&a.id.as_str()) || a.id == keyboard || crate::binds::built(&a.id)
+            })
             .map(|a| actions::Action {
                 id: a.id.clone(),
                 title: a.title.clone(),
                 glyph: a.glyph,
                 also: a.also.clone(),
-                chord: chord_of(&a.id),
+                chord: chord_of(if a.id == keyboard { "on-screen-keyboard" } else { &a.id }),
             })
             .collect();
         for mode in isle.settings.focus_mode.keys() {
@@ -1177,6 +1180,8 @@ impl State {
                 self.show_all_in_files(query);
             }
             "edit-widgets" => self.toggle_dashboard(None, true, false),
+            "show-keyboard" => self.set_osk_setting(true),
+            "hide-keyboard" => self.set_osk_setting(false),
             "dark-mode" => {
                 let dark = self.isle.shell.theme().appearance.mode == isle_tokens::Mode::Dark;
                 self.isle.write_setting(

@@ -70,6 +70,7 @@ mod mission;
 mod vpn_secrets;
 mod top_edge;
 mod osd;
+pub mod osk;
 mod outputs;
 mod polkit;
 mod processes;
@@ -255,6 +256,7 @@ pub fn run(kind: backend::Kind, greeter: bool) -> Result<(), Box<dyn std::error:
     }
     isle.load_places(&runtime);
     isle.load_pip(&runtime);
+    isle.load_osk(&runtime);
     isle.load_usage(&runtime);
     isle.load_widgets(&runtime);
     isle.load_capture_state(&runtime);

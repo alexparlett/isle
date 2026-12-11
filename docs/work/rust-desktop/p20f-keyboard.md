@@ -1,7 +1,10 @@
 # P20f · On-screen keyboard
 
 Planned 2026-11-05. Reviewed by the user on 2026-12-11: approved with
-four amendments (choices 7, 14, 16 and 20f.5, marked *amended*).
+four amendments (choices 7, 14, 16 and 20f.5, marked *amended*). Amended
+again the same day from the board "Floating on-screen keyboard": choices
+10, 12, 13 and 16 and phase 20f.4, the keyboard floating where the user
+puts it in place of docked over a reserved work area.
 
 macOS's Accessibility Keyboard for Isle: a keyboard drawn at the bottom of
 a screen that the pointer types with, into whatever has focus, without ever
@@ -17,7 +20,7 @@ utilities have no keyboard button.
 What P20f must get right: a click on the keyboard never moves focus, never
 raises a window and never closes the surface being typed into; a key typed
 on it behaves as the same key on the Mac keyboard, chords included; and
-it covers nothing but a full-screen window's foot.
+it stays where the user puts it, reflowing nothing.
 
 ## What it answers to
 
@@ -99,25 +102,32 @@ it covers nothing but a full-screen window's foot.
 
 ### The panel
 
-10. **A shell surface drawn as P1's sheet draws it:** solid, docked full
-    width at the bottom of one screen, the key block centred and capped,
-    the strip, Close and More, the function row when asked for; latched
+10. **A shell surface fitted to its keys:** a glass panel with no border,
+    the panel's radius and shadow, padded so the keys' corners sit
+    concentric; the strip on top with the grip at its leading end, the
+    suggestions, More and Close; the function row when asked for; latched
     forms in the accent with the lock bar; Caps Lock's dot; accessible
-    names per key.
+    names per key. The accent row and More's menu are solid, so glass
+    never sits on glass. The panel is solid over a full-screen window on
+    its screen, under Reduce Transparency and in Game Mode, so no blur
+    runs over a game. *Amended:* was solid and docked full width.
 11. **Above the overlay and a prompt's scrim, under the lock and the idle
     dim.** Its pointer events never move keyboard focus, never raise a
     window, and are never a click outside: Spotlight, a pinned Control
     Centre and a menu chain (P20a's grab) stay open while it types into
     them. The keys stop short of the bottom corners' points.
-12. **It takes the bottom of the work area** on its screen while open:
-    filled and zoned windows resize to the smaller area; a floating window
-    it would cover moves up, shrinking only if it no longer fits, and moves
-    back on close unless it was moved meanwhile. The capture toolbar, the
-    capture thumbnail and PiP sit above it. Over a full-screen window it
-    covers the window's foot and nothing reflows; over a full-screen game
-    likewise, with no transitions.
+12. **It floats, and nothing reflows.** It starts at the bottom centre of
+    its screen, `space-xxl` above the edge, and is dragged by the grip or
+    by any gap between keys. Its offset from there is kept in state
+    (`keyboard.json`), so it comes back where it was after a restart, held
+    inside the screen when screens change. It covers what lies under it,
+    a full-screen window included; over a full-screen game, with no
+    transitions. *Amended:* replaces the work area reserve, the reflow of
+    filled and zoned windows, and floating windows moved up and back.
 13. **One screen:** that of the focused window when it opens, until it is
-    closed or More's Move to {display} moves it.
+    closed, dragged onto another screen, or moved by More's Move to
+    {display}, kept for those who do not drag. *Amended:* the drag
+    between screens.
 14. **Shown is a setting,** `keyboard.on-screen-keyboard`, so it
     comes back after a restart and a sign-in, as macOS's. *Amended:* the
     four keys live in the `keyboard` section beside Sticky Keys and Slow
@@ -142,7 +152,9 @@ it covers nothing but a full-screen window's foot.
     The session's keyboard stays hidden under the lock. *Amended:* the
     lock drops every virtual keyboard's presses today; the on-screen
     keyboard's device is exempt, by its id, or the lock's keyboard could
-    not type the password.
+    not type the password. *Amended again:* the lock's panel is fitted
+    as the session's and fixed at the bottom centre, with no grip: its
+    strip holds Close alone, with no suggestions and no More.
 17. **The greeter reads On the lock screen** from the look the session
     publishes (B141), so a sign-in can be typed with the pointer when the
     keyboard behind the KVM is missing.
@@ -173,8 +185,8 @@ it covers nothing but a full-screen window's foot.
     for an Isle app; a desktop chord from latched ⌘ and Tab; the latch with
     Sticky Keys on and off, shared both ways; no Slow Keys; repeat on a
     held key; nothing focused; a click on the panel keeps focus, Spotlight
-    and a menu chain; the work area reserve, the reflow and the return,
-    full screen covered and not reflowed; the setting across a restart; the
+    and a menu chain; the drag, its kept offset and the clamp, the drag
+    onto another screen, nothing reflowed, solid over full screen; the setting across a restart; the
     lock's keyboard into the field. In `isle-shell`: legends per layout and
     shift level, the globe with one and two layouts, the function row,
     latched forms, accents. Completions: the prefix search, the word
@@ -185,17 +197,16 @@ it covers nothing but a full-screen window's foot.
     the frame rate on the ultrawide with a game behind.
 22. **The VM walk** with real input: typing into Files, a terminal,
     Spotlight and a polkit prompt; ⌘C and ⌘V; ⌘Tab by latching; a menu kept
-    open while typing a letter; a filled window resized and a floating one
-    moved and back; Chromium full screen; the lock's keyboard used to
+    open while typing a letter; the panel dragged, across screens and
+    back after a restart; Chromium full screen; the lock's keyboard used to
     unlock; the greeter's; ⌥⌘F5, Control Centre and Spotlight; the Sticky
     Keys display.
 
 ## The workspace
 
 - `isle-compositor`: `osk.rs` (the device, the latch shared with Sticky
-  Keys, focus kept, the work area reserve and reflow, the setting,
-  `text-input-v3`'s purpose), changes in `keyboard/`, `wm/geometry.rs`
-  (the reserve), `control_edit.rs` (the switch), `spotlight.rs` (the
+  Keys, focus kept, the drag and its kept offset, the setting,
+  `text-input-v3`'s purpose), changes in `keyboard/`, `control_edit.rs` (the switch), `spotlight.rs` (the
   actions), `lock_face.rs` (the lock's keyboard), `greeter_look.rs`.
 - `isle-shell`: `osk/` (the panel, legends, latched forms, accents, the
   strip, More), the lock's plate and button in `lock/surface.rs`, the
@@ -231,9 +242,10 @@ Caps Lock, accents, the strip, Close and More, accessibility. Tests.
 
 ### 20f.4 · Placement
 
-The layer; pointer events that keep focus and are never outside; the work
-area reserve and reflow; full screen and the game; one screen and Move to
-{display}; the hot corners. Tests.
+The layer; pointer events that keep focus and are never outside; the drag,
+its kept offset and the clamp; full screen and the game; one screen, the
+drag between screens and Move to {display}; the hot corners. Tests.
+*Amended:* the drag in place of the work area reserve and reflow.
 
 ### 20f.5 · Completions (cuttable)
 
@@ -283,7 +295,7 @@ driving it (B22). Ranked lists for languages other than English.
   table), P8 (Control Centre's module), P9 (the lock's face and field, the
   prompts), P10 (Spotlight's actions, the paste path), P13 (Settings ›
   Accessibility), P14b (the greeter's published look), P20a (the menu
-  grab that its clicks must not end; PiP above it).
+  grab that its clicks must not end).
 - Feeds P20g (the audit's keyboard line).
 
 ## Done when
@@ -300,7 +312,72 @@ driving it (B22). Ranked lists for languages other than English.
   name.
 - `text-input-v3` served with no input method may make some toolkits wait
   for an input method's reply; the walk watches GTK and Qt fields.
-- A floating window moved up for the keyboard and resized by its app
-  meanwhile may not return exactly.
+- It can cover the line being typed into, and nothing moves it out of the
+  way; the user drags it, as on a Mac.
 - A layout without the letters of a suggestion types none of them; the
   suggestion is offered only when every letter has a key.
+
+## Findings
+
+Built 2026-12-11 in phases 20f.0–20f.9 and walked in the VM.
+
+1. **The lock's exemption holds by construction.** The keyboard calls
+   `key_from_device` with its own device, never the virtual-keyboard path
+   the lock drops presses from, so amendment 2 needed no change to the
+   lock.
+2. **The open motion is a fade.** The surface fades in and out with the
+   shell's `fades()`; no slide was built.
+3. **The lock's keyboard was under its face.** It was registered before the
+   face, which covers the screen and took its clicks; it is registered after
+   it.
+4. **The accent row drew under the number row,** whose legends showed
+   through it. It is on Freya's overlay layer.
+5. **An accent could not be chosen.** Freya sends no enter or leave while
+   the press it began is held, so the row never saw the pointer. The
+   compositor hit-tests the cells itself while the letter's press is held,
+   from `accent_cells`, the geometry the shell draws them from.
+6. **The keyboard did not show at sign-in** with the setting on: settings
+   load before any screen exists. It is shown once screens come, and leaves
+   a screen that goes.
+7. **`text-input-v3` is served only while the session's keyboard is
+   shown,** through the Smithay fork's compositor-as-input-method switch:
+   the global is always offered, but fields enter only then. GTK
+   (zenity) and Qt (a QML `TextField`) fields typed normally from the
+   panel and the physical keyboard, so 20f.5 is not cut.
+8. **Qt's second field keeps its suggestions.** The purpose is read when a
+   field enables `text-input-v3`. Qt moving focus between fields in one
+   window resends the content type without enabling again, and the fork's
+   `TextInputActivation` hook reports only the enable. A password field
+   focused first, GTK's, the lock's, the greeter's and Isle's prompts all
+   show no suggestions. Closing it needs a hook on every committed content
+   type in the fork.
+9. **The ranked list is not shipped yet.** wordfreq's data needs a
+   download; until then English uses `/usr/share/dict` unranked, shorter
+   words first ("ke" offers ken, keg, key).
+10. **Choice 21's bars were not measured.** The VM draws in software; they
+    are the host run's.
+11. **Rebuilt floating** the same day from the board (choices 10, 12, 13
+    and 16 amended): the work area reserve, the refit and the floating
+    windows moved up and back are gone. The panel's origin comes from the
+    compositor in its frame; the drag is the compositor's, from the grip
+    or any gap, following the pointer onto any screen; the offset is the
+    `keyboard` state domain. More's menu goes under the panel when there is
+    no room above it.
+12. **The function row grows the panel upward.** The offset is from the
+    bottom centre, so the panel's foot stays put when the row is shown.
+
+The walk covered: typing into a terminal, Settings' search, Spotlight, a
+GTK entry and password dialog, a Qt field, a polkit prompt and a keyring
+prompt; ⌘A, ⌘C and ⌘V latched from the panel; ⌘Tab by latching, ended by a
+second ⌘; a held letter's accents; a Files context menu kept open while a
+letter moved its selection; Chromium full screen covered and kept at its
+size. After the rebuild: the panel dragged by its grip to the screen's
+edge and held there, typing into a terminal from there, More's menu and
+the function row at the new place, solid over a full-screen terminal, the
+place back after a restart and sign-in, the lock's fitted panel typing
+into the field. The drag onto another screen is covered by a headless test
+(the VM has one screen); the function row
+from More; ⌥⌘F5 both ways; Spotlight's Hide action; the lock's keyboard
+typing into the field; the greeter's keyboard signing in. Control Centre's
+switch and the Sticky Keys display are covered by headless tests. No panic
+or core dump in the journal.

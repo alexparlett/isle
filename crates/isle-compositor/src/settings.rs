@@ -172,6 +172,10 @@ impl State {
 
         if touched("keyboard") {
             self.apply_keyboard_settings();
+            self.apply_osk_setting();
+            if self.isle.lock.locked {
+                self.refresh_lock_face();
+            }
         }
         if touched("widgets.") || touched("widget-source[") || touched("provider[") {
             self.isle.dashboard.running.clear();

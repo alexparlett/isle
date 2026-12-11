@@ -172,6 +172,10 @@ pub static PANES: &[Pane] = &[
             RowDef::new("sticky-keys-shortcut", "Press Shift five times to toggle Sticky Keys").key("keyboard.sticky-keys-shortcut"),
             RowDef::new("sticky-keys-beep", "Beep when a modifier key is set").key("keyboard.sticky-keys-beep"),
             RowDef::new("slow-keys", "Slow Keys").key("keyboard.slow-keys"),
+            RowDef::new("on-screen-keyboard", "On-screen keyboard").key("keyboard.on-screen-keyboard").keywords(&["accessibility keyboard", "virtual keyboard", "osk"]),
+            RowDef::new("word-suggestions", "Word suggestions").key("keyboard.word-suggestions").keywords(&["completions", "predictive"]),
+            RowDef::new("show-function-keys", "Show function keys").key("keyboard.show-function-keys"),
+            RowDef::new("keyboard-on-lock-screen", "On the lock screen").key("keyboard.keyboard-on-lock-screen"),
         ],
         ..pane("accessibility", "Accessibility", "person-arms-spread", Hue::Blue, 2, "Make the screen and keyboard easier to see and use.")
     },

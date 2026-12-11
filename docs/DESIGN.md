@@ -115,7 +115,7 @@ The shell's glass, from clear to tinted along the user's Glass setting,
 default at the clear end, darkened under text only as far as the text needs
 (B58); blur 48, saturation 1.8. Glass is only on the
 shell's floating surfaces (the island's panels, the revealed bar and the
-shell's menus, banners, Spotlight); windows are opaque. Menus and
+shell's menus, banners, Spotlight, the on-screen keyboard); windows are opaque. Menus and
 popovers inside an app's window are the window's raised surface with the
 menu shadow; menus opened from a glass panel are solid, so glass never
 sits on glass. Colour on the island's translucent pill sits in small
@@ -289,8 +289,10 @@ Each surface's look, states and motion, by wave. The full specs are in
   with a crossfade; hot corners show nothing of their own.
 - **Picture in picture and the on-screen keyboard** (`pip.md`,
   `keyboard-osk.md`; the dropdown terminal declined in P20a): PiP
-  undecorated and snapping between corners; the keyboard a solid panel, never glass, so it costs no blur
-  over a game.
+  undecorated and snapping between corners; the keyboard a glass panel
+  fitted to its keys and dragged by a grip, solid over a full-screen
+  window, under Reduce Transparency and in Game Mode, so it costs no
+  blur over a game.
 - **Files** (`files.md`): 1400 by 860 on the app conventions; Icons, List
   and Columns; navigation and view switches instant; Quick Look growing
   from the item; Open and Save panels as sheets; a cut item dimmed and

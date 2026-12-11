@@ -174,7 +174,7 @@ async fn accessibility_switches_write_their_settings() {
     wait_until(|| async { ids(&isle).await == ["accessibility"] }).await;
     isle.panel(serde_json::json!({ "page": "accessibility" }))
         .await;
-    wait_until(|| async { isle.rows().await.len() == 3 }).await;
+    wait_until(|| async { isle.rows().await.len() == 4 }).await;
     isle.panel_settled().await;
     isle.keep_shot("accessibility-page").await;
     isle.panel(serde_json::json!({ "switch": ["accessibility", "reduce-motion", true] }))
@@ -185,6 +185,19 @@ async fn accessibility_switches_write_their_settings() {
     })
     .await;
     wait_until(|| async { isle.module("accessibility").await["state"] == "1 setting on" }).await;
+    isle.panel(serde_json::json!({ "switch": ["accessibility", "on-screen-keyboard", true] }))
+        .await;
+    wait_until(|| async {
+        bool::try_from(settings.get("keyboard.on-screen-keyboard").await.unwrap()).unwrap_or(false)
+    })
+    .await;
+    wait_until(|| async {
+        let osk: serde_json::Value =
+            serde_json::from_str(&isle.test().await.osk().await.unwrap()).unwrap();
+        osk["session"]["open"] == true
+    })
+    .await;
+    wait_until(|| async { isle.module("accessibility").await["state"] == "2 settings on" }).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

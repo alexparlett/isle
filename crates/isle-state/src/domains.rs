@@ -313,3 +313,15 @@ impl Domain for Restore {
     const NAME: &'static str = "restore";
     const VERSION: u32 = 1;
 }
+
+/// The on-screen keyboard's offset from its place at the bottom centre of its screen.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Keyboard {
+    pub x: i32,
+    pub y: i32,
+}
+
+impl Domain for Keyboard {
+    const NAME: &'static str = "keyboard";
+    const VERSION: u32 = 1;
+}

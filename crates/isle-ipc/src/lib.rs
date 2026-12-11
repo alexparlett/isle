@@ -710,6 +710,11 @@ pub mod test {
         fn remove_keyboard(&self, id: &str) -> zbus::Result<()>;
         /// A key from a keyboard `add_keyboard` made.
         fn key_on(&self, id: &str, code: u32, pressed: bool) -> zbus::Result<()>;
+        /// The on-screen keyboards as JSON: where each key is in the global space and what
+        /// the panel shows.
+        fn osk(&self) -> zbus::Result<String>;
+        /// The lock's keyboard button pressed: its keyboard shown or hidden.
+        fn lock_osk(&self, on: bool) -> zbus::Result<()>;
         /// Held chords told of their release so far.
         fn held_releases(&self) -> zbus::Result<u32>;
         /// The switcher while held, as JSON, or `null`.

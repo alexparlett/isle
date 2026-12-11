@@ -2,7 +2,7 @@
 //! and the typed password; these only draw what it hands them.
 
 mod minimal;
-mod surface;
+pub(crate) mod surface;
 
 use std::path::PathBuf;
 
@@ -127,6 +127,10 @@ pub struct Face {
     pub still: bool,
     /// At the greeter: its users, sessions and PAM's question.
     pub greeter: Option<Greeter>,
+    /// The on-screen keyboard's button, when the settings offer it, and whether it shows.
+    pub keyboard: Option<bool>,
+    /// The height the lock's keyboard takes at the screen's foot while it shows.
+    pub keyboard_height: f32,
 }
 
 /// The greeter's part of the face (`p1/surfaces/lock.md`, Greeter).
@@ -194,6 +198,8 @@ pub enum LockAction {
     Next,
     Previous,
     NextLayout,
+    /// The on-screen keyboard's button.
+    Keyboard,
     /// At the greeter: a user chosen from the list, and a session from the menu.
     ChooseUser(usize),
     SessionMenu(bool),

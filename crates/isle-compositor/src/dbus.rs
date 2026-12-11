@@ -1681,6 +1681,17 @@ impl Test {
             .await?)
     }
 
+    /// The on-screen keyboards as JSON: where each key is in the global space and what the
+    /// panel shows.
+    async fn osk(&self) -> fdo::Result<String> {
+        Ok(self.to_loop.call(|state| state.osk_json()).await?)
+    }
+
+    /// The lock's keyboard button pressed: its keyboard shown or hidden.
+    async fn lock_osk(&self, on: bool) -> fdo::Result<()> {
+        Ok(self.to_loop.call(move |state| state.set_lock_osk(on)).await?)
+    }
+
     /// Held chords told of their release so far.
     async fn held_releases(&self) -> fdo::Result<u32> {
         Ok(self.to_loop.call(|state| state.isle.held_releases).await?)

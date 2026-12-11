@@ -218,7 +218,8 @@ fn write(arrangement: &[(String, TileSize)]) -> Vec<String> {
 impl Isle {
     pub fn accessibility_module(&self, size: TileSize) -> Option<Module> {
         let a = &self.settings.appearance;
-        let on = [a.increase_contrast, a.reduce_motion, a.reduce_transparency]
+        let osk = self.settings.keyboard.on_screen_keyboard;
+        let on = [a.increase_contrast, a.reduce_motion, a.reduce_transparency, osk]
             .iter()
             .filter(|on| **on)
             .count();
@@ -250,6 +251,7 @@ impl Isle {
                     "Reduce transparency",
                     a.reduce_transparency,
                 ),
+                switch("on-screen-keyboard", "On-screen keyboard", osk),
             ]),
             pane: "Accessibility".into(),
             plain_head: true,
@@ -372,6 +374,10 @@ impl State {
     }
 
     pub fn accessibility_switch(&mut self, row: &str, on: bool) {
+        if row == "on-screen-keyboard" {
+            self.set_osk_setting(on);
+            return;
+        }
         let key = match row {
             "increase-contrast" => "appearance.increase-contrast",
             "reduce-motion" => "appearance.reduce-motion",

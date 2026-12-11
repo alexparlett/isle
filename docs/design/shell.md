@@ -442,16 +442,16 @@ Open for its packet: none.
 
 macOS's Accessibility Keyboard: an on-screen keyboard for pointer users (D37). It is not driven by a controller (B22).
 
-1. The keyboard never takes focus; it types into the focused window through Isle's injected-key source, which Cmd translation never touches (B21).
+1. The keyboard never takes focus; it is a keyboard device of Isle's own on the Mac profile, so its keys reach whatever holds focus as the Mac keyboard's would, Cmd translation and the desktop's chords included, and its modifiers are Sticky Keys' latch (`p20f-keyboard.md` choice 2).
 2. Keys are pressed with the pointer; word completions are offered.
-3. It reserves space so it covers nothing.
+3. It floats where the user drags it, at the bottom centre of its screen at first, and nothing reflows under it; the place is kept across restarts (`p20f-keyboard.md` choice 12).
 4. It opens from a chord, Control Centre's Accessibility module and the lock screen.
 
 v1 lessons kept
 - D37: a shell surface in the shell's conventions, not a separate keyboard app.
 
-Open for its packet
-- Showing it automatically when a text field takes focus, through text-input-v3, whose reliability per toolkit is unmeasured (`macos-model.md` OPEN).
+Answered in P20f
+- Showing it automatically when a text field takes focus is not built: the user types on physical keyboards and opens this one by hand, so text-input-v3's reliability per toolkit is not measured. text-input-v3 is served only for its content purpose and only while the keyboard is shown, so no word is suggested in a password field (`p20f-keyboard.md` choices 9 and 18).
 
 ## For the design process
 

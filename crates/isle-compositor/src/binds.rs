@@ -57,6 +57,8 @@ pub enum Action {
     Spotlight(Opening),
     /// The widgets dashboard.
     Dashboard,
+    /// The on-screen keyboard shown or hidden.
+    Keyboard,
     CarryWindow(i32),
     /// The kernel's VT keys: Ctrl+Option+F1 to F12.
     SwitchVt(i32),
@@ -153,6 +155,7 @@ fn action_for(id: &'static str) -> Action {
         "apps" => Action::Spotlight(Opening::Apps),
         "emoji" => Action::Spotlight(Opening::Emoji),
         "dashboard" => Action::Dashboard,
+        "on-screen-keyboard" => Action::Keyboard,
         "log-out-now" => Action::Quit,
         "log-out" => Action::LogOut,
         "session-chooser" => Action::SessionChooser,
@@ -464,6 +467,7 @@ impl State {
                 Opening::Emoji => isle_search::Scope::Emoji,
             }),
             Action::Dashboard => self.toggle_dashboard(None, false, false),
+            Action::Keyboard => self.toggle_osk(),
             Action::ShootScreens { copy } => self.shoot_screens(copy),
             Action::Pick { copy } => self.open_pick(crate::freeze::Purpose::Shot { copy }),
             Action::Toolbar { copy } => self.open_toolbar(copy),

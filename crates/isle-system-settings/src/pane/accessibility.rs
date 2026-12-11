@@ -1,4 +1,5 @@
-//! Accessibility: contrast, motion, transparency, text size, Sticky and Slow Keys.
+//! Accessibility: contrast, motion, transparency, text size, Sticky and Slow Keys, and the
+//! on-screen keyboard.
 
 use freya::prelude::*;
 use isle_settings::Value;
@@ -72,6 +73,23 @@ impl Component for Accessibility {
                 .into_element(),
             );
         }
+        let on_screen = vec![
+            r.switch("on-screen-keyboard", "On-screen keyboard", "keyboard.on-screen-keyboard")
+                .description("Type with the pointer on a keyboard at the bottom of the screen.")
+                .into_element(),
+            r.switch("word-suggestions", "Word suggestions", "keyboard.word-suggestions")
+                .into_element(),
+            r.switch("show-function-keys", "Show function keys", "keyboard.show-function-keys")
+                .into_element(),
+            r.switch(
+                "keyboard-on-lock-screen",
+                "On the lock screen",
+                "keyboard.keyboard-on-lock-screen",
+            )
+            .description("The lock screen and the login screen offer the keyboard.")
+            .into_element(),
+        ];
+        keyboard.extend(on_screen);
         rect()
             .width(Size::fill())
             .spacing(20.)

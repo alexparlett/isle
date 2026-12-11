@@ -300,6 +300,7 @@ impl State {
         self.isle.lock.field_focused = true;
         self.isle.lock.face.first_note = self.isle.notifications.next_id;
         self.take_input_back();
+        self.osk_locked(true);
         self.isle.island.model.set_locked(true);
         self.isle.refresh_island();
         self.show_lock_face();
@@ -330,6 +331,7 @@ impl State {
         self.end_auth();
         self.session_unlocked();
         self.hide_lock_face();
+        self.osk_locked(false);
         self.isle.island.model.set_locked(false);
         self.isle.refresh_island();
         let window = self

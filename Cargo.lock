@@ -5070,6 +5070,7 @@ dependencies = [
  "freya-embed",
  "futures-channel",
  "futures-util",
+ "isle-keys",
  "isle-search",
  "isle-tokens",
  "isle-ui",

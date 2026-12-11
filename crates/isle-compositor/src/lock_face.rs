@@ -189,6 +189,8 @@ impl State {
     pub fn hide_lock_face(&mut self) {
         self.isle.shell.close("lock");
         self.isle.shell.close("lock-minimal");
+        self.isle.osk.on_lock = false;
+        self.isle.shell.close("lock-keyboard");
         let face = &mut self.isle.lock.face;
         face.output = None;
         face.minimal_on = false;
@@ -260,6 +262,7 @@ impl State {
                 minimal.set(&output.name(), frame);
             }
         });
+        self.sync_lock_osk();
         self.dispatch_shell();
         self.isle.queue_redraw_all();
     }
@@ -365,6 +368,14 @@ impl State {
             solid: game || theme.appearance.reduce_transparency,
             still: game || theme.appearance.reduce_motion,
             greeter: self.greeter_face(),
+            keyboard: self
+                .isle
+                .settings
+                .keyboard
+                .keyboard_on_lock_screen
+                .then_some(self.isle.osk.on_lock),
+            keyboard_height: isle_shell::osk::panel_size(&theme, self.isle.settings.keyboard.show_function_keys).1
+                + theme.tokens.space_xxl,
         }
     }
 
@@ -551,6 +562,10 @@ impl State {
             LockAction::NextLayout => {
                 self.next_layout();
                 self.refresh_lock_face();
+            }
+            LockAction::Keyboard => {
+                let on = !self.isle.osk.on_lock;
+                self.set_lock_osk(on);
             }
             LockAction::ChooseUser(i) => self.greeter_choose(i),
             LockAction::SessionMenu(open) => self.greeter_session_menu(open),

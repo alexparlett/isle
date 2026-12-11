@@ -323,6 +323,9 @@ pub struct Isle {
     /// A desktop's menu open from Mission Control: its output and place.
     pub desk_menu: Option<(smithay::output::Output, usize)>,
     pub stage_surface: std::rc::Rc<isle_shell::stage::StageSurface>,
+    pub osk: crate::osk::Osk,
+    pub osk_surface: std::rc::Rc<isle_shell::osk::OskSurface>,
+    pub lock_osk_surface: std::rc::Rc<isle_shell::osk::OskSurface>,
     pub stage_reveal: crate::wm::stage::Reveal,
     /// Buttons pressed while Mission Control was open, whose releases are its own too.
     pub mission_buttons: std::collections::HashSet<u32>,
@@ -462,6 +465,7 @@ impl Isle {
         smithay::wayland::fifo::FifoManagerState::new::<State>(&dh);
         smithay::wayland::commit_timing::CommitTimingManagerState::new::<State>(&dh);
         smithay::wayland::content_type::ContentTypeState::new::<State>(&dh);
+        smithay::wayland::text_input::TextInputManagerState::new::<State>(&dh);
         smithay::wayland::pointer_constraints::PointerConstraintsState::new::<State>(&dh);
         smithay::wayland::relative_pointer::RelativePointerManagerState::new::<State>(&dh);
         smithay::wayland::tearing_control::TearingControlState::new::<State>(&dh);
@@ -515,9 +519,14 @@ impl Isle {
         shell.register(mission_front.clone());
         let stage_surface = isle_shell::stage::StageSurface::new();
         shell.register(stage_surface.clone());
+        let osk_surface = isle_shell::osk::OskSurface::session();
+        shell.register(osk_surface.clone());
         let lock = crate::lock::LockState::default();
         shell.register(lock.face.surface.clone());
         shell.register(lock.face.minimal.clone());
+        // Over the face, which covers its screen.
+        let lock_osk_surface = isle_shell::osk::OskSurface::lock();
+        shell.register(lock_osk_surface.clone());
         let prompts = crate::prompts::PromptsState::new();
         shell.register(prompts.surface.clone());
         let session = crate::session_end::SessionState::new();
@@ -717,6 +726,9 @@ impl Isle {
             mission_dirty: Default::default(),
             desk_menu: None,
             stage_surface,
+            osk: Default::default(),
+            osk_surface,
+            lock_osk_surface,
             stage_reveal: Default::default(),
             mission_buttons: Default::default(),
             shortcut_buttons: Default::default(),
@@ -790,6 +802,9 @@ impl Isle {
         // prompt's scrim, the prompt and the island.
         if self.lock.locked {
             return shell_at(isle_shell::Layer::Lock);
+        }
+        if let Some(keyboard) = shell_at(isle_shell::Layer::Keyboard) {
+            return Some(keyboard);
         }
         if self.scrimmed() {
             return shell_at(isle_shell::Layer::Prompt)
@@ -1098,6 +1113,7 @@ impl State {
                 isle_shell::Action::Menu(event) => self.window_menu_event(event),
                 isle_shell::Action::Switcher(action) => self.switcher_pointer(action),
                 isle_shell::Action::Stage(action) => self.stage_action(action),
+                isle_shell::Action::Osk(action) => self.osk_action(action),
                 isle_shell::Action::Banner(action) => self.banner_action(action),
                 isle_shell::Action::Lock(action) => self.lock_action(action),
                 isle_shell::Action::Prompt(action) => self.prompt_action(action),

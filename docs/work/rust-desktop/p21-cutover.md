@@ -171,3 +171,23 @@ and tests pass from `main`; the user has the host checklist.
   and greps catch a miss before `main` moves.
 - **Memories and habits built on v1** (the `qs` restart, the dev sync).
   The close prunes the agent's own notes that describe v1.
+
+## Findings
+
+Built 2026-12-11 in phases 21.0–21.3.
+
+1. **`tools/pkexec-as-sudo/`** was v1's too, a `sudo` shim for hyprpm
+   (v1 D79) the survey missed; removed with the rest.
+2. **The workspace's release build fails on `isle-record`** against the
+   host's ffmpeg 9.1 headers (bindgen: `CUarray` unknown in
+   `hwcontext_cuda.h`). It fails the same before P21 and touches nothing
+   removed; the proof builds and tests with `--exclude isle-record`. The
+   package builds `isle-record` too, so a host package build hits it until
+   `ffmpeg-sys-next` or the headers move.
+3. **What the removed paths leave** in the live docs is the design
+   documents' tables of what v1 had and where it went, which keep v1's
+   names on purpose, and the greeter's runtime directory
+   `/var/lib/isle/greeter/`.
+4. **`B101`'s "Beside v1"** in ARCHITECTURE still holds while Hyprland is
+   installed: the greeter lists it and xremap's condition keeps it out of
+   Isle. It goes if the user removes Hyprland (choice 13).

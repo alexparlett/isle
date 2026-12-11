@@ -132,8 +132,8 @@ Every Isle app follows these rules.
     change asks once, in the desktop's polkit dialog (B12); never a terminal, never sudo.
 26. Token changes apply live: the accent, text scale, high contrast, reduced motion and Game Mode's
     zero motion re-render every open window without a restart (B10; inventory §9, §10).
-27. v1's preferences, window places and launch counts are imported once (B27); nothing reads v1's
-    files after that. Notification and clipboard history are not imported.
+27. Nothing of v1's is imported or read: preferences, window places, launch counts and histories
+    start in Isle (B27, revised at cut-over).
 
 **Access and build**
 

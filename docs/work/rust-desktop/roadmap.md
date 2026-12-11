@@ -7,8 +7,9 @@ PRD and phases, by its own run of feature-plan when it starts, against the
 code as it is then. Intent: `docs/design/` (compositor, shell, gaming,
 apps, platform). Decisions: `docs/DECISIONS.md` (B1–B91).
 
-Everything happens on `feature/rust-desktop` (B16); v1 stays the daily
-desktop on `main` until milestone M2.
+Everything up to cut-over happened on `feature/rust-desktop` (B16); P21
+moved `main` to it and removed v1, whose last state is the `v1` tag. Later
+packets each go on a branch of their own off `main`.
 
 ## Before the first packet
 
@@ -400,15 +401,8 @@ shell.md Control Centre.
 
 ## Milestone M2: Isle replaces v1 on the host
 
-**P14c · The switch.** Split from P14b at the user's choice (2026-11-01).
-The one-time import of v1's preferences, window places and launch counts
-(B27). Theming installed apps from tokens as P1's `system/theming.md` maps
-them (`session-2026.md` §7 and §8), with Qt apps reaching Isle's file
-panels (§6). The rest of `isle setup`: keyring and fingerprint PAM lines,
-autologin, groups, the bootstrap command. Scan-out of a second GPU's connectors (moved from
-P2; §2), if a screen is on the iGPU by then. v1's user units disabled. Ends
-with the host booting into the new Isle. Intent: platform.md,
-compositor.md.
+Reached before P21 was planned: the host had been signing in to Isle daily
+for weeks, P14c's switch unbuilt. P21 made it so in the repository.
 
 **P14d · Updates.** Split from P14c at the user's word (2026-11-12). Done
 2026-12-03: `p14d-updates.md`, B176–B178, revised by B149 and B150. The check on the compositor's
@@ -437,6 +431,16 @@ branch; `CLAUDE.md`, the README and the docs about the new Isle alone,
 pointing at the tag for v1's record; the host's leftovers a checklist.
 
 ## After cut-over
+
+**P14c · The rest of setup.** Split from P14b at the user's choice
+(2026-11-01); moved after cut-over and trimmed by P21 (2026-12-11), the
+switch having happened without it and the v1 import dropped (B27
+revised). Theming installed apps from tokens as P1's `system/theming.md`
+maps them (`session-2026.md` §7 and §8), with Qt apps reaching Isle's file
+panels (§6). The rest of `isle setup`: keyring and fingerprint PAM lines,
+autologin, groups, the bootstrap command. Scan-out of a second GPU's
+connectors (moved from P2; §2), if a screen is on the iGPU by then.
+Intent: platform.md, compositor.md.
 
 **Trackpad.** Started when a trackpad is used; from P16 at its review.
 libinput's swipe, pinch and hold events claimed or forwarded through

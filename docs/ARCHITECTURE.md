@@ -1424,9 +1424,6 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
 | session log | `~/.local/state/isle/logs/session.log`, `.old`; the user journal as `isle-compositor` | this session's and the last | the supervisor | no |
 | setup record | `/var/lib/isle/setup.json`, `~/.local/state/isle/setup.json` | what `isle setup` changed, for `--undo` (B103) | `isle setup` | no |
 
-v1's preferences, window places and launch counts are imported once, on
-the first start that finds them (B27).
-
 ## Delivery
 
 A PKGBUILD in this repository builds Isle from git; it is installed with
@@ -1471,9 +1468,8 @@ How Isle is installed.
 
 ## Repository
 
-Built on `feature/rust-desktop` in this repository (B16), beside Isle v1,
-which stays the daily desktop on `main` until the new one replaces it
-(roadmap milestone M2) and is removed at cut-over. The Cargo workspace
+Isle v1 (Hyprland and Quickshell) was removed at cut-over (B16); its last
+state is the `v1` tag. The Cargo workspace
 is at the root: `crates/` holds `isle-compositor`, `isle-session`, `isle-cli`
 (the `isle` command), `isle-ipc`, `isle-settings` with its derive,
 `isle-state`, `isle-bus` (what the service crates share: the buses, a daemon's name

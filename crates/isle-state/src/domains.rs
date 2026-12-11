@@ -18,17 +18,6 @@ impl Domain for Crashes {
     const VERSION: u32 = 1;
 }
 
-/// Whether v1's preferences have been imported (B27); P14 does the import.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Import {
-    /// Unix seconds of the import, if it has run.
-    pub v1_imported_at: Option<u64>,
-}
-
-impl Domain for Import {
-    const NAME: &'static str = "import";
-    const VERSION: u32 = 1;
-}
 
 /// What `isle setup` changed, by step, so `--undo` reverses only its own edits.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

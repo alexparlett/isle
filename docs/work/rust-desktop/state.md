@@ -1072,5 +1072,11 @@
   merge base); the v1 import (B27) dropped, P14c trimmed to theming, PAM
   and a second GPU; a branch per packet after cut-over; pushes, remote
   branch deletions and the host checklist at the user's word. Approved
-  as planned the same day. Next: the build, 21.0–21.3, then the move and
-  close (21.4) at the user's word.
+  as planned the same day. Built 21.0–21.3 the same day (the sheet's
+  Findings): `v1` tagged on `main`'s tip, v1's 323 files removed, the
+  import domain gone with B27 revised, `CLAUDE.md`, README, ARCHITECTURE,
+  DESIGN and the roadmap about the new Isle alone, P14c moved after
+  cut-over; the VM signs in from the checkout. `isle-record` fails to build
+  against the host's ffmpeg 9.1 headers, before and after P21. Next: 21.4
+  at the user's word (`main` fast-forwarded, pushes, branch deletions,
+  the host checklist).

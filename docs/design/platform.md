@@ -89,10 +89,8 @@ running on the last good settings.
 9. Each app's preferences, Isle's own apps included, are that app's section
    of `settings.kdl`, set through the same interface and rules. No app
    writes a preferences file of its own (B27).
-10. The first start that finds v1's `prefs.json` imports it once:
-    preferences into `settings.kdl`, its window places and launch counts
-    into state. A marker in state records the import, and no later start
-    repeats it. Notification and clipboard history are not imported (B27).
+10. Nothing of v1's is imported: preferences, window places and launch
+    counts start in Isle (B27, revised at cut-over).
 
 **v1 lessons kept.** D35: nothing writes settings before they have loaded.
 D86: a file replaced by rename defeats a watch on its inode. D58: anything

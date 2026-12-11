@@ -3,8 +3,8 @@
 The record of why Isle is built the way it is. Entries are numbered B1
 onwards, the numbers they were locked under in the rust-desktop program's
 brainstorm (`docs/work/rust-desktop/brainstorm.md` while that program is
-open). Isle v1's decisions (Hyprland and Quickshell, D1 to D91) stay on
-`main` in `docs/DECISIONS.md` and are cited as "v1 D55"; their lessons are
+open). Isle v1's decisions (Hyprland and Quickshell, D1 to D91) are at
+the `v1` tag in `docs/DECISIONS.md` and are cited as "v1 D55"; their lessons are
 carried as requirements in `docs/design/`. Evidence for these entries is in
 `docs/research/rust-desktop/`.
 
@@ -24,7 +24,7 @@ replaces the first answer, "clean slate", given before the north star was
 stated.
 
 **B3 · Fresh visual design.** v1's look (DESIGN.md, docs/canvas) is not
-carried over; both are on `main` for reference.
+carried over; both are at the `v1` tag for reference.
 
 **B4 · Docs as a feature-plan program.** Evidence in `docs/research/`,
 intent docs in `docs/design/`, brainstorm and roadmap in
@@ -182,7 +182,8 @@ large build for an uncertain need), built-in only (loses the registry).
 **B16 · Built in this repository on `feature/rust-desktop`.** The Rust
 workspace grows here beside v1, which stays the daily desktop on `main`
 until the new one reaches parity; v1's tree is removed when it does.
-Rejected: a new repository.
+Rejected: a new repository. *Done in P21:* v1's tree removed, its last
+state tagged `v1`, and `main` moved to this branch.
 
 **B17 · North star: a macOS-style desktop on Arch (CachyOS).** Where a
 choice is open, the answer is the one a Mac user expects, built for this
@@ -329,9 +330,10 @@ by default".
 **B27 · Settings in practice.** App preferences are per-app sections of
 `settings.kdl`, written through the compositor (B10's one writer). A write
 that arrives while `settings.kdl` does not parse is refused with a pointer
-to the parse error, so a hand edit is never overwritten. v1's prefs,
-window places and launch counts are imported once; notification and
-clipboard history are not.
+to the parse error, so a hand edit is never overwritten. *Revised in
+P21:* v1's prefs, window places and launch counts are not imported. The
+user had lived on the new Isle for weeks before the cut-over, so an import
+would only overwrite choices made since.
 
 **B28 · Roles and protocols, completed.** A Bluetooth pairing agent
 (`org.bluez.Agent1`) joins B12's roles. `ext-session-lock` is not served:

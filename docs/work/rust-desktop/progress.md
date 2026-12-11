@@ -1,5 +1,14 @@
 # Progress
 
+## 2026-12-11 (P21 built)
+
+- v1 is out of the repository: its shell, Hyprland config and plugins,
+  greeter, theme renderer and install tools are gone, kept under the `v1`
+  tag. The README and the project notes describe the new Isle alone, and
+  the import of v1's settings is dropped since there is nothing left to
+  bring over. Everything still builds and the VM signs in. `main` moves
+  when you say.
+
 ## 2026-12-11 (P21 planned)
 
 - The cut-over is planned: v1 leaves the repository, its last state kept

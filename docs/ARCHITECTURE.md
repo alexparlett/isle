@@ -338,8 +338,10 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
 - **Words and secrets** (B204). `isle_keys::words` completes the word
   under way, which the compositor keeps from the panel's own keys. While
   the keyboard shows, the seat serves `text-input-v3` as its own input
-  method; a field's content purpose arrives through `TextInputActivation`
-  on enable, and a password's turns suggestions off.
+  method; a field's content purpose arrives through `TextInputActivation`,
+  on enable or on a later commit that changes it (`content_type_changed`,
+  as Qt sends a focus move between its own fields), and a password's
+  turns suggestions off.
 
 ## How a text field edits
 

@@ -358,6 +358,39 @@ async fn a_password_field_gets_no_suggestions() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_field_turned_password_without_enabling_again_gets_no_suggestions() {
+    let mut isle = Isle::start_env(
+        "osk-switch",
+        "",
+        |dir| {
+            std::fs::create_dir_all(dir.join("words")).unwrap();
+            std::fs::write(dir.join("words/en.txt"), "the\nkey\nkeyboard\nkeep\n").unwrap();
+        },
+        |dir| vec![("ISLE_WORDS_DIR".into(), dir.join("words").to_string_lossy().into_owned())],
+    )
+    .await;
+    let client = isle.client("isle.test.Osk", "3366ff");
+    client.wait_for("keyboard-enter").await;
+    client.send("text-field normal");
+    show(&isle).await;
+    client.wait_for("text-input enter").await;
+    click_char(&isle, 37).await;
+    wait_until(|| async { osk(&isle).await["session"]["suggestions"][1] == "key" }).await;
+    // Qt moves focus to a password field in the same window with no new enable.
+    client.send("text-field-switch password");
+    client.wait_for("text-input switched").await;
+    wait_until(|| async { osk(&isle).await["session"]["suggestions"].as_array().unwrap().is_empty() })
+        .await;
+    click_char(&isle, 37).await;
+    wait_until(|| async { osk(&isle).await["session"]["word"] == "k" }).await;
+    assert!(osk(&isle).await["session"]["suggestions"].as_array().unwrap().is_empty());
+    client.send("text-field-switch normal");
+    wait_until(|| async { client.lines_with("text-input switched").len() >= 2 }).await;
+    click_char(&isle, 37).await;
+    wait_until(|| async { osk(&isle).await["session"]["suggestions"][1] == "key" }).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn command_reaches_an_isle_app_as_super() {
     let mut isle = Isle::start("osk-own-app").await;
     let client = isle.client("io.github.alexparlett.Isle.Test", "3366ff");

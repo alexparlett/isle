@@ -63,6 +63,10 @@ impl smithay::wayland::text_input::TextInputActivation for State {
     fn deactivated(&mut self) {
         self.osk_field(None);
     }
+
+    fn content_type_changed(&mut self, hint: ContentHint, purpose: ContentPurpose) {
+        self.osk_field(Some((hint, purpose)));
+    }
 }
 
 impl crate::state::Isle {

@@ -48,7 +48,11 @@
 //! `preferred target MIN MAX`, `preferred done`, and later `preferred changed`); the colour
 //! manager's advertisements print as `cm feature N`, `cm tf N`, `cm primaries N`, `cm done`,
 //! `drag-on-press` (the next press starts a drag of text with a magenta icon; drags print
-//! `dnd enter`, `dnd drop`, and to the source `dnd finished` or `dnd cancelled`), `quit`. A
+//! `dnd enter`, `dnd drop`, and to the source `dnd finished` or `dnd cancelled`),
+//! `text-field password|normal` (a text-input-v3 field, enabled with that purpose on each
+//! `enter`, printing `text-input enter`), `text-field-switch password|normal` (the enabled
+//! field's purpose changed by a commit with no enable, as Qt's focus moving between fields
+//! sends it, printing `text-input switched`), `quit`. A
 //! close of any other window destroys it.
 //!
 //! Keys print as `key CODE pressed`, then `sym NAME pressed` from the keymap the client was
@@ -1171,6 +1175,22 @@ impl Client {
                     let field = self.text_field.take().map(|(f, _)| f);
                     let field = field.unwrap_or_else(|| manager.get_text_input(seat, qh, ()));
                     self.text_field = Some((field, purpose));
+                }
+            }
+            ("text-field-switch", _) => {
+                use zwp_text_input_v3::{ContentHint, ContentPurpose};
+                let (hint, purpose) = match rest.first() {
+                    Some(&"password") => (
+                        ContentHint::SensitiveData | ContentHint::HiddenText,
+                        ContentPurpose::Password,
+                    ),
+                    _ => (ContentHint::None, ContentPurpose::Normal),
+                };
+                if let Some((field, kept)) = self.text_field.as_mut() {
+                    *kept = purpose;
+                    field.set_content_type(hint, purpose);
+                    field.commit();
+                    say(index, "text-input switched".into());
                 }
             }
             ("idle-inhibit", _) => {

@@ -1096,4 +1096,11 @@
   `data/words/en.txt`, 50,000 words by rank, cut by `tools/words.py` from
   the wordfreq 3.1.1 wheel with `en-excluded.txt`'s swearing and slurs out
   at the user's word (B204 updated); its credit and CC BY-SA 4.0 in the
-  package. Open from P20f: the fork's content-type hook alone.
+  package.
+- P20f's last open item done (2026-12-11, `osk/content-type-hook`): the
+  Smithay fork's `TextInputActivation::content_type_changed` runs when the
+  active text input commits a content type with no new enable, as Qt's
+  focus moving between its own fields does (alexparlett/smithay#9 into
+  `isle`, pinned at its merge, `11f49a76`); the compositor reads it as it reads an
+  enable. A headless test switches a field to a password that way; it
+  times out without the hook. Nothing is open from P20f.

@@ -399,8 +399,8 @@ on-screen keyboard types. Differences from the plan:
 - **Accents are hit-tested by the compositor** (Finding 5).
 - **`text-input-v3` is served only while the keyboard shows** (Finding 7).
 
-Left open, small and outside the host run: the ranked list (Finding 9)
-shipped after the close, on 2026-12-11, with swearing and slurs left out
-(B204); Qt's second
-field in one window keeps its suggestions until the Smithay fork reports
-every committed content type (Finding 8).
+Left open at the close, both done after it on 2026-12-11: the ranked list
+(Finding 9) ships, with swearing and slurs left out (B204); Qt's second
+field (Finding 8) is caught by the fork's `content_type_changed` hook,
+which runs for a content type committed with no new enable
+(alexparlett/smithay#9).

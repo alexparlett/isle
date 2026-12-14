@@ -624,6 +624,7 @@ impl Isle {
             "notice": u.check.as_ref().and_then(|c| c.notice.as_ref()),
             "notice_failed": u.check.as_ref().is_some_and(|c| c.notice_failed),
             "held": u.check.as_ref().map(|c| &c.held),
+            "isle_unchecked": u.check.as_ref().and_then(|c| c.isle_unchecked.as_ref()),
             "checking": u.checking,
             "check_error": u.check_error,
             "progress": u.progress,

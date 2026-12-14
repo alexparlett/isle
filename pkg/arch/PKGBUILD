@@ -50,7 +50,7 @@ options=(!lto !strip !debug)
 _skia_tag=0.105.0-beta.5
 _skia_soft=skia-binaries-6a7e5d76555788b351d5-x86_64-unknown-linux-gnu-jpegd-jpege-svg-textlayout-webpd-webpe.tar.gz
 source=(
-  "isle::${ISLE_SOURCE:-git+https://github.com/alexparlett/isle.git#branch=feature/rust-desktop}"
+  "isle::${ISLE_SOURCE:-git+https://github.com/alexparlett/isle.git#branch=main}"
   "$_skia_soft::https://github.com/marc2332/rust-skia/releases/download/$_skia_tag/$_skia_soft"
 )
 noextract=("$_skia_soft")

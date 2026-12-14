@@ -10,7 +10,7 @@ fn pkgbuild() -> String {
     std::fs::read_to_string(root().join("pkg/arch/PKGBUILD")).unwrap()
 }
 
-/// Every tree path `package()` installs from.
+/// Every tree path `package()` installs from: a file, or a folder it installs all of.
 fn installed_from() -> Vec<String> {
     let text = pkgbuild();
     let body = text.split("package() {").nth(1).unwrap();
@@ -24,7 +24,10 @@ fn installed_from() -> Vec<String> {
 fn every_file_the_package_installs_is_in_the_tree() {
     let from = installed_from();
     assert!(from.len() > 5, "{from:?}");
-    let missing: Vec<&String> = from.iter().filter(|p| !root().join(p).is_file()).collect();
+    let missing: Vec<&String> = from
+        .iter()
+        .filter(|p| !root().join(p).is_file() && !root().join(p).is_dir())
+        .collect();
     assert!(
         missing.is_empty(),
         "the PKGBUILD installs what the tree lacks: {missing:?}"

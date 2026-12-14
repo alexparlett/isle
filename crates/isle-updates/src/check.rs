@@ -43,6 +43,9 @@ pub struct Check {
     /// Updates `IgnorePkg` holds back, which no run installs (B196).
     #[serde(default)]
     pub held: Vec<Pending>,
+    /// Why Isle's own commit could not be compared, when the rest was checked.
+    #[serde(default)]
+    pub isle_unchecked: Option<String>,
 }
 
 /// What a run updates: the repositories, Isle's own build, or both in one run, for Software
@@ -525,10 +528,13 @@ pub async fn check(tools: &Tools, now: u64) -> Result<Check, CheckError> {
         }
     }
     // Only paru can build Isle, so without it Isle's commit is not looked at.
-    if tools.paru.is_some()
-        && let Some(isle) = isle_update(&root).await?
-    {
-        pending.push(isle);
+    let mut isle_unchecked = None;
+    if tools.paru.is_some() {
+        match isle_update(&root).await? {
+            Isle::Newer(isle) => pending.push(isle),
+            Isle::Current => {}
+            Isle::Unchecked(why) => isle_unchecked = Some(why),
+        }
     }
     if let Some(flatpak) = tools.flatpak.as_deref().and_then(|p| p.to_str()) {
         pending.extend(flathub_updates(flatpak).await?);
@@ -577,6 +583,7 @@ pub async fn check(tools: &Tools, now: u64) -> Result<Check, CheckError> {
         notice,
         notice_failed,
         held,
+        isle_unchecked,
     })
 }
 
@@ -695,15 +702,22 @@ pub fn isle_source() -> Option<(String, Option<String>)> {
     pkgbuild_source(&pkgbuild)
 }
 
-async fn isle_update(root: &Path) -> Result<Option<Pending>, CheckError> {
+/// What Isle's own check found.
+enum Isle {
+    Current,
+    Newer(Pending),
+    Unchecked(String),
+}
+
+async fn isle_update(root: &Path) -> Result<Isle, CheckError> {
     let Some(installed) = installed_version(root, ISLE_PACKAGE) else {
-        return Ok(None);
+        return Ok(Isle::Current);
     };
     let Some(built) = version_commit(&installed) else {
-        return Ok(None);
+        return Ok(Isle::Current);
     };
     let Some((url, branch)) = isle_source() else {
-        return Ok(None);
+        return Ok(Isle::Current);
     };
     let refspec = branch
         .as_deref()
@@ -714,12 +728,15 @@ async fn isle_update(root: &Path) -> Result<Option<Pending>, CheckError> {
     }
     let Some(remote) = parse_ls_remote(&String::from_utf8_lossy(&out.stdout), branch.as_deref())
     else {
-        return Ok(None);
+        return Ok(Isle::Unchecked(match &branch {
+            Some(b) => format!("Isle's branch, {b}, is no longer on {url}."),
+            None => format!("{url} has no commits."),
+        }));
     };
     if remote.starts_with(built) {
-        return Ok(None);
+        return Ok(Isle::Current);
     }
-    Ok(Some(Pending {
+    Ok(Isle::Newer(Pending {
         name: ISLE_PACKAGE.into(),
         from: installed,
         to: remote[..12.min(remote.len())].to_string(),
@@ -854,7 +871,7 @@ mod tests {
     fn isle_s_source_and_commit() {
         let (url, branch) = pkgbuild_source(PKGBUILD).unwrap();
         assert_eq!(url, "https://github.com/alexparlett/isle.git");
-        assert_eq!(branch.as_deref(), Some("feature/rust-desktop"));
+        assert_eq!(branch.as_deref(), Some("main"));
         assert_eq!(version_commit("r725.g0f8209c46951-1"), Some("0f8209c46951"));
         assert_eq!(version_commit("1.0-1"), None);
     }

@@ -676,8 +676,9 @@ The system updates from Store and Isle from Settings › Software Update
 
 1. Updates are checked half a minute after login, hourly and after waking,
    against a temporary copy of the sync database.
-   A new commit on Isle's git source counts as an update to Isle (B29).
-   The AUR is checked for Store; Software Update builds nothing from it.
+   A new commit on Isle's git source counts as an update to Isle (B29);
+   its branch is `main`, and a branch gone from the source is said, not
+   taken for Isle being up to date. The AUR is checked for Store; Software Update builds nothing from it.
 2. An update is `pacman -Syu` through pkexec. With Isle's commit waiting,
    paru runs the same upgrade in repository and PKGBUILD mode, building
    Isle's package as the user and handing pacman to pkexec. Isle has no

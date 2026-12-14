@@ -199,25 +199,21 @@ impl Card {
                 ],
                 ..base
             },
-            _ => Card {
-                glyph: "check",
-                tone: if s["check_error"].is_string() {
-                    Tone::Plain
-                } else {
-                    Tone::Good
-                },
-                title: if s["check_error"].is_string() {
-                    "Couldn't check for updates".into()
-                } else {
-                    "Isle is up to date".into()
-                },
-                sub: s["check_error"]
-                    .as_str()
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| checked(s)),
-                buttons: vec![button("Check Now", Some(Act::CheckUpdates), false)],
-                ..base
-            },
+            _ => {
+                let why = s["check_error"].as_str().or(s["isle_unchecked"].as_str());
+                Card {
+                    glyph: "check",
+                    tone: if why.is_some() { Tone::Plain } else { Tone::Good },
+                    title: match (s["check_error"].is_string(), why) {
+                        (true, _) => "Couldn't check for updates".into(),
+                        (false, Some(_)) => "Couldn't check Isle for updates".into(),
+                        (false, None) => "Isle is up to date".into(),
+                    },
+                    sub: why.map(str::to_owned).unwrap_or_else(|| checked(s)),
+                    buttons: vec![button("Check Now", Some(Act::CheckUpdates), false)],
+                    ..base
+                }
+            }
         }
     }
 }
@@ -533,6 +529,11 @@ mod tests {
             r#"{"pending":[{"name":"glibc","from":"1","to":"2","source":"Repositories"}],"checked_at":0,"restart":[]}"#,
         ));
         assert_eq!(system_only[0].title, "Isle is up to date");
+        let gone = cards(&status(
+            r#"{"pending":[],"checked_at":0,"restart":[],"isle_unchecked":"Isle's branch, main, is no longer on https://example.org/isle.git."}"#,
+        ));
+        assert_eq!(gone[0].title, "Couldn't check Isle for updates");
+        assert_eq!(gone[0].sub, "Isle's branch, main, is no longer on https://example.org/isle.git.");
         let running = cards(&status(
             r#"{"progress":{"part":"isle","state":"Running","done":1,"total":2,"phase":"Building isle-git","lines":[],"started_at":0},"can_stop":false,
                 "pending":[{"name":"isle-git","from":"r1.gabc-1","to":"def","source":"Isle"}],"restart":[]}"#,

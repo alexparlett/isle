@@ -240,6 +240,38 @@ async fn a_check_lists_each_source_and_the_menu_counts_them() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn isle_s_branch_gone_says_so_and_the_rest_is_still_checked() {
+    let isle = start("updates-branch-gone", false).await;
+    let renamed = std::process::Command::new("git")
+        .args(["branch", "-m", "main", "elsewhere"])
+        .current_dir(isle.dir.join("isle-src"))
+        .status()
+        .unwrap();
+    assert!(renamed.success());
+    UpdatesProxy::new(&isle.bus)
+        .await
+        .unwrap()
+        .check()
+        .await
+        .unwrap();
+    let s = status(&isle).await;
+    let sources: Vec<&str> = s["pending"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["source"].as_str().unwrap())
+        .collect();
+    assert_eq!(sources, ["Repositories", "Repositories", "Aur"], "{s}");
+    assert!(s["check_error"].is_null(), "{s}");
+    assert!(
+        s["isle_unchecked"]
+            .as_str()
+            .is_some_and(|w| w.starts_with("Isle's branch, main, is no longer on")),
+        "{s}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn with_isle_up_to_date_the_run_is_pacman_alone() {
     let isle = start("updates-pacman", false).await;
     assert_eq!(install(&isle, "ok").await, "");

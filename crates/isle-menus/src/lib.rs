@@ -160,6 +160,11 @@ pub fn strip_mnemonic(label: &str) -> String {
     out
 }
 
+/// A label as DBusMenu carries it, its underscores doubled so none reads as a mnemonic.
+pub fn escape_mnemonic(label: &str) -> String {
+    label.replace('_', "__")
+}
+
 /// A call into an app, given up after [`LIMIT`].
 pub async fn limited<T>(
     call: impl std::future::Future<Output = zbus::Result<T>>,
@@ -179,5 +184,12 @@ mod tests {
         assert_eq!(strip_mnemonic("_File"), "File");
         assert_eq!(strip_mnemonic("Save _As…"), "Save As…");
         assert_eq!(strip_mnemonic("snake__case"), "snake_case");
+    }
+
+    #[test]
+    fn an_escaped_label_strips_back_to_itself() {
+        for label in ["Cairn-1.1-x86_64.AppImage", "_lead", "trail_", "a__b", "plain"] {
+            assert_eq!(strip_mnemonic(&escape_mnemonic(label)), label);
+        }
     }
 }

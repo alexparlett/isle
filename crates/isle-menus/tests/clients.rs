@@ -356,3 +356,29 @@ async fn an_empty_menu_an_app_exports_reads_back_with_its_role() {
     assert_eq!(tree.menus.len(), 1);
     assert_eq!(tree.menus[0].role.as_deref(), Some("help"));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_apps_labels_read_back_with_their_underscores() {
+    use isle_menus::export::{Entry, MenuBar, MenuItem};
+
+    let bus = Bus::start();
+    let app = bus.connect().await;
+    let top = vec![MenuItem {
+        children: vec![
+            Entry::Section("snake_case".into()),
+            Entry::Item(MenuItem::new(10, "Compress “Cairn-1.1-x86_64.AppImage”")),
+        ],
+        ..MenuItem::new(1, "_Files_")
+    }];
+    let menubar = MenuBar::new(top, Arc::new(|_| {}));
+    app.object_server().at("/MenuBar/1", menubar).await.unwrap();
+    let service = app.unique_name().unwrap().to_string();
+    let isle = bus.connect().await;
+
+    let tree = dbusmenu::fetch(&isle, &service, "/MenuBar/1").await.unwrap();
+    assert_eq!(tree.menus[0].label, "_Files_");
+    assert_eq!(
+        labels(tree.menus[0].children.as_ref().unwrap()),
+        ["[snake_case]", "Compress “Cairn-1.1-x86_64.AppImage”"]
+    );
+}

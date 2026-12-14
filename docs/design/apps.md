@@ -153,7 +153,8 @@ Every Isle app follows these rules.
 - An app's preferences are its own `app[<id>]` section of `settings.kdl` (B27), declared in the
   schema like any section.
 - Rule 8's exporter is `isle-menus`' DBusMenu server, which `isle-app` serves from the command table
-  (B94).
+  (B94). Labels go out with their underscores doubled, so a file name in one reads as typed where
+  the reader strips mnemonics.
 
 ## Features
 

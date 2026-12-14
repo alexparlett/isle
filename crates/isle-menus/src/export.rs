@@ -84,7 +84,7 @@ fn owned(value: Value<'static>) -> OwnedValue {
 }
 
 fn props(item: &MenuItem) -> HashMap<String, OwnedValue> {
-    let mut props = HashMap::from([("label".to_owned(), owned(Value::from(item.label.clone())))]);
+    let mut props = HashMap::from([("label".to_owned(), owned(Value::from(crate::escape_mnemonic(&item.label))))]);
     if !item.enabled {
         props.insert("enabled".into(), owned(Value::from(false)));
     }
@@ -126,7 +126,7 @@ fn layout(id: i32, props: HashMap<String, OwnedValue>, children: &[Entry], separ
             Entry::Section(label) => {
                 *separators -= 1;
                 let props = HashMap::from([
-                    ("label".to_owned(), owned(Value::from(label.clone()))),
+                    ("label".to_owned(), owned(Value::from(crate::escape_mnemonic(label)))),
                     ("isle-section".to_owned(), owned(Value::from(true))),
                     ("enabled".to_owned(), owned(Value::from(false))),
                 ]);

@@ -338,7 +338,8 @@ records with Reopen and Report…; Settings › General › Login Items, Desktop
 two rows and the Apps grid's Open at login. Intent: platform.md Login Items
 and session restore, compositor.md Session.
 
-**P20c · Providers.** The provider kinds on `isle-providers` and whether the
+**P20c · Providers.** Planned 2026-12-11, for review:
+`p20c-providers.md`. The provider kinds on `isle-providers` and whether the
 shipped ones stay Python; the vault (Proton Pass, the keyring) with
 Spotlight's `*` scope and Keychain's Logins; VPN providers in Control Centre
 and VPN import; snapper and Timeshift; KDE Connect; the Passwords, Snapshots

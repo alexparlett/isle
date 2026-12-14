@@ -1127,3 +1127,12 @@
   4's and GTK 3's window controls drawn as Isle's traffic lights (B206),
   walked in the VM. Next: its commit, then 14c.9's host run, which is the
   user's.
+- 2026-12-11: P20c (Providers) planned for review in `p20c-providers.md`:
+  the four kinds on `isle-providers` with v1's contract; the keyring and
+  NetworkManager stay Isle's own rather than providers; the shipped five
+  (Proton Pass, Proton VPN, Snapper, Timeshift, KDE Connect) one Rust
+  binary, trusted and unsandboxed as Isle's package, the user's sandboxed
+  as widgets are; Keychain's provider sources and Spotlight's `*`; VPN
+  providers in Control Centre and Settings with a file import; the
+  Passwords, Snapshots and Phone panes behind a board. Next: the user's
+  review.

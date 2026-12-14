@@ -116,6 +116,7 @@ fn decide_open(target: &str, apps: &isle_apps::Index) -> Launch {
     let uri = format!("file://{}", path.display());
     match mimeapps::opening(&path, &lists, apps) {
         Opening::App(app) => Launch::App { app, action: None, uris: vec![uri] },
+        Opening::Run(app) => Launch::App { app, action: None, uris: Vec::new() },
         Opening::Ask if apps.get(FILES).is_some() => Launch::App {
             app: FILES.into(),
             action: None,

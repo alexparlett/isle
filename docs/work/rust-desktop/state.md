@@ -1136,3 +1136,9 @@
   providers in Control Centre and Settings with a file import; the
   Passwords, Snapshots and Phone panes behind a board. Next: the user's
   review.
+- P20j built and walked in the VM (2026-12-14, `p20j-appimage-install`):
+  the Store is the app for AppImage files, B207; `isle setup` gains
+  `store-appimages`. The walk found an update renaming the app's entry id
+  and the file page staying after Move to Trash; both fixed. Next: the
+  host run, the user's (`p20j-appimage-install.md` 20j.5). Rebased onto
+  `main` and pushed ahead of it at the user's word, 2026-12-14.

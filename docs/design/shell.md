@@ -295,7 +295,7 @@ macOS's Notification Centre: notifications that wait to be read later, with bann
 5. What was silenced is counted, and when silence lifts the count is summarised once with a way into the centre.
 6. A banner lasts what the app asks within bounds, pauses while hovered, takes keyboard focus only to reply, and may play a sound.
 7. Clicking a banner or entry runs its default action and brings the app forward with an activation token.
-8. The desktop's own events arrive as notifications with actions: a drive inserted (Mount, Eject), an AppImage installed, an update finished, a restart owed, a calendar event starting, a provider's sign-in needing attention.
+8. The desktop's own events arrive as notifications with actions: a drive inserted (Mount, Eject), an update finished, a restart owed, a calendar event starting, a provider's sign-in needing attention.
 9. On the lock screen notifications show as none, each app with a count, or previews, by setting; each app with a count by default.
 10. History starts empty: v1's notification records are not imported (B27).
 11. Above the notifications it shows the date, a month and the agenda of the subscribed calendars (`platform.md` Calendars). It holds no widgets.
@@ -516,7 +516,7 @@ Every v1 capability in this area (inventory §4, §6, the shell chords of §11) 
 | Events: volume OSD | OSDs, widened to every level change |
 | Events: media start, recording and share with Stop, auth pending, mode change, clipboard copy | Live activities and events (Island 2, 3); where each shows is P1's |
 | Events: notification toast with actions, reply and image | Notification Centre banners; their place is P1's (B24) |
-| Events: drive inserted with Mount and Eject, calendar start, AppImage installed, update finished, restart needed | Desktop notifications with actions |
+| Events: drive inserted with Mount and Eject, calendar start, update finished, restart needed | Desktop notifications with actions |
 | An open panel is never taken over by an event | Island rule 7 |
 | Island on every screen, events on one (D49) | Shell runtime rule 14; which surfaces each screen carries is P1's |
 | Game mode: island unmapped, hot zone peeks it | Island 8, 12, Menu bar 10: nothing but privacy and OSDs over a game; a top-edge dwell reveals the island, or the bar with it |

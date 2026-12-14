@@ -45,6 +45,8 @@ pub enum Event {
     Images(std::collections::HashMap<String, Image>),
     /// Why the last ask was refused or failed.
     Failed(String),
+    /// An opened file as Store now knows it, by the path it was opened as.
+    File(PathBuf, crate::file::FileRead),
 }
 
 #[derive(Debug)]
@@ -58,6 +60,10 @@ pub enum Ask {
     Restart,
     /// An AppImage to the Trash, by its entry id.
     Trash(String),
+    /// A file Store was opened with, read as an AppImage.
+    ReadFile(PathBuf),
+    /// An opened file's Get or Update, by the path it was opened as.
+    InstallFile(PathBuf, Box<crate::file::FileApp>),
     Rescan,
     Icons(Vec<PathBuf>),
     Shots(Vec<String>),
@@ -550,6 +556,36 @@ async fn run(
     }
     while let Some(ask) = asked.next().await {
         let ask = match ask {
+            Ask::ReadFile(path) => {
+                let events = events.clone();
+                tokio::spawn(async move {
+                    let at = path.clone();
+                    let read = tokio::task::spawn_blocking(move || crate::file::read(&at))
+                        .await
+                        .unwrap_or(crate::file::FileRead::Unreadable);
+                    let _ = events.unbounded_send(Event::File(path, read));
+                });
+                continue;
+            }
+            Ask::InstallFile(opened, app) => {
+                let _ = events.unbounded_send(Event::File(opened.clone(), crate::file::FileRead::Installing(app.clone())));
+                let was = app.clone();
+                let done = tokio::task::spawn_blocking(move || crate::file::install(&app))
+                    .await
+                    .unwrap_or_else(|e| Err(e.to_string()));
+                match done {
+                    Ok(now) => {
+                        tracing::info!(from = %was.path.display(), to = %now.path.display(), "AppImage installed");
+                        let _ = events.unbounded_send(Event::File(opened, crate::file::FileRead::Read(Box::new(now))));
+                    }
+                    Err(why) => {
+                        warn!(path = %was.path.display(), "AppImage not installed: {why}");
+                        let _ = events.unbounded_send(Event::File(opened, crate::file::FileRead::Read(was)));
+                        let _ = events.unbounded_send(Event::Failed(why));
+                    }
+                }
+                Ask::Rescan
+            }
             Ask::Trash(id) => {
                 let why = tokio::task::spawn_blocking(move || trash_image(&id))
                     .await

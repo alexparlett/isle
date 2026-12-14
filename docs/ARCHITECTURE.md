@@ -1361,6 +1361,12 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   keyring (B197). Store reads and plans off its window's
   thread; icons in JPEG XL are made PNG and screenshots kept under
   `~/.cache/isle/store/`.
+- **An AppImage file opens in Store** (B207): the window takes `Open`
+  requests naming files to a page read by `isle_apps::appimage::inspect`,
+  which unpacks the image's entry, icon and metainfo without running it.
+  Get moves or copies it into `~/Applications` with no sheet, and the
+  compositor's registration does the rest; `mimeapps::opening` answers
+  `Run` for an image already registered, so Files starts its app.
 - **Get and Remove go through `Updates1`** (B180): the sheet's lists come
   from pacman's `--print`, the AUR's info and `flatpak remote-info` run as
   the user, then the part runs as every update does. An AUR Get or update

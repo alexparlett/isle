@@ -282,12 +282,14 @@ searches as places; Icons, List and Columns views; a preview; Quick Look; Get In
     on a folder in any view, on a place (into it, or between two as a bookmark), on the Trash,
     and to and from other apps as `text/uri-list`.
 18. Open With lists the apps for the type and can make one the default (`mimeapps.list`). Open in
-    Terminal. Get Info shows kind, size, dates, location, permissions and Open With.
+    Terminal. Get Info shows kind, size, dates, location, permissions and Open With. An AppImage
+    opens in the Store, its default (B207); one Isle registered in `~/Applications` runs its app.
 19. Files owns `org.freedesktop.FileManager1` and is the `inode/directory` handler (D73), so another
     app's "Show in folder" opens a Files window with the item selected.
 20. An AppImage in `~/Applications` is an app: trashing it uninstalls it and putting it back
     reinstalls it. Its desktop entry is read from the squashfs at the end of the ELF sections, or
-    through bsdtar for type 1, without running it (D82).
+    through bsdtar for type 1, without running it (D82). A new version of the same app, by its
+    bundled entry's name, keeps the app's entry id.
 
 **Quick Look**
 
@@ -468,7 +470,11 @@ updated, with the catalogue each comes from always named.
 3. Search covers every catalogue, grouped by catalogue, and a pop-up narrows it to one.
 4. An app's page: icon, name, summary, developer, catalogue; Get or Open; its size and what else it
    installs; the same app in another catalogue; screenshots; description; optional extras ("Works
-   better with"), each with its own Get and never installed for you; information.
+   better with"), each with its own Get and never installed for you; information. An AppImage
+   file opened in the Store gets a page read from the file without running it, under a warning
+   that Isle can't say who made it. Get moves it to `~/Applications`, or copies it from another
+   drive, with no sheet or password; an older version installed makes it Update, the old file
+   to the Trash; the same or a newer version installed makes it Open (B207).
 5. What Get installs and Remove takes is listed before the password. Get with nothing else to bring
    starts at once. With system updates waiting, Get from System is Update and Install, and the
    AUR waits until they are done, since pacman never does a partial upgrade. A package Get would
@@ -581,6 +587,7 @@ lands. Pane names are P1's (`docs/work/rust-desktop/p1/structure/settings.md`).
 | Files copy, move, trash, put back, empty, delete, undo, rename many, pack, unpack | Files 4–8 |
 | Files open with, set default, open in terminal, info; folder handler `isle-files.desktop` | Files 18, 19 |
 | Files mount, eject; AppImage install by folder | Files 11, 20; the drive-inserted notification in `shell.md` |
+| An AppImage file opened, installed or updated | Files 18; Store 4 (B207) |
 | File chooser surface and portal reply | Files 22–26, in the Files process (B26); the backend in `platform.md` |
 | Monitor tabs, process tree, sensors, GPU, energy, inhibitors, per-process network | Monitor 1–6; the tabs become a resource switch in P1 (`docs/work/rust-desktop/p1/structure/monitor.md`) |
 | Monitor STOP, CONT, TERM, KILL, renice; LACT and CoolerControl | Monitor 7, 10 |

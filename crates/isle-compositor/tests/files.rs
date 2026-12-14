@@ -287,6 +287,33 @@ async fn rename_in_place_copy_paste_and_drag_onto_a_folder() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_installed_appimage_runs_its_app() {
+    let Some(bin) = files_bin() else {
+        eprintln!("skipped: build isle-files first");
+        return;
+    };
+    let mut isle = Isle::start("files-appimage").await;
+    let home = isle.dir.join("files-home");
+    let image = home.join("Applications/Tool.AppImage");
+    std::fs::create_dir_all(image.parent().unwrap()).unwrap();
+    std::fs::write(&image, b"\x7fELF").unwrap();
+    let entries = home.join(".local/share/applications");
+    std::fs::create_dir_all(&entries).unwrap();
+    std::fs::write(
+        entries.join("isle-appimage-tool.desktop"),
+        format!("[Desktop Entry]\nType=Application\nName=Tool\nExec=\"{0}\"\nX-Isle-AppImage={0}\n", image.display()),
+    )
+    .unwrap();
+    let (app, _) = start_files(&mut isle, &bin, &[]);
+    isle.wait_for_window(APP).await;
+    app.wait_for_part("serving FileManager1").await;
+    reveal(&isle, &app, &image).await;
+    isle.chord(&[SUPER, KEY_O]).await;
+    app.wait_for_part("opening app=\"isle-appimage-tool\" files=0").await;
+    assert!(app.lines_with("open with path=").is_empty(), "an installed AppImage never asks with Open With");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_file_nothing_opens_asks_in_open_with() {
     let Some(bin) = files_bin() else {
         eprintln!("skipped: build isle-files first");

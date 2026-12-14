@@ -31,6 +31,8 @@ pub enum Page {
     Updates,
     Catalogue(Catalogue),
     App(Box<Offer>),
+    /// A file Store was opened with, by the path it was opened as.
+    File(PathBuf),
 }
 
 #[derive(Clone, PartialEq)]
@@ -325,6 +327,7 @@ impl freya::prelude::App for StoreWindow {
         let mut plans = use_state(|| Rc::new(HashMap::<String, Plan>::new()));
         let mut sheet = use_state(|| None::<Sheet>);
         let mut images = use_state(HashMap::<String, data::Image>::new);
+        let mut files = use_state(HashMap::<PathBuf, crate::file::FileRead>::new);
         let limit = use_state(|| pages::PAGE);
         let narrow = use_state(|| None::<Offered>);
         let narrowing = use_state(|| false);
@@ -419,6 +422,11 @@ impl freya::prelude::App for StoreWindow {
                                 plans.set(Rc::new(all));
                             }
                             Event::Failed(why) => failed.set(Some(why)),
+                            Event::File(path, read) => {
+                                let mut all = files.read().clone();
+                                all.insert(path, read);
+                                files.set(all);
+                            }
                         }
                     }
                 });
@@ -474,19 +482,39 @@ impl freya::prelude::App for StoreWindow {
             }
         });
 
-        use_side_effect(move || {
-            if desktop.requests.read().is_empty() {
-                return;
-            }
-            let mut requests = desktop.requests;
-            let taken = std::mem::take(&mut *requests.write());
-            let updates = taken.iter().any(|r| {
-                matches!(r, isle_app::Request::Open { uris, .. } if uris.iter().any(|u| u == crate::UPDATES))
-            });
-            if updates {
-                query.set(String::new());
-                back.set(Vec::new());
-                page.set(Page::Updates);
+        use_side_effect({
+            let data = data.clone();
+            move || {
+                if desktop.requests.read().is_empty() {
+                    return;
+                }
+                let mut requests = desktop.requests;
+                let taken = std::mem::take(&mut *requests.write());
+                let uris: Vec<&String> = taken
+                    .iter()
+                    .flat_map(|r| match r {
+                        isle_app::Request::Open { uris, .. } => uris.iter().collect(),
+                        _ => Vec::new(),
+                    })
+                    .collect();
+                if uris.iter().any(|u| *u == crate::UPDATES) {
+                    query.set(String::new());
+                    back.set(Vec::new());
+                    page.set(Page::Updates);
+                }
+                // The last file named is the page shown; each is read afresh.
+                if let Some(path) = uris.iter().filter_map(|u| crate::file::path_of(u)).last() {
+                    let mut all = files.read().clone();
+                    all.insert(path.clone(), crate::file::FileRead::Reading);
+                    files.set(all);
+                    data.ask(Ask::ReadFile(path.clone()));
+                    query.set(String::new());
+                    let from = page.read().clone();
+                    if from != Page::File(path.clone()) {
+                        back.write().push(from);
+                    }
+                    page.set(Page::File(path));
+                }
             }
         });
 
@@ -579,6 +607,7 @@ impl freya::prelude::App for StoreWindow {
             reviewing,
             query: typed.clone(),
             system_waiting,
+            files: Rc::new(files.read().clone()),
         };
         let current = page.read().clone();
         let searching = !typed.is_empty()
@@ -591,6 +620,7 @@ impl freya::prelude::App for StoreWindow {
             Page::Category(key) => ctx.category(key),
             Page::Catalogue(c) => ctx.catalogue(c),
             Page::App(o) => ctx.app(&o, &asked),
+            Page::File(path) => ctx.file(&path),
             Page::Installed => ctx.installed(),
             Page::Updates => {
                 let mut out = Vec::new();

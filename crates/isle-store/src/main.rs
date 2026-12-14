@@ -3,6 +3,7 @@
 
 mod aur;
 mod data;
+mod file;
 mod installed;
 mod pages;
 mod plan;
@@ -43,8 +44,9 @@ impl Delegate for Store {
         if matches!(&request, Request::Action { name, .. } if name == isle_app::SERVICE) {
             return;
         }
-        // Left in `Desktop::requests` for the window: `isle-store://updates` opens its Updates.
-        if matches!(&request, Request::Open { uris, .. } if uris.iter().any(|u| u == UPDATES)) {
+        // Left in `Desktop::requests` for the window: `isle-store://updates` opens its Updates, a
+        // file its page.
+        if matches!(&request, Request::Open { uris, .. } if uris.iter().any(|u| u == UPDATES || file::path_of(u).is_some())) {
             let mut requests = app.desktop().requests;
             requests.write().push(request.clone());
         }

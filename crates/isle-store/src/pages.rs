@@ -255,6 +255,8 @@ pub struct Ctx {
     /// How the AUR's results are ordered, after the one named as typed.
     pub aur_sort: State<AurSort>,
     pub system_waiting: bool,
+    /// The files Store was opened with, by the path each was opened as.
+    pub files: Rc<HashMap<PathBuf, crate::file::FileRead>>,
 }
 
 impl Ctx {
@@ -1376,13 +1378,32 @@ impl Ctx {
             }
         }
 
+        out.extend(self.screenshots(o));
+
+        if !o.description.is_empty() {
+            out.push(section(theme, "About", None));
+            for p in o.description.iter().take(8) {
+                out.push(para(theme, p, t.colour_text));
+            }
+        }
+        out.extend(self.app_rest(o, plan, asked));
+        out
+    }
+
+    /// The app's screenshots in a row that scrolls, fetched as they are drawn.
+    fn screenshots(&self, o: &Offer) -> Option<Element> {
+        let theme = &self.theme;
+        let t = &theme.tokens;
         let showable: Vec<&String> = o
             .screenshots
             .iter()
             .take(4)
             .filter(|u| !matches!(self.shots.get(*u), Some(None)))
             .collect();
-        if !showable.is_empty() {
+        {
+            if showable.is_empty() {
+                return None;
+            }
             let mut shots = rect().horizontal().spacing(t.space_m);
             for url in showable {
                 let frame = rect()
@@ -1407,23 +1428,21 @@ impl Ctx {
                     }
                 });
             }
-            out.push(
+            Some(
                 isle_ui::scroll_area(theme)
                     .direction(Direction::Horizontal)
                     .width(Size::fill())
                     .height(Size::px(276.))
                     .child(shots)
                     .into_element(),
-            );
+            )
         }
+    }
 
-        if !o.description.is_empty() {
-            out.push(section(theme, "About", None));
-            for p in o.description.iter().take(8) {
-                out.push(para(theme, p, t.colour_text));
-            }
-        }
-
+    /// An app page's extras, services and Information.
+    fn app_rest(&self, o: &Offer, plan: Option<&Plan>, asked: &RefCell<HashSet<String>>) -> Vec<Element> {
+        let theme = &self.theme;
+        let mut out = Vec::new();
         if let Some(p) = plan.filter(|p| !p.extras.is_empty()) {
             out.push(section(theme, "Works better with", None));
             out.push(note(theme, "Optional extras; none is installed unless you get it."));
@@ -1499,29 +1518,157 @@ impl Ctx {
             }
         }
         for (k, v) in facts {
-            out.push(
-                rect()
-                    .width(Size::fill())
-                    .horizontal()
-                    .content(Content::flex())
-                    .padding((t.space_xs, 0.))
-                    .border(hairline_below(theme))
-                    .child(
-                        rect().width(Size::px(160.)).child(text::line(
-                            theme,
-                            text::Style::Callout,
-                            colour(t.colour_text_2),
-                            k,
-                        )),
-                    )
-                    .child(rect().width(Size::flex(1.)).child(text::line(
-                        theme,
-                        text::Style::Callout,
-                        colour(t.colour_text),
-                        v,
-                    )))
-                    .into_element(),
-            );
+            out.push(fact(theme, k, v));
+        }
+        out
+    }
+
+    /// The page of a file Store was opened with, read as an AppImage.
+    pub fn file(&self, opened: &std::path::Path) -> Vec<Element> {
+        use crate::file::{Action, FileRead};
+        let theme = &self.theme;
+        let t = &theme.tokens;
+        let name = opened.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let (app, installing) = match self.files.get(opened) {
+            None | Some(FileRead::Reading) => {
+                return vec![
+                    rect()
+                        .horizontal()
+                        .cross_align(Alignment::Center)
+                        .spacing(t.space_s)
+                        .child(isle_ui::Spinner::new(16., "Reading"))
+                        .child(note(theme, format!("Reading “{name}”…")))
+                        .into_element(),
+                ];
+            }
+            Some(FileRead::Unreadable) => {
+                return vec![warning(theme, &format!("“{name}” can't be read as an AppImage. Store opens AppImages; this file is something else, or damaged."))];
+            }
+            Some(FileRead::Read(app)) => (app, false),
+            Some(FileRead::Installing(app)) => (app, true),
+        };
+        let o = &app.offer;
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let shown = |p: &std::path::Path| match home.as_deref().and_then(|h| p.strip_prefix(h).ok()) {
+            Some(rest) => format!("~/{}", rest.display()),
+            None => p.display().to_string(),
+        };
+        let action = app.action();
+        let (button, words): (Element, String) = match (installing, &action) {
+            (true, _) => (isle_ui::Spinner::new(16., "Installing").into_element(), "Installing…".into()),
+            (false, Action::Get) => {
+                let words = format!("{} · goes in Applications", plan::size(app.size));
+                let (ctx, opened, app) = (self.clone(), opened.to_owned(), app.clone());
+                (
+                    Button::new("Get").kind(ButtonKind::Default).on_press(move |_| ctx.ask(Ask::InstallFile(opened.clone(), app.clone()))).into_element(),
+                    words,
+                )
+            }
+            (false, Action::Update(have)) => {
+                let (ctx, opened, app) = (self.clone(), opened.to_owned(), app.clone());
+                let words = match (have, &o.version) {
+                    (Some(have), Some(new)) => format!("{have} → {new} · {have} goes to the Trash"),
+                    _ => "Replaces the one installed, which goes to the Trash".into(),
+                };
+                (Button::new("Update").kind(ButtonKind::Default).on_press(move |_| ctx.ask(Ask::InstallFile(opened.clone(), app.clone()))).into_element(), words)
+            }
+            (false, Action::Open { id, newer }) => {
+                let (ctx, id) = (self.clone(), id.clone());
+                let words = match newer {
+                    Some(v) => format!("A newer version, {v}, is installed."),
+                    None if app.installed_here() => "Installed in Applications".into(),
+                    None => "This version is installed.".into(),
+                };
+                (Button::new("Open").on_press(move |_| ctx.ask(Ask::Launch(id.clone()))).into_element(), words)
+            }
+        };
+        let trash = app.installed.as_ref().filter(|_| !installing && app.installed_here()).map(|r| {
+            let (ctx, id) = (self.clone(), r.id.clone());
+            Button::new("Move to Trash")
+                .on_press(move |_| {
+                    ctx.ask(Ask::Trash(id.clone()));
+                    // The page's file is the one trashed, so there is nothing left to show.
+                    let (mut page, mut back) = (ctx.page, ctx.back);
+                    let to = back.write().pop().unwrap_or(Page::Discover);
+                    page.set(to);
+                })
+                .into_element()
+        });
+        let icon = match &o.icon {
+            Some(path) => AppIcon::new(path.clone(), 128.).into_element(),
+            None => placeholder(theme, Kind::AppImage, 128.),
+        };
+        let mut out = vec![
+            note(theme, if app.installed_here() { "Opened from a file, now in Applications".to_owned() } else { format!("Opened from {}", shown(&app.path)) }),
+            rect()
+                .width(Size::fill())
+                .horizontal()
+                .content(Content::flex())
+                .cross_align(Alignment::Center)
+                .spacing(t.space_xl)
+                .child(icon)
+                .child(
+                    rect()
+                        .width(Size::flex(1.))
+                        .spacing(t.space_xs)
+                        .child(text::line(theme, text::Style::Title, colour(t.colour_text), o.name.clone()))
+                        .child(para(theme, &o.summary, t.colour_text_2))
+                        .maybe_child(o.developer.clone().map(|d| note(theme, d)))
+                        .child(badge(theme, Catalogue::AppImages)),
+                )
+                .child(
+                    rect()
+                        .cross_align(Alignment::End)
+                        .spacing(t.space_xs)
+                        .child(rect().horizontal().cross_align(Alignment::Center).spacing(t.space_s).maybe_child(trash).child(button))
+                        .child(note(theme, words)),
+                )
+                .into_element(),
+            warning(theme, "From a file, not a catalogue: Isle can't say who made it. Like any app you install, it runs as you."),
+        ];
+        out.extend(self.screenshots(o));
+        if !o.description.is_empty() {
+            out.push(section(theme, "About", None));
+            for p in o.description.iter().take(8) {
+                out.push(para(theme, p, t.colour_text));
+            }
+        }
+        out.push(section(theme, "Information", None));
+        let mut facts: Vec<(&str, String)> = Vec::new();
+        if let Some(v) = &o.version {
+            facts.push(("Version", v.clone()));
+        }
+        if let Some(r) = app.installed.as_ref().filter(|_| !app.installed_here()) {
+            facts.push(("Installed", r.version.clone().unwrap_or_else(|| "A version Store can't read".into())));
+        }
+        facts.push(("Size", plan::size(app.size)));
+        facts.push((
+            "Updates",
+            match app.update_info.as_deref() {
+                Some(u) if u.starts_with("gh-releases") => "From GitHub releases".into(),
+                Some(_) => "From its developer".into(),
+                None => "None: it carries no update information".into(),
+            },
+        ));
+        if let Some(a) = &app.arch {
+            facts.push(("Architecture", a.clone()));
+        }
+        facts.push(("File", app.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+        facts.push(("Where", app.path.parent().map(|p| shown(p)).unwrap_or_default()));
+        if let Some(c) = o.categories.first() {
+            facts.push(("Category", c.clone()));
+        }
+        if let Some(d) = &o.developer {
+            facts.push(("Developer", d.clone()));
+        }
+        if let Some(l) = &o.licence {
+            facts.push(("Licence", l.clone()));
+        }
+        if let Some(h) = &o.homepage {
+            facts.push(("Website", h.clone()));
+        }
+        for (k, v) in facts {
+            out.push(fact(theme, k, v));
         }
         out
     }
@@ -2013,6 +2160,20 @@ pub fn para(theme: &Theme, words: &str, ink: isle_tokens::Colour) -> Element {
         .width(Size::fill())
         .max_lines(None)
         .text_overflow(TextOverflow::Clip)
+        .into_element()
+}
+
+/// One row of Information: the fact's name, then the fact.
+fn fact(theme: &Theme, k: &str, v: String) -> Element {
+    let t = &theme.tokens;
+    rect()
+        .width(Size::fill())
+        .horizontal()
+        .content(Content::flex())
+        .padding((t.space_xs, 0.))
+        .border(hairline_below(theme))
+        .child(rect().width(Size::px(160.)).child(text::line(theme, text::Style::Callout, colour(t.colour_text_2), k)))
+        .child(rect().width(Size::flex(1.)).child(text::line(theme, text::Style::Callout, colour(t.colour_text), v)))
         .into_element()
 }
 

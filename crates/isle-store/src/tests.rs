@@ -88,6 +88,7 @@ struct Scene {
     more: Vec<Offer>,
     provided: HashMap<String, String>,
     services: HashMap<String, Vec<crate::services::Service>>,
+    files: HashMap<std::path::PathBuf, crate::file::FileRead>,
 }
 
 thread_local! {
@@ -188,6 +189,7 @@ fn draw(scene: Scene) -> TestingRunner {
                 reviewing,
                 query: scene.query.clone(),
                 system_waiting: scene.system_waiting,
+                files: Rc::new(scene.files.clone()),
             };
             let asked_plans = use_hook(|| Rc::new(RefCell::new(Default::default())));
             let body = match page.read().clone() {
@@ -197,6 +199,7 @@ fn draw(scene: Scene) -> TestingRunner {
                 Page::Category(key) => ctx.category(key),
                 Page::Catalogue(c) => ctx.catalogue(c),
                 Page::Installed => ctx.installed(),
+                Page::File(path) => ctx.file(&path),
                 _ => Vec::new(),
             };
             let shown = sheet.read().clone().map(|s| ctx.sheet(&s));
@@ -226,6 +229,7 @@ fn scene(page: Page) -> Scene {
         more: Vec::new(),
         provided: HashMap::new(),
         services: HashMap::new(),
+        files: HashMap::new(),
     }
 }
 
@@ -708,4 +712,151 @@ fn an_installed_package_s_row_is_its_catalogue_entry() {
     let l = labels(&test);
     let at = l.iter().position(|x| x == "krita").unwrap_or_else(|| panic!("krita in {l:?}"));
     assert_eq!(l[at + 2], "Version 5.2-1 · Krita's summary", "{l:?}");
+}
+
+/// An entry as Isle writes one for an image, read back as `Registered`.
+fn registered(image: &str, id: &str, version: Option<&str>) -> isle_apps::appimage::Registered {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static N: AtomicU32 = AtomicU32::new(0);
+    let dir = std::env::temp_dir().join(format!("isle-store-reg-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut text = format!("[Desktop Entry]\nName=Tool\nX-Isle-AppImage={image}\nX-Isle-AppImage-Entry=tool\n");
+    if let Some(v) = version {
+        text.push_str(&format!("X-Isle-AppImage-Version={v}\n"));
+    }
+    std::fs::write(dir.join(format!("{id}.desktop")), text).unwrap();
+    let r = isle_apps::appimage::registered(&dir).remove(std::path::Path::new(image)).unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    r
+}
+
+fn tool_file(path: &str, version: Option<&str>, installed: Option<isle_apps::appimage::Registered>) -> crate::file::FileApp {
+    let mut offer = pages::bare(Kind::AppImage, path, "Does things");
+    offer.name = "Tool".into();
+    offer.version = version.map(str::to_owned);
+    crate::file::FileApp {
+        path: path.into(),
+        offer,
+        app: "tool".into(),
+        update_info: Some("gh-releases-zsync|o|tool|latest|Tool-*.AppImage.zsync".into()),
+        arch: Some("x86_64".into()),
+        size: 124_000_000,
+        installed,
+    }
+}
+
+fn file_scene(app: crate::file::FileApp) -> Scene {
+    let opened = std::path::PathBuf::from("/home/u/Downloads/Tool-1.1.AppImage");
+    Scene {
+        files: HashMap::from([(opened.clone(), crate::file::FileRead::Read(Box::new(app)))]),
+        ..scene(Page::File(opened))
+    }
+}
+
+#[test]
+fn a_file_s_button_follows_what_is_installed() {
+    use crate::file::Action;
+    let downloads = "/home/u/Downloads/Tool-1.1.AppImage";
+    assert_eq!(tool_file(downloads, Some("1.1"), None).action(), Action::Get);
+    let older = registered("/home/u/Applications/Tool-1.0.AppImage", "isle-appimage-tool", Some("1.0"));
+    assert_eq!(tool_file(downloads, Some("1.1"), Some(older)).action(), Action::Update(Some("1.0".into())));
+    let same = registered("/home/u/Applications/Tool-1.1.AppImage", "isle-appimage-tool", Some("1.1"));
+    assert_eq!(tool_file(downloads, Some("1.1"), Some(same)).action(), Action::Open { id: "isle-appimage-tool".into(), newer: None });
+    let newer = registered("/home/u/Applications/Tool-1.2.AppImage", "isle-appimage-tool", Some("1.2"));
+    assert_eq!(tool_file(downloads, Some("1.1"), Some(newer)).action(), Action::Open { id: "isle-appimage-tool".into(), newer: Some("1.2".into()) });
+    let unknown = registered("/home/u/Applications/Tool.AppImage", "isle-appimage-tool", None);
+    assert_eq!(tool_file(downloads, Some("1.1"), Some(unknown)).action(), Action::Update(None));
+    let here = registered(downloads, "isle-appimage-tool", Some("1.1"));
+    assert!(tool_file(downloads, Some("1.1"), Some(here)).installed_here());
+}
+
+#[test]
+fn a_file_s_page_offers_get_and_says_isle_can_t_vouch_for_it() {
+    let mut page = draw(file_scene(tool_file("/home/u/Downloads/Tool-1.1.AppImage", Some("1.1"), None)));
+    let l = labels(&page);
+    assert!(l.iter().any(|x| x == "Get"), "{l:?}");
+    assert!(l.iter().any(|x| x == "Tool"), "{l:?}");
+    assert!(l.iter().any(|x| x == "AppImages"), "{l:?}");
+    assert!(l.iter().any(|x| x.starts_with("From a file, not a catalogue")), "{l:?}");
+    assert!(l.iter().any(|x| x == "From GitHub releases"), "{l:?}");
+    assert!(l.iter().any(|x| x.ends_with("· goes in Applications")), "{l:?}");
+    asked();
+    click(&mut page, "Get");
+    let a = asked();
+    assert!(a.iter().any(|x| x.starts_with("InstallFile(\"/home/u/Downloads/Tool-1.1.AppImage\"")), "{a:?}");
+}
+
+#[test]
+fn a_file_of_an_app_installed_older_offers_update() {
+    let older = registered("/home/u/Applications/Tool-1.0.AppImage", "isle-appimage-tool", Some("1.0"));
+    let page = draw(file_scene(tool_file("/home/u/Downloads/Tool-1.1.AppImage", Some("1.1"), Some(older))));
+    let l = labels(&page);
+    assert!(l.iter().any(|x| x == "Update"), "{l:?}");
+    assert!(l.iter().any(|x| x == "1.0 → 1.1 · 1.0 goes to the Trash"), "{l:?}");
+    assert!(!l.iter().any(|x| x == "Get"), "{l:?}");
+}
+
+#[test]
+fn a_file_once_installed_opens_and_goes_to_the_trash() {
+    let here = "/home/u/Applications/Tool-1.1.AppImage";
+    let app = tool_file(here, Some("1.1"), Some(registered(here, "isle-appimage-tool", Some("1.1"))));
+    let mut page = draw(file_scene(app));
+    let l = labels(&page);
+    assert!(l.iter().any(|x| x == "Open"), "{l:?}");
+    assert!(l.iter().any(|x| x == "Move to Trash"), "{l:?}");
+    assert!(l.iter().any(|x| x == "Installed in Applications"), "{l:?}");
+    asked();
+    click(&mut page, "Open");
+    let a = asked();
+    assert!(a.iter().any(|x| x.contains("Launch(\"isle-appimage-tool\")")), "{a:?}");
+    click(&mut page, "Move to Trash");
+    let a = asked();
+    assert!(a.iter().any(|x| x.contains("Trash(\"isle-appimage-tool\")")), "{a:?}");
+    let l = labels(&page);
+    assert!(!l.iter().any(|x| x == "Move to Trash" || x == "Installed in Applications"), "the page left: {l:?}");
+}
+
+#[test]
+fn a_file_that_is_not_an_appimage_says_so() {
+    let opened = std::path::PathBuf::from("/home/u/Downloads/fake.AppImage");
+    let page = draw(Scene {
+        files: HashMap::from([(opened.clone(), crate::file::FileRead::Unreadable)]),
+        ..scene(Page::File(opened))
+    });
+    let l = labels(&page);
+    assert!(l.iter().any(|x| x.contains("can't be read as an AppImage")), "{l:?}");
+}
+
+#[test]
+fn a_uri_names_the_file() {
+    assert_eq!(crate::file::path_of("file:///home/u/Downloads/My%20Tool.AppImage"), Some("/home/u/Downloads/My Tool.AppImage".into()));
+    assert_eq!(crate::file::path_of("/home/u/x.AppImage"), Some("/home/u/x.AppImage".into()));
+    assert_eq!(crate::file::path_of(crate::UPDATES), None);
+}
+
+#[test]
+fn install_moves_the_file_and_trashes_the_older_version() {
+    let dir = std::env::temp_dir().join(format!("isle-store-install-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let (apps, entries, downloads, trash) = (dir.join("Applications"), dir.join("applications"), dir.join("Downloads"), dir.join("Trash"));
+    for d in [&apps, &entries, &downloads, &trash] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    let old = apps.join("Tool-1.0.AppImage");
+    std::fs::write(&old, b"old").unwrap();
+    let new = downloads.join("Tool-1.1.AppImage");
+    std::fs::write(&new, b"new").unwrap();
+    std::fs::write(
+        entries.join("isle-appimage-tool.desktop"),
+        format!("[Desktop Entry]\nName=Tool\nX-Isle-AppImage={}\nX-Isle-AppImage-Entry=tool\nX-Isle-AppImage-Version=1.0\n", old.display()),
+    )
+    .unwrap();
+    let installed = isle_apps::appimage::registered(&entries).remove(&old);
+    let app = tool_file(&new.display().to_string(), Some("1.1"), installed);
+    let to_trash = |p: &std::path::Path| std::fs::rename(p, trash.join(p.file_name().unwrap()));
+    let done = crate::file::install_in(&app, &apps, &entries, &to_trash, Duration::ZERO).unwrap();
+    assert_eq!(done.path, apps.join("Tool-1.1.AppImage"));
+    assert!(done.path.exists() && !new.exists() && !old.exists());
+    assert!(trash.join("Tool-1.0.AppImage").exists());
+    std::fs::remove_dir_all(dir).unwrap();
 }

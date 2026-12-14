@@ -315,7 +315,7 @@ Keychain.
 
 **P20 · The rest of v1.** Split 2026-11-04 at the user's choice into
 seven packets, each planned, walked and closed before the next; P20b first
-at the user's word. P20h, power, added 2026-11-11 and built at once, ahead of 20b.9. P20i, X11 programs' tray icons, added 2026-12-07. General's Software Update moved to P14c, with the
+at the user's word. P20h, power, added 2026-11-11 and built at once, ahead of 20b.9. P20i, X11 programs' tray icons, added 2026-12-07. P20j, installing AppImages from the Store, added 2026-12-14. General's Software Update moved to P14c, with the
 update path. Intent: all.
 
 **P20a · Windows.** Done 2026-12-03: `p20a-windows.md`, B154–B159.
@@ -401,6 +401,13 @@ display, embeds each icon out of sight and publishes it to `isle-tray` as a
 StatusNotifierItem; clicks go back as X events at the item, and Wine's
 own tray window is not drawn. B61 revised. Intent: platform.md the tray,
 shell.md Control Centre.
+
+**P20j · AppImages install from the Store.** Added 2026-12-14 after a
+downloaded AppImage would not open; built and walked in the VM:
+`p20j-appimage-install.md`, B207. The Store is the app for AppImage files:
+a page read from the file without running it, Get into `~/Applications`,
+Update over an older version with the old file to the Trash; an installed
+image runs from Files. Intent: apps.md Files 18 and 20, Store 4.
 
 ## Milestone M2: Isle replaces v1 on the host
 

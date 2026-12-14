@@ -1,0 +1,179 @@
+<title>AppImages install from Files</title>
+<meta name="claude:search" content="A design board for a desktop file manager: installing a downloaded AppImage from a right-click menu item or from a compact alert on double-click, replacing an older version, the installed notification, and running it from Applications. Switch states, menu placement, accent and appearance to compare.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=Inter:opsz,wght@14..32,400..700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../p1/harness/harness.css">
+<link rel="stylesheet" href="../p1/system/components.css">
+<style>
+  .hb-qs { max-width: 90ch; }
+  .hb-qs h2 { font-size: 15px; margin: 16px 0 6px; }
+  .hb-qs p, .hb-qs li { color: var(--hb-fg-2); line-height: 1.5; }
+  .hb-qs b { color: var(--hb-fg); }
+  .hb-qs ol { padding-left: 20px; margin: 0; }
+  .hb-qs li + li { margin-top: 6px; }
+</style>
+<script src="../p1/system/phosphor.js"></script>
+<script src="../p1/harness/harness.js"></script>
+<script src="../p1/surfaces/scene.js"></script>
+<script>
+(function () {
+  // Installing an AppImage from Files: the menu item, the alert on opening, a replace, the notification, Applications.
+  const S = Scene, { h } = Isle, { W, el, sp, box, row, col, grow, ic, appIcon } = S;
+  const add = (n, ...k) => (n.append(...k.flat(9).filter((x) => x != null && x !== false)), n);
+  const px = (n) => n + "px";
+
+  const folder = (n) => appIcon(n || 32, "#5fb4ff", "#2f7cf6", "folder");
+  const ee2 = (n) => appIcon(n || 32, "#e0b04a", "#8a5a14", "scales");
+  const cairn = (n) => appIcon(n || 32, "#7fb88a", "#2f6b45", "mountains");
+  const fileIc = (g) => ic(g || "file-text", 16, false, { color: "var(--colour-text-2)" });
+
+  const sideItem = (g, t, sel) => el("s-side-item" + (sel ? " sel" : ""), {}, ic(g, 16, false, { color: "var(--colour-accent-text)" }), sp("", t, { flex: 1 }));
+  const sideHead = (t) => el("s-side-head", {}, t);
+  const tbBtn = (g, on) => el("", { width: "30px", height: "30px", borderRadius: "var(--radius-control)", display: "grid", placeItems: "center", background: on ? "var(--colour-fill-strong)" : "transparent" }, ic(g, 20));
+  const segIcons = (gs, on) => el("", { display: "flex", padding: "2px", gap: "2px", borderRadius: "var(--radius-control)", background: "var(--colour-fill)" }, ...gs.map((g, i) => el("", { width: "32px", height: "26px", borderRadius: "calc(var(--radius-control) - 2px)", display: "grid", placeItems: "center", background: i === on ? "var(--colour-window-raised)" : "transparent", boxShadow: i === on ? "var(--shadow-control)" : "none" }, ic(g, 16))));
+  const search = () => el("s-field search", { width: "180px" }, ic("magnifying-glass", 14), sp("ph", "Search"));
+
+  // ---- The Files window, as P15 built it ------------------------------------------
+  const WX = 1560, WY = 170, WW = 1300, WH = 820, SIDE = 220;
+  const CROP = [WX - 100, 0, W - WX + 100, WY + WH + 110];
+  const NAME_EE = "Exiled-Exchange-2-1.0.101.AppImage";
+  const DOWNLOADS = [
+    { n: NAME_EE, icon: () => ee2(16), kind: "AppImage application", size: "124 MB", when: "Today 06:21" },
+    { n: "Screenshot 2026-12-14 at 06.13.09.png", icon: () => fileIc("image"), kind: "PNG image", size: "2.1 MB", when: "Today 06:13" },
+    { n: "boarding-pass.pdf", icon: () => fileIc("file-pdf"), kind: "PDF document", size: "184 KB", when: "Yesterday 19:02" },
+    { n: "keychron-q6-max-firmware.bin", icon: () => fileIc("file"), kind: "Document", size: "412 KB", when: "11 Dec" },
+    { n: "wallpapers.zip", icon: () => fileIc("file-zip"), kind: "ZIP archive", size: "38 MB", when: "9 Dec" },
+  ];
+  const APPLICATIONS = (installed) => [
+    { n: "Cairn.AppImage", icon: () => cairn(16), kind: "AppImage application", size: "22 MB", when: "15 Nov" },
+    installed ? { n: NAME_EE, icon: () => ee2(16), kind: "AppImage application", size: "124 MB", when: "Today 06:21" } : null,
+  ].filter(Boolean);
+
+  function filesWindow(s, o) {
+    const place = o.place;
+    const side = el("s-sidebar", { position: "absolute", left: 0, top: 0, bottom: 0, width: px(SIDE), background: "var(--colour-sidebar)", paddingTop: 0 },
+      el("", { height: "var(--size-toolbar)", display: "flex", alignItems: "center", padding: "0 var(--space-s)" }, S.lights()),
+      sideItem("clock-counter-clockwise", "Recents"), sideHead("Favourites"), sideItem("house", "Home"), sideItem("squares-four", "Applications", place === "Applications"),
+      sideItem("file-text", "Documents"), sideItem("download-simple", "Downloads", place === "Downloads"), sideItem("code", "Development"),
+      sideHead("Locations"), sideItem("desktop-tower", "This computer"), sideItem("hard-drive", "Games SSD"), sideItem("trash", "Trash"));
+    const items = o.items;
+    const tb = el("s-toolbar", { position: "absolute", left: px(SIDE), right: 0, top: 0, paddingLeft: "var(--space-l)" },
+      ic("caret-left", 20), ic("caret-right", 20, false, { color: "var(--colour-text-3)" }), folder(16), sp("s-headline", place), sp("s-callout s-2", items.length + " items"),
+      grow(), segIcons(["squares-four", "list-bullets", "columns"], 1), grow(), tbBtn("dots-three-circle"), search());
+    const rows = items.map((it, i) => {
+      const sel = o.sel === it.n;
+      return el("tr" + (sel ? " sel" : ""), { background: sel ? undefined : "transparent" },
+        row({ flex: 1, gap: "var(--space-s)", minWidth: 0 }, el("", { width: "10px" }), it.icon(), sp("", it.n, { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" })),
+        sp("s-mono", it.size, { width: "80px", textAlign: "right", fontSize: "12px" }), sp("", it.kind, { width: "180px", paddingLeft: "var(--space-l)" }), sp("s-num", it.when, { width: "140px" }));
+    });
+    const table = el("s-table", { padding: "0 var(--space-s)" },
+      el("h", {}, sp("", "Name", { flex: 1 }), sp("", "Size", { width: "80px", textAlign: "right" }), sp("", "Kind", { width: "180px", paddingLeft: "var(--space-l)" }), sp("", "Date Added", { width: "140px" })), ...rows);
+    const body = el("", { position: "absolute", left: px(SIDE), right: 0, top: "var(--size-toolbar)", bottom: 0, overflow: "hidden", background: "var(--colour-view)" }, table);
+    const win = box("s-window", WX, WY, WW, WH);
+    add(win, side, tb, body);
+    s.append(win);
+    return win;
+  }
+
+  // Where a row sits, in the window's own points.
+  function rowAt(win, name) {
+    const r = [...win.querySelectorAll(".tr")].find((t) => t.textContent.includes(name));
+    const a = r.getBoundingClientRect(), w = win.getBoundingClientRect(), k = w.width / win.offsetWidth;
+    return { x: (a.left - w.left) / k, y: (a.top - w.top) / k, h: a.height / k };
+  }
+
+  // ---- The right-click menu, as menus.rs lists an item's rows -------------------------
+  let PLACE = "under";
+  function itemMenu(win) {
+    const r = rowAt(win, NAME_EE);
+    const install = { label: "Install in Applications", sel: true };
+    const top = ["Open", { label: "Open With", sub: true }];
+    const rest = ["—", "Move to Trash", "—", "Get Info", "Rename", "Compress “" + NAME_EE + "”", "Duplicate", "Make Alias", "Quick Look", "—", "Copy", "Copy “" + NAME_EE + "” as Pathname"];
+    const items = PLACE === "under" ? [...top, "—", install, ...rest] : [...top, ...rest, "—", install];
+    const m = S.menu(SIDE + 260, r.y + r.h - 6, items, { material: "window" });
+    m.style.zIndex = 4;
+    win.append(m);
+  }
+
+  // ---- An alert, as isle-ui's compact alert draws it ----------------------------------
+  // Two buttons share the width, the default trailing; three stack, the default first and Cancel last.
+  function alert(win, o) {
+    const shade = el("", { position: "absolute", inset: 0, background: "rgba(0,0,0,0.12)", zIndex: 3, borderRadius: "var(--radius-window)" });
+    const btn = (t, d) => sp("s-btn" + (d ? " primary" : ""), t, { width: "100%" });
+    const buttons = o.buttons.length === 2
+      ? row({ gap: "var(--space-s)", width: "100%" }, el("", { flex: 1, display: "flex" }, btn(o.buttons[0])), el("", { flex: 1, display: "flex" }, btn(o.buttons[1], true)))
+      : col({ gap: "var(--space-s)", width: "100%" }, btn(o.buttons[0], true), ...o.buttons.slice(1).map((b) => btn(b)));
+    const a = el("s-alert", { position: "absolute", left: "50%", top: "var(--size-toolbar)", transform: "translateX(-50%)", width: "var(--size-alert-compact, 260px)", boxSizing: "border-box", zIndex: 4, padding: "var(--space-l)", borderRadius: "0 0 var(--radius-alert, 12px) var(--radius-alert, 12px)" },
+      o.icon,
+      col({ gap: "var(--space-s)", alignItems: "center", width: "100%" }, sp("s-headline", o.title, { textAlign: "center" }), sp("s-2", o.message, { textAlign: "center", lineHeight: 1.4 })),
+      el("", { paddingTop: "var(--space-xs)", width: "100%" }, buttons));
+    win.append(shade, a);
+  }
+
+  // ---- The installed notification, as the shell's banners draw it ---------------------
+  function banner(s) {
+    const BX = W - 16 - 360, BY = 48;
+    const c = box("s-glass", BX, BY, 360, null, { borderRadius: "var(--radius-panel)", padding: "var(--space-m)", display: "flex", gap: "var(--space-m)", color: "var(--colour-text)" });
+    add(c, ee2(32), col({ gap: "0", flex: 1, minWidth: 0 },
+      row({ height: "16px", gap: "var(--space-xs)" }, sp("s-sub s-2", "Files", { fontWeight: 600 }), grow(), sp("s-sub s-2", "now")),
+      sp("s-headline", "Exiled Exchange 2 installed"),
+      sp("", "It's in Applications and Spotlight."),
+      row({ marginTop: "var(--space-m)", gap: "var(--space-s)" }, sp("s-btn", "Open", { flex: 1 }), sp("s-btn", "Show in Files", { flex: 1 }))));
+    s.append(c);
+  }
+
+  const scene = (id, name, note, draw) => ({ id, name, note, crop: CROP, render(s) { draw(s); } });
+
+  Isle.board({
+    title: "AppImages install from Files",
+    subtitle: "Installing a downloaded AppImage: Install in Applications on the right-click menu, an alert when one outside Applications is opened, replacing an older version, the notification, and opening one that is installed. Files at actual size, over the desktop.",
+    tokens: "../../../../data/tokens/tokens.kdl",
+    wallpaper: "frost",
+    selects: [
+      { id: "place", label: "Install item", value: "under", options: { under: "Under Open With", extras: "With Isle's extras" },
+        apply(screen, v) { PLACE = v; } },
+      { id: "accent", label: "Accent", value: "blue", options: { blue: "Blue", purple: "Purple", pink: "Pink", red: "Red", orange: "Orange", yellow: "Yellow", green: "Green", graphite: "Graphite" },
+        apply(screen, a) { screen.style.setProperty("--colour-accent", "var(--accent-" + a + "-fill)"); screen.style.setProperty("--colour-on-accent", "var(--accent-" + a + "-on)"); screen.style.setProperty("--colour-accent-text", "var(--accent-" + a + "-text)"); } },
+    ],
+    surfaces: [
+      { id: "files", name: "Files", sheet: "p20j/board-1.html", states: [
+        scene("menu", "1 · Right-click in Downloads",
+          "An AppImage outside ~/Applications gains Install in Applications. It moves the file there, makes it executable and Isle registers it as it does any AppImage in that folder. From another drive it copies instead. The Install item control moves it to the bottom group with Isle's other extras.",
+          (s) => itemMenu(filesWindow(s, { place: "Downloads", items: DOWNLOADS, sel: NAME_EE }))),
+        scene("open", "2 · Double-click in Downloads",
+          "Opening an AppImage outside Applications asks, in Files' compact alert with the AppImage's own icon read from inside it. Install is the default (Return); Open Once runs it where it is, made executable, without installing it; Cancel (Escape) does nothing.",
+          (s) => alert(filesWindow(s, { place: "Downloads", items: DOWNLOADS, sel: NAME_EE }), {
+            icon: ee2(56), title: "Install “Exiled Exchange 2” in Applications?",
+            message: "It's an AppImage. Installed, it's in Spotlight and Launchpad and its updates reach it.",
+            buttons: ["Install", "Open Once", "Cancel"] })),
+        scene("replace", "3 · An older version installed",
+          "Applications already has Exiled Exchange 2 1.0.100, the same app by its desktop entry. Replace moves the old one to the Trash, so putting it back restores it; the app's settings stay. Two apps of one name aren't kept side by side.",
+          (s) => alert(filesWindow(s, { place: "Downloads", items: DOWNLOADS, sel: NAME_EE }), {
+            icon: ee2(56), title: "Replace Exiled Exchange 2 1.0.100?",
+            message: "Applications already has version 1.0.100. It moves to the Trash and your settings for it are kept.",
+            buttons: ["Cancel", "Replace"] })),
+        scene("done", "4 · Installed",
+          "The file leaves Downloads and Files stays where you were. The notification the shell already lists for an installed AppImage says so, with Open and Show in Files.",
+          (s) => { filesWindow(s, { place: "Downloads", items: DOWNLOADS.slice(1) }); banner(s); }),
+        scene("apps", "5 · Double-click in Applications",
+          "An installed AppImage opens as Spotlight opens it: through its registered entry, in its own scope, with its icon in the Dock. Open With isn't offered for it any more, and other programs and scripts still ask with Open With.",
+          (s) => filesWindow(s, { place: "Applications", items: APPLICATIONS(true), sel: NAME_EE })),
+      ] },
+    ],
+  });
+})();
+</script>
+<section class="hb hb-qs" aria-label="AppImage install">
+  <h2>How it works</h2>
+  <p>Today an AppImage becomes an app only when you move it into <b>Applications</b> yourself, and double-clicking one shows Open With with no app that can run it. With this change Files installs it for you: from <b>Install in Applications</b> on the right-click menu, or from the alert that comes up when you open one that isn't installed. An installed AppImage then opens on a double-click, the same way Spotlight opens it.</p>
+  <h2>For you to answer</h2>
+  <p>Reply lgtm or name changes. Recommended:</p>
+  <ol>
+    <li><b>Install in Applications sits under Open With</b>, in a group of its own (state 1). The Install item control shows the other place, at the bottom with Set as wallpaper.</li>
+    <li><b>Opening an AppImage outside Applications asks</b> with Install (the default), Open Once and Cancel (state 2), and doesn't run it silently.</li>
+    <li><b>Open Once is offered</b>, for trying an AppImage without installing it.</li>
+    <li><b>Installing moves the file</b> from the home drive and copies it from any other drive, and makes it executable.</li>
+    <li><b>A version already installed is replaced</b>, the old one going to the Trash (state 3), and you can't keep both.</li>
+    <li><b>Files stays where you were</b> and the installed notification offers Open and Show in Files (state 4).</li>
+    <li><b>An installed AppImage opens on a double-click</b> through its registered entry (state 5). Other programs and scripts still go to Open With.</li>
+  </ol>
+</section>

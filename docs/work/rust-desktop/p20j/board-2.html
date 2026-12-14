@@ -1,0 +1,195 @@
+<title>AppImages install from Files</title>
+<meta name="claude:search" content="A design board for a desktop app store opening a downloaded AppImage file: its app page built from the file with Get, installing, installed with Open, and Update over an older version; plus the file manager's right-click menu with the store as the default app and running an installed AppImage. Switch states, accent and appearance to compare.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=Inter:opsz,wght@14..32,400..700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../p1/harness/harness.css">
+<link rel="stylesheet" href="../p1/system/components.css">
+<style>
+  .hb-qs { max-width: 90ch; }
+  .hb-qs h2 { font-size: 15px; margin: 16px 0 6px; }
+  .hb-qs p, .hb-qs li { color: var(--hb-fg-2); line-height: 1.5; }
+  .hb-qs b { color: var(--hb-fg); }
+  .hb-qs ol { padding-left: 20px; margin: 0; }
+  .hb-qs li + li { margin-top: 6px; }
+</style>
+<script src="../p1/system/phosphor.js"></script>
+<script src="../p1/harness/harness.js"></script>
+<script src="../p1/surfaces/scene.js"></script>
+<script>
+(function () {
+  // Revision 2: the Store opens an AppImage file and installs it; Files has no AppImage items of its own.
+  const S = Scene, { h } = Isle, { W, el, sp, box, row, col, grow, ic, appIcon } = S;
+  const add = (n, ...k) => (n.append(...k.flat(9).filter((x) => x != null && x !== false)), n);
+  const px = (n) => n + "px";
+
+  const folder = (n) => appIcon(n || 32, "#5fb4ff", "#2f7cf6", "folder");
+  const storeIc = (n) => appIcon(n || 32, "#5fb4ff", "#2f7cf6", "download-simple");
+  const ee2 = (n) => appIcon(n || 32, "#e0b04a", "#8a5a14", "diamond");
+  const cairn = (n) => appIcon(n || 32, "#7fb88a", "#2f6b45", "leaf");
+  const fileIc = (g) => ic(g || "file-text", 16, false, { color: "var(--colour-text-2)" });
+  const btn = (t, o) => { o = o || {}; return sp("s-btn" + (o.primary ? " primary" : "") + (o.small ? " small" : ""), t, o.style); };
+  const pill = (t) => sp("s-btn small", t, { borderRadius: "999px", minWidth: "64px", fontWeight: "600", color: "var(--colour-accent-text)" });
+
+  // ---- Files, as P15 built it -------------------------------------------------------------
+  const FX = 1560, FY = 170, FW = 1300, FH = 820, FSIDE = 220;
+  const FCROP = [FX - 100, FY - 60, FW + 200, FH + 120];
+  const NAME_EE = "Exiled-Exchange-2-1.0.101.AppImage";
+  const DOWNLOADS = [
+    { n: NAME_EE, icon: () => ee2(16), kind: "AppImage application", size: "124 MB", when: "Today 06:21" },
+    { n: "Screenshot 2026-12-14 at 06.13.09.png", icon: () => fileIc("image"), kind: "PNG image", size: "2.1 MB", when: "Today 06:13" },
+    { n: "boarding-pass.pdf", icon: () => fileIc("file-text"), kind: "PDF document", size: "184 KB", when: "Yesterday 19:02" },
+    { n: "keychron-q6-max-firmware.bin", icon: () => fileIc("file"), kind: "Document", size: "412 KB", when: "11 Dec" },
+    { n: "wallpapers.zip", icon: () => fileIc("file"), kind: "ZIP archive", size: "38 MB", when: "9 Dec" },
+  ];
+  const APPLICATIONS = [
+    { n: "Cairn.AppImage", icon: () => cairn(16), kind: "AppImage application", size: "22 MB", when: "15 Nov" },
+    { n: NAME_EE, icon: () => ee2(16), kind: "AppImage application", size: "124 MB", when: "Today 06:21" },
+  ];
+  const fSide = (g, t, sel) => el("s-side-item" + (sel ? " sel" : ""), {}, ic(g, 16, false, { color: "var(--colour-accent-text)" }), sp("", t, { flex: 1 }));
+  const segIcons = (gs, on) => el("", { display: "flex", padding: "2px", gap: "2px", borderRadius: "var(--radius-control)", background: "var(--colour-fill)" }, ...gs.map((g, i) => el("", { width: "32px", height: "26px", borderRadius: "calc(var(--radius-control) - 2px)", display: "grid", placeItems: "center", background: i === on ? "var(--colour-window-raised)" : "transparent", boxShadow: i === on ? "var(--shadow-control)" : "none" }, ic(g, 16))));
+
+  function filesWindow(s, o) {
+    const place = o.place, items = o.items;
+    const side = el("s-sidebar", { position: "absolute", left: 0, top: 0, bottom: 0, width: px(FSIDE), background: "var(--colour-sidebar)", paddingTop: 0 },
+      el("", { height: "var(--size-toolbar)", display: "flex", alignItems: "center", padding: "0 var(--space-s)" }, S.lights()),
+      fSide("clock-counter-clockwise", "Recents"), el("s-side-head", {}, "Favourites"), fSide("house", "Home"), fSide("squares-four", "Applications", place === "Applications"),
+      fSide("file-text", "Documents"), fSide("download-simple", "Downloads", place === "Downloads"), fSide("code", "Development"),
+      el("s-side-head", {}, "Locations"), fSide("desktop-tower", "This computer"), fSide("hard-drive", "Games SSD"), fSide("trash", "Trash"));
+    const tb = el("s-toolbar", { position: "absolute", left: px(FSIDE), right: 0, top: 0, paddingLeft: "var(--space-l)" },
+      ic("caret-left", 20), ic("caret-right", 20, false, { color: "var(--colour-text-3)" }), folder(16), sp("s-headline", place), sp("s-callout s-2", items.length + " items"),
+      grow(), segIcons(["squares-four", "list-bullets", "columns"], 1), grow(), el("s-field search", { width: "180px" }, ic("magnifying-glass", 14), sp("ph", "Search")));
+    const rows = items.map((it) => {
+      const sel = o.sel === it.n;
+      return el("tr" + (sel ? " sel" : ""), { background: sel ? undefined : "transparent" },
+        row({ flex: 1, gap: "var(--space-s)", minWidth: 0 }, el("", { width: "10px" }), it.icon(), sp("", it.n, { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" })),
+        sp("s-mono", it.size, { width: "80px", textAlign: "right", fontSize: "12px" }), sp("", it.kind, { width: "180px", paddingLeft: "var(--space-l)" }), sp("s-num", it.when, { width: "140px" }));
+    });
+    const table = el("s-table", { padding: "0 var(--space-s)" },
+      el("h", {}, sp("", "Name", { flex: 1 }), sp("", "Size", { width: "80px", textAlign: "right" }), sp("", "Kind", { width: "180px", paddingLeft: "var(--space-l)" }), sp("", "Date Added", { width: "140px" })), ...rows);
+    const win = box("s-window", FX, FY, FW, FH);
+    add(win, side, tb, el("", { position: "absolute", left: px(FSIDE), right: 0, top: "var(--size-toolbar)", bottom: 0, overflow: "hidden", background: "var(--colour-view)" }, table));
+    s.append(win);
+    return win;
+  }
+  function rowAt(win, name) {
+    const r = [...win.querySelectorAll(".tr")].find((t) => t.textContent.includes(name));
+    const a = r.getBoundingClientRect(), w = win.getBoundingClientRect(), k = w.width / win.offsetWidth;
+    return { y: (a.top - w.top) / k, h: a.height / k };
+  }
+  // The item menu as menus.rs builds it, Open With open on its Store default.
+  function itemMenu(win) {
+    const r = rowAt(win, NAME_EE);
+    const m = S.menu(FSIDE + 260, r.y + r.h - 6, ["Open", { label: "Open With", sub: true, open: true }, "—", "Move to Trash", "—", "Get Info", "Rename", "Compress “" + NAME_EE + "”", "Duplicate", "Make Alias", "Quick Look", "—", "Copy", "Copy “" + NAME_EE + "” as Pathname"], { material: "window" });
+    m.style.zIndex = 4;
+    win.append(m);
+    const open = m.querySelectorAll(".s-mi")[1];
+    const sub = S.menu(0, 0, [{ label: "Store (default)", sel: true }, "—", "Other…"], { material: "window" });
+    sub.style.zIndex = 5;
+    win.append(sub);
+    sub.style.left = px(m.offsetLeft + m.offsetWidth - 4);
+    sub.style.top = px(m.offsetTop + open.offsetTop - 5);
+    sub.querySelector(".s-mi").prepend(el("", { display: "flex", marginRight: "6px" }, storeIc(16)));
+  }
+
+  // ---- The Store, as P14e built it -----------------------------------------------------------
+  const WX = 1020, WY = 200, WW = 1400, WH = 900, SIDE = 230;
+  const PAGES = [["discover", "Discover", "sun"], ["browse", "Browse", "squares-four"], ["installed", "Installed", "app-window"], ["updates", "Updates", "download-simple"]];
+  const CATALOGUES = [["cat-cachyos", "CachyOS", "#1aa79a"], ["cat-flathub", "Flathub", "#4a86cf"], ["cat-aur", "AUR", "#1793d1"], ["cat-appimage", "AppImages", "#8a6fd0"]];
+  function sidebar() {
+    return el("", { position: "absolute", left: 0, top: 0, bottom: 0, width: px(SIDE), background: "var(--colour-sidebar)", borderRight: "1px solid var(--colour-hairline)", boxSizing: "border-box", display: "flex", flexDirection: "column" },
+      el("", { height: "var(--size-toolbar)", display: "flex", alignItems: "center", padding: "0 var(--space-l)" }, S.lights()),
+      el("s-field search", { margin: "0 var(--space-s) var(--space-m)", height: "var(--size-control-large)" }, ic("magnifying-glass", 14), sp("ph", "Search")),
+      el("", { padding: "0 var(--space-s)", display: "flex", flexDirection: "column", gap: "2px" }, ...PAGES.map(([, name, g]) => el("s-side-item", { flex: "none" }, ic(g, 16, false, { color: "var(--colour-accent)" }), sp("", name, { flex: 1 })))),
+      el("s-side-head", { padding: "var(--space-l) var(--space-l) var(--space-xs)" }, sp("s-callout s-2", "Catalogues", { fontWeight: "600" })),
+      el("", { padding: "0 var(--space-s)", display: "flex", flexDirection: "column", gap: "2px" },
+        ...CATALOGUES.map(([, name, c]) => el("s-side-item", { flex: "none" }, el("", { width: "16px", height: "16px", borderRadius: "4px", background: c, flex: "none" }), sp("", name, { flex: 1 })))),
+      el("", { flex: 1 }),
+      el("", { padding: "var(--space-m) var(--space-l)", borderTop: "1px solid var(--colour-hairline)" }, row({ gap: "var(--space-s)" }, ic("gear-six", 14, false, { color: "var(--colour-text-2)" }), sp("s-callout s-2", "Catalogues…"))));
+  }
+  const badge = () => sp("", "AppImage", { fontSize: "11px", fontWeight: "600", padding: "1px 6px", borderRadius: "999px", color: "#8a6fd0", boxShadow: "inset 0 0 0 1px #8a6fd0" });
+  const section = (t) => row({ alignItems: "baseline", marginTop: "var(--space-m)", borderBottom: "1px solid var(--colour-hairline)", paddingBottom: "var(--space-xs)" }, sp("s-title-3", t, { flex: 1 }));
+  const busy = (t) => row({ gap: "var(--space-s)" }, sp("s-spinner", ""), sp("s-callout s-2", t));
+
+  // The app page, read from the file: its entry, icon and update information, metainfo when it ships one.
+  function filePage(o) {
+    const action = o.state === "get" ? [pill("Get"), sp("s-callout s-2", "124 MB · goes in Applications")]
+      : o.state === "installing" ? [busy("Installing")]
+      : o.state === "installed" ? [pill("Open"), btn("Remove…", { small: true }), sp("s-callout s-2", "Installed in Applications")]
+      : [pill("Update"), sp("s-callout s-2 s-num", "1.0.100 → 1.0.101 · 1.0.100 goes to the Trash")];
+    const where = o.state === "installed" ? "~/Applications" : "~/Downloads";
+    return [
+      row({ gap: "var(--space-xs)" }, ic("file", 14, false, { color: "var(--colour-text-2)" }), sp("s-callout s-2", o.state === "installed" ? "Opened from a file, now in Applications" : "Opened from " + where + "/" + NAME_EE)),
+      row({ gap: "var(--space-l)", alignItems: "center" }, ee2(112),
+        col({ gap: "var(--space-xs)", flex: 1 }, row({ gap: "var(--space-s)", alignItems: "center" }, sp("s-large-title", "Exiled Exchange 2"), badge()), sp("s-2", "Price checking overlay"),
+          row({ gap: "var(--space-m)", marginTop: "var(--space-s)" }, ...action))),
+      row({ gap: "var(--space-s)", padding: "var(--space-m)", borderRadius: "var(--radius-card)", background: "var(--colour-fill)", alignItems: "flex-start" },
+        ic("shield", 16, false, { color: "var(--colour-text-2)", flex: "none", marginTop: "1px" }),
+        sp("s-callout", "From a file, not a catalogue: Isle can't say who made it. Like any app you install, it runs as you.", { color: "var(--colour-text-2)" })),
+      section("Information"),
+      el("", { display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "var(--space-m)" },
+        ...[["Version", o.state === "update" ? "1.0.101 (1.0.100 installed)" : "1.0.101"], ["Size", "124 MB"], ["Updates", "From GitHub releases"], ["Architecture", "x86_64"], ["File", NAME_EE], ["Where", where], ["Category", "Utility"], ["Licence", "MIT"]].map(([k, v]) =>
+          col({ gap: "2px", minWidth: 0 }, sp("s-callout s-2", k), sp(k === "File" ? "s-mono" : "", v, { fontSize: k === "File" ? "12px" : undefined, overflowWrap: "anywhere" })))),
+      sp("s-callout s-2", "No description or screenshots: this AppImage ships no metainfo. One that does shows them as any app page does."),
+    ];
+  }
+  function store(s, me, page) {
+    const content = el("", { marginLeft: px(SIDE), padding: "var(--space-xl) var(--space-xxl)", display: "flex", flexDirection: "column", gap: "var(--space-l)" }, ...page);
+    const win = el("s s-window", { left: px(WX), top: px(WY), width: px(WW), minHeight: px(WH), overflow: "hidden" }, sidebar(), content);
+    s.append(win);
+    me.crop = [WX - 60, WY - 40, WW + 120, Math.max(WH, win.offsetHeight) + 80];
+  }
+
+  const sc = (id, name, note, draw) => ({ id, name, note, render(s) { draw(s, this); } });
+  const files = (id, name, note, draw) => ({ id, name, note, crop: FCROP, render(s) { draw(s); } });
+
+  Isle.board({
+    title: "AppImages install from Files",
+    subtitle: "Revision 2: the Store is the app for AppImage files. Opening one shows its Store page, read from the file, with Get or Update; an installed one runs from Applications. Icons are stand-ins.",
+    tokens: "../../../../data/tokens/tokens.kdl",
+    wallpaper: "frost",
+    selects: [
+      { id: "accent", label: "Accent", value: "blue", options: { blue: "Blue", purple: "Purple", pink: "Pink", red: "Red", orange: "Orange", yellow: "Yellow", green: "Green", graphite: "Graphite" },
+        apply(screen, a) { screen.style.setProperty("--colour-accent", "var(--accent-" + a + "-fill)"); screen.style.setProperty("--colour-on-accent", "var(--accent-" + a + "-on)"); screen.style.setProperty("--colour-accent-text", "var(--accent-" + a + "-text)"); } },
+    ],
+    surfaces: [
+      { id: "store", name: "Store", sheet: "p20j/board-2.html", states: [
+        sc("get", "1 · Opened from Downloads",
+          "Double-clicking the AppImage opens the Store on its page, built from the file without running it: name, icon and summary from its desktop entry, update information from its header, description and screenshots from its metainfo when it ships one. No sidebar item is selected: the page belongs to the file, not a catalogue. The note says Isle can't vouch for it.",
+          (s, me) => store(s, me, filePage({ state: "get" }))),
+        sc("installing", "2 · Installing",
+          "Get needs no sheet or password: nothing outside your home changes. The file moves to Applications (copied when it's on another drive) and is made executable; Isle registers it as it registers any AppImage there.",
+          (s, me) => store(s, me, filePage({ state: "installing" }))),
+        sc("installed", "3 · Installed",
+          "The button turns to Open, beside Remove… as on any installed app's page; the page stays. It's now listed under Installed and AppImages, and its updates come through Updates.",
+          (s, me) => store(s, me, filePage({ state: "installed" }))),
+        sc("update", "4 · An older version installed",
+          "Applications already has 1.0.100 of the same app, matched by its desktop entry. Get becomes Update with both versions, and the old file goes to the Trash, from where it can be put back. Settings stay. A copy of the version already installed shows Open instead.",
+          (s, me) => store(s, me, filePage({ state: "update" }))),
+      ] },
+      { id: "files", name: "Files", sheet: "p20j/board-2.html", states: [
+        files("menu", "1 · Right-click in Downloads",
+          "Files has no AppImage items of its own. The Store declares AppImages' file types and is their default, so Open goes to the Store and Open With lists it first, as for any file type.",
+          (s) => itemMenu(filesWindow(s, { place: "Downloads", items: DOWNLOADS, sel: NAME_EE }))),
+        files("apps", "2 · Double-click in Applications",
+          "An installed AppImage runs, as Spotlight runs it: Files opens the app Isle registered from it before looking at the file's type, so an installed one never lands in the Store.",
+          (s) => filesWindow(s, { place: "Applications", items: APPLICATIONS, sel: NAME_EE })),
+      ] },
+    ],
+  });
+})();
+</script>
+<section class="hb hb-qs" aria-label="AppImage install, revision 2">
+  <h2>How it works</h2>
+  <p>The Store is the app that opens AppImage files, the way an installer opens a package on a Mac. Double-click one you downloaded and the Store shows its page, read from the file, with <b>Get</b>. Get puts it in <b>Applications</b>, where it shows up in Spotlight and the Store keeps it updated. If you already have an older version, the page offers <b>Update</b> instead. Once it's installed, double-clicking it in Applications runs it.</p>
+  <h2>For you to answer</h2>
+  <p>Reply lgtm or name changes. Recommended:</p>
+  <ol>
+    <li><b>The Store is the default app for AppImages</b>, and Files has no AppImage menu items of its own (Files 1).</li>
+    <li><b>The page is built from the file</b>, from its entry, icon, update information and any metainfo, and nothing in the sidebar is selected (Store 1).</li>
+    <li><b>A note says Isle can't vouch for a file</b> that isn't from a catalogue (Store 1).</li>
+    <li><b>Get installs without a sheet or a password</b>. It moves the file from the home drive, copies it from another drive, and makes it executable (Store 2).</li>
+    <li><b>The page stays and Get turns into Open</b>, with no separate notification (Store 3).</li>
+    <li><b>An older version shows Update</b>, and the old file goes to the Trash (Store 4).</li>
+    <li><b>An installed AppImage runs on a double-click</b> and never opens the Store (Files 2).</li>
+    <li><b>Open Once is dropped.</b> To try an AppImage, install it and trash it afterwards.</li>
+  </ol>
+</section>

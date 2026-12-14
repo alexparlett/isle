@@ -111,6 +111,14 @@ pub const STEPS: &[Step] = &[
         undo: files_folders::undo,
     },
     Step {
+        id: "store-appimages",
+        who: Who::User,
+        what: "AppImages open in Store under Isle, in isle-mimeapps.list",
+        check: store_appimages::check,
+        apply: store_appimages::apply,
+        undo: store_appimages::undo,
+    },
+    Step {
         id: "ssh-agent",
         who: Who::User,
         what: "gcr's SSH agent starts with your sessions, its keys in the keyring",
@@ -420,6 +428,72 @@ mod files_folders {
         let before = std::fs::read_to_string(&path).ok();
         std::fs::create_dir_all(&env.config_home).map_err(|e| e.to_string())?;
         write(&path, &with_line(before.as_deref().unwrap_or("")))?;
+        let mut undo = Undo::new();
+        if let Some(before) = before {
+            undo.insert("before".into(), before);
+        }
+        Ok(undo)
+    }
+
+    pub fn undo(env: &Env, undo: &Undo) -> Result<(), String> {
+        let path = list(env);
+        match undo.get("before") {
+            Some(before) => write(&path, before),
+            None => std::fs::remove_file(&path).map_err(|e| e.to_string()),
+        }
+    }
+}
+
+mod store_appimages {
+    use super::*;
+
+    const STORE: &str = "io.github.alexparlett.Isle.Store.desktop";
+    const TYPES: [&str; 2] = ["application/vnd.appimage", "application/x-iso9660-appimage"];
+    const GROUP: &str = "[Default Applications]";
+
+    fn list(env: &Env) -> PathBuf {
+        env.config_home.join("isle-mimeapps.list")
+    }
+
+    fn lines() -> Vec<String> {
+        TYPES.iter().map(|t| format!("{t}={STORE}")).collect()
+    }
+
+    pub fn check(env: &Env) -> Check {
+        if !env.at(&format!("usr/share/applications/{STORE}")).exists() {
+            return Check::NotHere;
+        }
+        match std::fs::read_to_string(list(env)) {
+            Ok(text) if lines().iter().all(|want| text.lines().any(|l| l.trim() == want)) => Check::Done,
+            _ => Check::Due,
+        }
+    }
+
+    /// `text` with AppImages given to Store under its `[Default Applications]`.
+    fn with_lines(text: &str) -> String {
+        let mut out: Vec<String> = text.lines().map(str::to_owned).collect();
+        out.retain(|l| !TYPES.iter().any(|t| l.trim_start().starts_with(&format!("{t}="))));
+        let at = match out.iter().position(|l| l.trim() == GROUP) {
+            Some(at) => at + 1,
+            None => {
+                if out.last().is_some_and(|l| !l.trim().is_empty()) {
+                    out.push(String::new());
+                }
+                out.push(GROUP.into());
+                out.len()
+            }
+        };
+        for (i, line) in lines().into_iter().enumerate() {
+            out.insert(at + i, line);
+        }
+        out.join("\n") + "\n"
+    }
+
+    pub fn apply(env: &Env) -> Result<Undo, String> {
+        let path = list(env);
+        let before = std::fs::read_to_string(&path).ok();
+        std::fs::create_dir_all(&env.config_home).map_err(|e| e.to_string())?;
+        write(&path, &with_lines(before.as_deref().unwrap_or("")))?;
         let mut undo = Undo::new();
         if let Some(before) = before {
             undo.insert("before".into(), before);
@@ -870,6 +944,17 @@ mod tests {
         round_trip(&scratch, "files-folders", &[&list]);
         scratch.put("config/isle-mimeapps.list", "[Default Applications]\ninode/directory=org.gnome.Nautilus.desktop\ntext/plain=zed.desktop\n");
         round_trip(&scratch, "files-folders", &[&list]);
+    }
+
+    #[test]
+    fn appimages_go_to_store_only_where_it_is_installed_and_come_back() {
+        let scratch = Scratch::new("store-appimages");
+        assert_eq!((step("store-appimages").check)(&scratch.env()), Check::NotHere);
+        scratch.put("root/usr/share/applications/io.github.alexparlett.Isle.Store.desktop", "");
+        let list = scratch.0.join("config/isle-mimeapps.list");
+        round_trip(&scratch, "store-appimages", &[&list]);
+        scratch.put("config/isle-mimeapps.list", "[Default Applications]\ninode/directory=io.github.alexparlett.Isle.Files.desktop\napplication/vnd.appimage=it.mijorus.gearlever.desktop\n");
+        round_trip(&scratch, "store-appimages", &[&list]);
     }
 
     #[test]

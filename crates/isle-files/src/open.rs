@@ -61,6 +61,11 @@ pub fn decide(paths: &[PathBuf]) -> (Vec<(String, Vec<String>)>, Vec<PathBuf>) {
                     None => launches.push((app, vec![uri])),
                 }
             }
+            Opening::Run(app) => {
+                if !launches.iter().any(|(a, _)| *a == app) {
+                    launches.push((app, Vec::new()));
+                }
+            }
             Opening::Ask => ask.push(path.clone()),
         }
     }

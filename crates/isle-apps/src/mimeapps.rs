@@ -137,8 +137,10 @@ pub fn apps_for(kind: &str, lists: &[List], index: &Index) -> Vec<String> {
 pub enum Opening {
     /// In this app, by desktop id.
     App(String),
+    /// It is this app, an AppImage installed in `~/Applications`: run it, given no file.
+    Run(String),
     /// Nothing opens it by itself: ask which app (Open With › Other…). Scripts, programs and
-    /// AppImages are never run by opening them.
+    /// AppImages outside Applications are never run by opening them.
     Ask,
 }
 
@@ -153,6 +155,11 @@ pub fn kind_of(path: &Path) -> String {
 
 /// What opening `path` does; reads the file and the lists, so not on a thread that draws.
 pub fn opening(path: &Path, lists: &[List], index: &Index) -> Opening {
+    if let (Some(apps), Some(data)) = (crate::appimage::apps_dir(), crate::appimage::data_home())
+        && let Some(id) = crate::appimage::entry_for(&data.join("applications"), &apps, path)
+    {
+        return Opening::Run(id);
+    }
     let kind = kind_of(path);
     let types = mime::types();
     let runs = ["application/x-executable", "application/x-sharedlib", "application/vnd.appimage", "application/x-shellscript"];

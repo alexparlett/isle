@@ -19,6 +19,9 @@ const PREFIX: &str = "isle-appimage-";
 /// version dropped over the old one is read again.
 const PATH_KEY: &str = "X-Isle-AppImage";
 const STAMP_KEY: &str = "X-Isle-AppImage-Stamp";
+/// The bundled entry's file stem, which names the same app across versions, and the version.
+const STEM_KEY: &str = "X-Isle-AppImage-Entry";
+const VERSION_KEY: &str = "X-Isle-AppImage-Version";
 /// What is carried over from the image's own entry.
 const KEEP: [&str; 10] = [
     "Name",
@@ -150,6 +153,8 @@ fn unpack(path: &Path, into: &Path) -> bool {
                     "/*.png",
                     "/*.svg",
                     "/usr/share/icons",
+                    "/usr/share/metainfo",
+                    "/usr/share/appdata",
                 ]);
             cmd
         }
@@ -276,6 +281,9 @@ pub struct Registered {
     pub image: PathBuf,
     pub id: String,
     pub icon: String,
+    /// The app it is across versions: its bundled entry's stem as an id carries it.
+    pub app: String,
+    pub version: Option<String>,
     stamp: String,
 }
 
@@ -298,12 +306,22 @@ pub fn registered(entries: &Path) -> HashMap<PathBuf, Registered> {
         let Some(image) = keys.get(PATH_KEY) else {
             continue;
         };
+        // An entry written before the stem was kept: its id is the slug, perhaps with a hash.
+        let app = keys.get(STEM_KEY).map(|s| slug(s)).unwrap_or_else(|| {
+            let bare = id.trim_start_matches(PREFIX);
+            match bare.rsplit_once('-') {
+                Some((head, tail)) if tail.len() == 6 && tail.chars().all(|c| c.is_ascii_hexdigit()) => head.to_owned(),
+                _ => bare.to_owned(),
+            }
+        });
         out.insert(
             PathBuf::from(image),
             Registered {
                 image: PathBuf::from(image),
                 id: id.to_owned(),
                 icon: keys.get("Icon").cloned().unwrap_or_default(),
+                app,
+                version: keys.get(VERSION_KEY).cloned().filter(|v| !v.is_empty()),
                 stamp: keys.get(STAMP_KEY).cloned().unwrap_or_default(),
             },
         );
@@ -311,20 +329,20 @@ pub fn registered(entries: &Path) -> HashMap<PathBuf, Registered> {
     out
 }
 
+/// A stem as an entry id carries it.
+fn slug(stem: &str) -> String {
+    let base: String = stem
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || "_.-".contains(c) { c } else { '-' })
+        .collect();
+    base.trim_matches('-').to_owned()
+}
+
 /// The entry's id from the image's own name for itself, kept across versions; a second image
 /// with the same name is told apart by a hash of its path.
 fn id_for(entries: &Path, image: &Path, stem: &str) -> String {
-    let base: String = stem
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || "_.-".contains(c) {
-                c
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    let base = base.trim_matches('-');
+    let base = slug(stem);
+    let base = base.as_str();
     let mut id = format!("{PREFIX}{}", if base.is_empty() { "app" } else { base });
     let at = entries.join(format!("{id}.desktop"));
     if let Ok(text) = fs::read_to_string(&at)
@@ -385,6 +403,8 @@ fn write_entry(
     image: &Path,
     keys: &HashMap<String, String>,
     icon: Option<&str>,
+    stem: &str,
+    version: Option<&str>,
 ) -> std::io::Result<()> {
     // What the image's Exec passes after its own command, which is a path inside the image.
     let args = keys
@@ -416,6 +436,10 @@ fn write_entry(
     ));
     lines.push(format!("{PATH_KEY}={}", image.display()));
     lines.push(format!("{STAMP_KEY}={}", stamp_of(image)));
+    lines.push(format!("{STEM_KEY}={stem}"));
+    if let Some(v) = version {
+        lines.push(format!("{VERSION_KEY}={v}"));
+    }
     fs::create_dir_all(entries)?;
     fs::write(
         entries.join(format!("{id}.desktop")),
@@ -446,26 +470,219 @@ fn add(image: &Path, entries: &Path, icons: &Path) -> Option<String> {
     }
     let scratch = scratch_dir();
     let _ = fs::create_dir_all(&scratch);
-    let root = scratch.join("squashfs-root");
-    let (stem, keys, picture) = if unpack(image, &root) {
-        let (stem, keys) = bundled_entry(&root);
-        let picture = bundled_icon(&root, keys.get("Icon").map_or("", String::as_str));
-        (stem, keys, picture)
-    } else {
-        warn!(image = %image.display(), "could not read the AppImage's entry");
-        (None, HashMap::new(), None)
-    };
-    let stem = stem.unwrap_or_else(|| {
-        image
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default()
-    });
-    let id = id_for(entries, image, &stem);
-    let icon = picture.and_then(|p| put_icon(icons, &p, &id));
-    let written = write_entry(entries, &id, image, &keys, icon.as_deref());
+    let read = read_image(image, &scratch.join("squashfs-root"));
+    let id = id_for(entries, image, &read.stem);
+    let icon = read.picture.as_deref().and_then(|p| put_icon(icons, p, &id));
+    let written = write_entry(entries, &id, image, &read.keys, icon.as_deref(), &read.stem, read.version.as_deref());
     let _ = fs::remove_dir_all(&scratch);
     written.ok().map(|_| id)
+}
+
+/// What an image's payload says, unpacked under `root`.
+struct Unpacked {
+    stem: String,
+    keys: HashMap<String, String>,
+    picture: Option<PathBuf>,
+    metainfo: Option<String>,
+    version: Option<String>,
+}
+
+fn read_image(image: &Path, root: &Path) -> Unpacked {
+    let (stem, keys, picture, metainfo) = if unpack(image, root) {
+        let (stem, keys) = bundled_entry(root);
+        let picture = bundled_icon(root, keys.get("Icon").map_or("", String::as_str));
+        (stem, keys, picture, bundled_metainfo(root))
+    } else {
+        warn!(image = %image.display(), "could not read the AppImage's entry");
+        (None, HashMap::new(), None, None)
+    };
+    let name = image.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let version = keys
+        .get("X-AppImage-Version")
+        .cloned()
+        .filter(|v| !v.is_empty())
+        .or_else(|| metainfo.as_deref().and_then(release_of))
+        .or_else(|| version_in_name(&name));
+    Unpacked { stem: stem.unwrap_or_else(|| name_stem(&name)), keys, picture, metainfo, version }
+}
+
+/// The first metainfo file the image ships.
+fn bundled_metainfo(root: &Path) -> Option<String> {
+    ["usr/share/metainfo", "usr/share/appdata"].iter().find_map(|d| {
+        let mut files: Vec<PathBuf> = fs::read_dir(root.join(d))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "xml"))
+            .collect();
+        files.sort();
+        files.first().and_then(|p| fs::read_to_string(p).ok())
+    })
+}
+
+/// The newest `<release version>` in a metainfo, which lists the newest first.
+fn release_of(metainfo: &str) -> Option<String> {
+    let at = metainfo.find("<release ")?;
+    let tag = &metainfo[at..at + metainfo[at..].find('>')?];
+    let v = tag.split("version=\"").nth(1)?.split('"').next()?;
+    (!v.is_empty()).then(|| v.to_owned())
+}
+
+const ARCHES: [&str; 6] = ["x86_64", "amd64", "aarch64", "arm64", "i686", "armhf"];
+
+fn is_version(token: &str) -> bool {
+    let t = token.trim_start_matches(['v', 'V']);
+    t.starts_with(|c: char| c.is_ascii_digit()) && t.contains('.')
+}
+
+/// The name's words: `Exiled-Exchange-2-1.0.101-x86_64.AppImage` as its parts before the extension.
+fn name_words(name: &str) -> Vec<String> {
+    let base = name.len().checked_sub(".appimage".len()).filter(|&at| name[at..].eq_ignore_ascii_case(".appimage")).map_or(name, |at| &name[..at]);
+    // An architecture's name is dropped before `_` splits words, since `x86_64` has one.
+    let mut base = base.to_owned();
+    for arch in ARCHES {
+        while let Some(at) = base.to_ascii_lowercase().find(arch) {
+            base.replace_range(at..at + arch.len(), "");
+        }
+    }
+    base.split(['-', '_']).filter(|w| !w.is_empty()).map(str::to_owned).collect()
+}
+
+/// The version a file name carries: its first word that reads as one.
+fn version_in_name(name: &str) -> Option<String> {
+    name_words(name).into_iter().find(|w| is_version(w)).map(|w| w.trim_start_matches(['v', 'V']).to_owned())
+}
+
+/// An image with no entry of its own is the same app by its name without version or architecture.
+fn name_stem(name: &str) -> String {
+    name_words(name)
+        .into_iter()
+        .filter(|w| !is_version(w))
+        .collect::<Vec<_>>()
+        .join("-")
+        .to_lowercase()
+}
+
+/// What an image says about itself, read without running it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Inspected {
+    /// The app it is across versions, as `Registered::app` names it.
+    pub app: String,
+    /// Its bundled entry's untranslated keys.
+    pub keys: HashMap<String, String>,
+    pub version: Option<String>,
+    pub update_info: Option<String>,
+    /// Its AppStream metainfo, as text.
+    pub metainfo: Option<String>,
+    /// Its icon, copied into the directory `inspect` was given.
+    pub icon: Option<PathBuf>,
+    pub size: u64,
+    /// The machine its ELF header names: `x86_64`, `aarch64`.
+    pub arch: Option<String>,
+}
+
+/// Reads `image` without running it, keeping its icon in `keep`; `None` for a file that is not
+/// an AppImage. Blocking, so never on the main loop.
+pub fn inspect(image: &Path, keep: &Path) -> Option<Inspected> {
+    kind_of(image)?;
+    let scratch = scratch_dir();
+    let _ = fs::create_dir_all(&scratch);
+    let read = read_image(image, &scratch.join("squashfs-root"));
+    let icon = read.picture.as_deref().and_then(|p| {
+        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("png");
+        let to = keep.join(format!("{}.{ext}", slug(&read.stem)));
+        fs::create_dir_all(keep).ok()?;
+        fs::copy(p, &to).ok().map(|_| to)
+    });
+    let _ = fs::remove_dir_all(&scratch);
+    Some(Inspected {
+        app: slug(&read.stem),
+        keys: read.keys,
+        version: read.version,
+        update_info: update_info(image),
+        metainfo: read.metainfo,
+        icon,
+        size: fs::metadata(image).map(|m| m.len()).unwrap_or(0),
+        arch: arch_of(image),
+    })
+}
+
+fn arch_of(image: &Path) -> Option<String> {
+    let mut head = [0u8; 20];
+    fs::File::open(image).ok()?.read_exact(&mut head).ok()?;
+    let machine = u16::from_le_bytes([head[18], head[19]]);
+    Some(match machine {
+        0x3E => "x86_64",
+        0xB7 => "aarch64",
+        0x03 => "i686",
+        0x28 => "armhf",
+        _ => return None,
+    }
+    .to_owned())
+}
+
+/// The image registered from `apps` that is the same app as `app`, other than `image` itself.
+pub fn same_app(entries: &Path, apps: &Path, app: &str, image: &Path) -> Option<Registered> {
+    let mut found: Vec<Registered> = registered(entries)
+        .into_values()
+        .filter(|r| r.app == app && r.image != image && r.image.parent() == Some(apps) && r.image.exists())
+        .collect();
+    found.sort_by(|a, b| a.image.cmp(&b.image));
+    found.into_iter().next()
+}
+
+/// The entry Isle registered for `image`, when it is one in `apps`.
+pub fn entry_for(entries: &Path, apps: &Path, image: &Path) -> Option<String> {
+    (image.parent() == Some(apps)).then(|| registered(entries).remove(image).map(|r| r.id)).flatten()
+}
+
+/// Puts `image` in `apps`, where it is registered: moved on one filesystem, copied from
+/// another with the original kept. A different file of the same name there is not overwritten:
+/// the image takes `Name 2.AppImage`. Where it now is.
+pub fn install(image: &Path, apps: &Path) -> std::io::Result<PathBuf> {
+    if image.parent() == Some(apps) {
+        return Ok(image.to_owned());
+    }
+    fs::create_dir_all(apps)?;
+    let name = image.file_name().ok_or_else(|| std::io::Error::other("the file has no name"))?;
+    let to = free_name(apps, Path::new(name));
+    match fs::rename(image, &to) {
+        Ok(()) => Ok(to),
+        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
+            // Copied under a name sync passes over, then named once whole.
+            let part = apps.join(format!(".{}.part", to.file_name().unwrap_or_default().to_string_lossy()));
+            fs::copy(image, &part)?;
+            fs::rename(&part, &to)?;
+            Ok(to)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+fn free_name(apps: &Path, name: &Path) -> PathBuf {
+    let first = apps.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let stem = name.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let ext = name.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
+    (2..)
+        .map(|n| apps.join(format!("{stem} {n}.{ext}")))
+        .find(|p| !p.exists())
+        .unwrap_or(first)
+}
+
+/// Orders two versions by their numbers, part by part: `1.0.100` before `1.0.101`.
+pub fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
+    let parts = |v: &str| -> Vec<u64> {
+        v.trim_start_matches(['v', 'V'])
+            .split(|c: char| !c.is_ascii_digit())
+            .filter(|p| !p.is_empty())
+            .map(|p| p.parse().unwrap_or(u64::MAX))
+            .collect()
+    };
+    parts(a).cmp(&parts(b))
 }
 
 fn forget(known: &Registered, entries: &Path, icons: &Path) {
@@ -502,6 +719,13 @@ pub fn sync(apps: &Path, entries: &Path, icons: &Path) -> Synced {
         .collect();
     here.sort();
     let mut synced = Synced::default();
+    // Gone first, so a new version that replaced an old one takes its id back.
+    for (image, was) in &known {
+        if !here.contains(image) && image.parent() == Some(apps) {
+            forget(was, entries, icons);
+            synced.removed.push(was.id.clone());
+        }
+    }
     for image in &here {
         if let Some(was) = known.get(image) {
             if was.stamp == stamp_of(image) {
@@ -512,12 +736,6 @@ pub fn sync(apps: &Path, entries: &Path, icons: &Path) -> Synced {
         if let Some(id) = add(image, entries, icons) {
             debug!(id, "AppImage registered");
             synced.added.push(id);
-        }
-    }
-    for (image, was) in &known {
-        if !here.contains(image) && image.parent() == Some(apps) {
-            forget(was, entries, icons);
-            synced.removed.push(was.id.clone());
         }
     }
     synced
@@ -673,6 +891,145 @@ mod tests {
         assert_eq!(synced.removed, ["isle-appimage-tool"]);
         assert!(!entries.join("isle-appimage-tool.desktop").exists());
         assert!(!icons.join("128x128/apps/isle-appimage-tool.png").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A type 2 image of an app with the given entry, version and metainfo, at `at`.
+    fn tool_image(dir: &Path, at: &Path, version: &str, metainfo: Option<&str>) -> bool {
+        if Command::new("mksquashfs").arg("-version").output().is_err() {
+            return false;
+        }
+        let src = dir.join(format!("src-{version}"));
+        let _ = fs::remove_dir_all(&src);
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("tool.desktop"), format!("[Desktop Entry]\nType=Application\nName=Tool\nComment=Does things\nExec=tool\nIcon=tool\nX-AppImage-Version={version}\n")).unwrap();
+        fs::write(src.join("tool.svg"), "<svg/>").unwrap();
+        if let Some(m) = metainfo {
+            fs::create_dir_all(src.join("usr/share/metainfo")).unwrap();
+            fs::write(src.join("usr/share/metainfo/org.example.Tool.metainfo.xml"), m).unwrap();
+        }
+        let squash = dir.join(format!("payload-{version}.squashfs"));
+        let made = Command::new("mksquashfs").arg(&src).arg(&squash).args(["-quiet", "-noappend", "-all-root"]).status().unwrap();
+        assert!(made.success());
+        let mut bytes = image(&fs::read(&squash).unwrap());
+        bytes[18..20].copy_from_slice(&0x3Eu16.to_le_bytes());
+        fs::write(at, bytes).unwrap();
+        true
+    }
+
+    #[test]
+    fn an_image_is_read_without_running_it() {
+        let dir = temp("inspect");
+        let at = dir.join("Tool-2.1-x86_64.AppImage");
+        if !tool_image(&dir, &at, "2.1", Some("<component><id>org.example.Tool</id><name>Tool</name></component>")) {
+            eprintln!("mksquashfs missing; skipped");
+            return;
+        }
+        let keep = dir.join("keep");
+        let read = inspect(&at, &keep).unwrap();
+        assert_eq!(read.app, "tool");
+        assert_eq!(read.keys.get("Comment").map(String::as_str), Some("Does things"));
+        assert_eq!(read.version.as_deref(), Some("2.1"));
+        assert!(read.metainfo.unwrap().contains("org.example.Tool"));
+        assert_eq!(read.icon, Some(keep.join("tool.svg")));
+        assert_eq!(read.arch.as_deref(), Some("x86_64"));
+        assert!(read.size > 0);
+        let plain = dir.join("Not.AppImage");
+        fs::write(&plain, b"#!/bin/sh\necho hello, this is not an image at all\n").unwrap();
+        assert_eq!(inspect(&plain, &keep), None);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_name_says_the_version_and_the_app() {
+        assert_eq!(version_in_name("Exiled-Exchange-2-1.0.101.AppImage").as_deref(), Some("1.0.101"));
+        assert_eq!(version_in_name("App_v3.2_x86_64.AppImage").as_deref(), Some("3.2"));
+        assert_eq!(version_in_name("Cairn.AppImage"), None);
+        assert_eq!(name_stem("Exiled-Exchange-2-1.0.101-x86_64.AppImage"), "exiled-exchange-2");
+        assert_eq!(name_stem("Exiled-Exchange-2-1.0.100.AppImage"), "exiled-exchange-2");
+        assert_eq!(release_of(r#"<releases><release version="1.4" date="x"/><release version="1.3"/></releases>"#).as_deref(), Some("1.4"));
+        use std::cmp::Ordering::*;
+        assert_eq!(compare_versions("1.0.100", "1.0.101"), Less);
+        assert_eq!(compare_versions("1.10", "1.9"), Greater);
+        assert_eq!(compare_versions("v2.0", "2.0"), Equal);
+    }
+
+    #[test]
+    fn the_same_app_is_found_across_versions() {
+        let dir = temp("same");
+        let (apps, entries, icons) = (dir.join("Applications"), dir.join("applications"), dir.join("icons"));
+        fs::create_dir_all(&apps).unwrap();
+        let old = apps.join("Tool-1.0.AppImage");
+        if !tool_image(&dir, &old, "1.0", None) {
+            eprintln!("mksquashfs missing; skipped");
+            return;
+        }
+        sync(&apps, &entries, &icons);
+        let new = dir.join("Tool-1.1.AppImage");
+        tool_image(&dir, &new, "1.1", None);
+        let read = inspect(&new, &dir.join("keep")).unwrap();
+        let installed = same_app(&entries, &apps, &read.app, &new).unwrap();
+        assert_eq!(installed.image, old);
+        assert_eq!(installed.version.as_deref(), Some("1.0"));
+        assert_eq!(same_app(&entries, &apps, "other", &new), None);
+        assert_eq!(entry_for(&entries, &apps, &old).as_deref(), Some("isle-appimage-tool"));
+        assert_eq!(entry_for(&entries, &apps, &new), None);
+        // An update: the old image gone and the new one in, seen by one sync.
+        fs::remove_file(&old).unwrap();
+        install(&new, &apps).unwrap();
+        sync(&apps, &entries, &icons);
+        assert_eq!(entry_for(&entries, &apps, &apps.join("Tool-1.1.AppImage")).as_deref(), Some("isle-appimage-tool"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_entry_written_before_the_stem_was_kept_is_still_its_app() {
+        let dir = temp("old-entry");
+        fs::write(dir.join("isle-appimage-tool-0a1b2c.desktop"), "[Desktop Entry]\nName=Tool\nX-Isle-AppImage=/a/Tool.AppImage\n").unwrap();
+        fs::write(dir.join("isle-appimage-cairn.desktop"), "[Desktop Entry]\nName=Cairn\nX-Isle-AppImage=/a/Cairn.AppImage\n").unwrap();
+        let all = registered(&dir);
+        assert_eq!(all[Path::new("/a/Tool.AppImage")].app, "tool");
+        assert_eq!(all[Path::new("/a/Cairn.AppImage")].app, "cairn");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn install_moves_and_keeps_another_file_of_the_same_name() {
+        let dir = temp("install");
+        let apps = dir.join("Applications");
+        let from = dir.join("Downloads");
+        fs::create_dir_all(&from).unwrap();
+        fs::write(from.join("Tool.AppImage"), b"new").unwrap();
+        let to = install(&from.join("Tool.AppImage"), &apps).unwrap();
+        assert_eq!(to, apps.join("Tool.AppImage"));
+        assert!(!from.join("Tool.AppImage").exists());
+        fs::write(from.join("Tool.AppImage"), b"another").unwrap();
+        let to = install(&from.join("Tool.AppImage"), &apps).unwrap();
+        assert_eq!(to, apps.join("Tool 2.AppImage"));
+        assert_eq!(fs::read(&to).unwrap(), b"another");
+        assert_eq!(install(&to, &apps).unwrap(), to);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn install_copies_from_another_filesystem() {
+        let shm = Path::new("/dev/shm");
+        let dir = temp("install-across");
+        let (Ok(a), Ok(b)) = (fs::metadata(shm), fs::metadata(&dir)) else {
+            eprintln!("no /dev/shm; skipped");
+            return;
+        };
+        if a.dev() == b.dev() {
+            eprintln!("/dev/shm is on the temp directory's filesystem; skipped");
+            return;
+        }
+        let from = shm.join(format!("isle-appimage-across-{}.AppImage", std::process::id()));
+        fs::write(&from, b"image").unwrap();
+        let to = install(&from, &dir.join("Applications")).unwrap();
+        assert_eq!(fs::read(&to).unwrap(), b"image");
+        assert!(from.exists(), "the original is kept");
+        assert!(fs::read_dir(dir.join("Applications")).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().ends_with(".part")));
+        fs::remove_file(from).unwrap();
         fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-12-14 (P20j built)
+
+- Double-clicking a downloaded AppImage now opens its page in the Store,
+  read from the file without running it, with Get. Get puts it in
+  Applications; an older version installed shows Update and its old file
+  goes to the Trash. An app already installed runs from Files instead of
+  opening the Store. Walked in the VM; the run on your machine is yours.
+
 ## 2026-12-11 (P14c built)
 
 - Installed apps take Isle's colours again and follow light and dark while

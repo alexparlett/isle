@@ -373,6 +373,7 @@ pub(crate) fn open_files(shared: &Shared, key: isle_app::WindowKey, files: Vec<P
         let Some((launches, ask)) = off_thread(move || crate::open::decide(&files)).await else { return };
         if let Some(bus) = bus {
             for (app, uris) in launches {
+                tracing::info!(app, files = uris.len(), "opening");
                 crate::open::launch(bus.clone(), app, uris).await;
             }
         }

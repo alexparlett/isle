@@ -2526,3 +2526,18 @@ having no hover on the group. GTK's own icon is drawn transparent, since
 an icon by name ignores `-gtk-icon-source`. Rejected: Isle's title bars
 over GTK's (GTK keeps its client-side bar), and leaving the toolkit's
 look, which the user chose against.
+
+**B207 · The Store is the app for AppImage files.** Built in P20j. The
+Store's entry declares `application/vnd.appimage` and
+`application/x-iso9660-appimage`, and `isle setup`'s `store-appimages`
+makes it their default in `isle-mimeapps.list`. A file opened in it shows
+a page read from the file without running it, under a warning that Isle
+can't vouch for a file that isn't from a catalogue. Get moves it into
+`~/Applications`, or copies it from another drive, with no sheet or
+password, and Isle's registration (D82) does the rest; the page turns to
+Open. The same app is the same bundled entry name: an older version
+installed makes Get an Update that trashes the old file, a newer one makes
+it Open. An image Isle registered opens its app from Files, never the
+Store. No notification says it was installed. Rejected: Install and Open
+items in Files' menu for AppImages, which put an installer's work in the
+file manager; Open Once, running one without installing it.

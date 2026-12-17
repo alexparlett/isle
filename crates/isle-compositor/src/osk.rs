@@ -58,14 +58,17 @@ pub struct Osk {
 impl smithay::wayland::text_input::TextInputActivation for State {
     fn activated(&mut self, content: Option<(ContentHint, ContentPurpose)>) {
         self.osk_field(content);
+        self.autofill_field(content);
     }
 
     fn deactivated(&mut self) {
         self.osk_field(None);
+        self.autofill_field(None);
     }
 
     fn content_type_changed(&mut self, hint: ContentHint, purpose: ContentPurpose) {
         self.osk_field(Some((hint, purpose)));
+        self.autofill_field(Some((hint, purpose)));
     }
 }
 
@@ -79,6 +82,9 @@ impl crate::state::Isle {
         }
         self.osk.offset = (saved.x as f32, saved.y as f32);
         self.osk.saver = Some(crate::state_writer::Saver::spawn(runtime, dir));
+        // Served all session, so every field says what it is to AutoFill (`platform.md`,
+        // Passwords and AutoFill 6); keys still reach the client as keys.
+        self.seat.text_input().set_compositor_input_method(true);
     }
 
     /// The panel's top-leading corner on `output`, in the output's space: the lock's at the
@@ -154,7 +160,6 @@ impl State {
             self.release_osk_key();
             self.close_accents();
             self.isle.osk.output = None;
-            self.isle.seat.text_input().set_compositor_input_method(false);
         }
         self.apply_osk_setting();
     }
@@ -163,7 +168,6 @@ impl State {
         info!(output = output.name(), "on-screen keyboard shown");
         self.isle.osk.output = Some(output.clone());
         self.isle.osk.word.reset();
-        self.isle.seat.text_input().set_compositor_input_method(true);
         self.ensure_osk_device();
         self.push_osk();
         if !self.isle.lock.locked {
@@ -180,7 +184,6 @@ impl State {
         self.isle.osk.more = false;
         self.isle.osk.output = None;
         self.isle.osk.password = false;
-        self.isle.seat.text_input().set_compositor_input_method(false);
         self.isle.osk.drag = None;
         self.isle.shell.set_open_on("keyboard", output, false);
         self.dispatch_shell();

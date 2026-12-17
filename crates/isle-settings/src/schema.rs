@@ -79,6 +79,8 @@ pub struct Settings {
     #[setting(section)]
     pub spotlight: Spotlight,
     #[setting(section)]
+    pub autofill: AutoFill,
+    #[setting(section)]
     pub capture: Capture,
     #[setting(section)]
     pub night_light: NightLight,
@@ -480,6 +482,9 @@ pub struct Shortcuts {
     /// Spotlight.
     #[setting(default = vec!["Cmd+Space".to_owned()])]
     pub spotlight: Vec<String>,
+    /// Fill the front window from Spotlight's passwords.
+    #[setting(default = vec!["Cmd+\\".to_owned()])]
+    pub autofill: Vec<String>,
     /// Spotlight's Apps view.
     #[setting(default = vec!["XF86LaunchB".to_owned()])]
     pub apps: Vec<String>,
@@ -656,6 +661,7 @@ impl Shortcuts {
             ("switcher", &self.switcher),
             ("switcher-back", &self.switcher_back),
             ("spotlight", &self.spotlight),
+            ("autofill", &self.autofill),
             ("apps", &self.apps),
             ("emoji", &self.emoji),
             ("force-quit", &self.force_quit),
@@ -1102,6 +1108,22 @@ pub struct Debug {
     /// GTK apps are told the desktop shows their menubar, and hide their own.
     #[setting(default = true)]
     pub gtk_global_menu: bool,
+}
+
+/// AutoFill under a sign-in field (`platform.md`, Passwords and AutoFill).
+#[derive(Clone, Debug, PartialEq, Section)]
+pub struct AutoFill {
+    /// The icon and list on a password or email field.
+    #[setting(default = true)]
+    pub enabled: bool,
+    /// Apps not offered AutoFill, by desktop id, app id or X11 class; browsers by default,
+    /// whose own extensions fill there.
+    #[setting(default = [
+        "chromium", "chromium-browser", "org.chromium.Chromium", "google-chrome",
+        "firefox", "org.mozilla.firefox", "vivaldi", "vivaldi-stable", "brave",
+        "brave-browser", "com.brave.Browser",
+    ].map(String::from).to_vec())]
+    pub skip: Vec<String>,
 }
 
 /// Keychain's settings (`p1/structure/keychain.md` § Keychain's settings).

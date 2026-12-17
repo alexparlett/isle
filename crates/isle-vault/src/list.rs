@@ -43,6 +43,11 @@ impl List {
         self.entries().find(|e| &e.id == id)
     }
 
+    /// When a source last answered.
+    pub fn read_at(&self) -> Option<Instant> {
+        self.read_at
+    }
+
     /// Whether the timer's refresh is due.
     pub fn due(&self, now: Instant) -> bool {
         self.read_at.is_none_or(|t| now.duration_since(t) >= REFRESH)

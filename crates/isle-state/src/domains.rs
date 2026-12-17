@@ -314,3 +314,16 @@ impl Domain for Keyboard {
     const NAME: &'static str = "keyboard";
     const VERSION: u32 = 1;
 }
+
+/// The entries AutoFill was told to use for an app, by app id; ids only, never a secret
+/// or a title (`platform.md`, Passwords and AutoFill 9).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutoFill {
+    #[serde(default)]
+    pub used_for: BTreeMap<String, Vec<String>>,
+}
+
+impl Domain for AutoFill {
+    const NAME: &'static str = "autofill";
+    const VERSION: u32 = 1;
+}

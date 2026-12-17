@@ -145,6 +145,10 @@ pub fn spawn(
             }));
             let vault = crate::autofill::vault::start(runtime.handle(), to_loop.clone());
             to_loop.post(move |state| state.isle.autofill.vault = Some(vault));
+            let loop_af = to_loop.clone();
+            runtime.spawn(supervise("atspi-watch", move || {
+                crate::autofill::atspi::watch(loop_af.clone())
+            }));
             use crate::services::start;
             start(&runtime, &to_loop, "login", crate::services::login::watch, State::login_changed);
             let (may_sleep, may_sleep_rx) = tokio::sync::watch::channel(false);

@@ -49,21 +49,19 @@ fn publish(to_loop: &ToLoop, list: &List) {
     to_loop.post(move |state| state.autofill_list_changed(list));
 }
 
+async fn open_keyring() -> Option<Keyring> {
+    let conn = zbus::Connection::session()
+        .await
+        .map_err(|e| warn!("autofill: no session bus: {e}"))
+        .ok()?;
+    Keyring::open(conn)
+        .await
+        .map_err(|e| warn!("autofill: the keyring is not reachable: {e}"))
+        .ok()
+}
+
 async fn run(to_loop: ToLoop, mut asks: mpsc::UnboundedReceiver<Ask>) {
-    let keyring = match zbus::Connection::session().await {
-        Ok(conn) => match Keyring::open(conn).await {
-            Ok(k) => Some(k),
-            Err(e) => {
-                warn!("autofill: the keyring is not reachable: {e}");
-                None
-            }
-        },
-        Err(e) => {
-            warn!("autofill: no session bus: {e}");
-            None
-        }
-    };
-    let mut vault = Vault::new(keyring, ProtonPass::installed());
+    let mut vault = Vault::new(open_keyring().await, ProtonPass::installed());
     let mut gate = Gate::default();
     vault.refresh(Instant::now()).await;
     publish(&to_loop, &vault.list);
@@ -79,6 +77,11 @@ async fn run(to_loop: ToLoop, mut asks: mpsc::UnboundedReceiver<Ask>) {
         };
         match ask {
             Ask::Refresh(source) => {
+                if vault.keyring().is_none()
+                    && let Some(k) = open_keyring().await
+                {
+                    vault.set_keyring(k);
+                }
                 let now = Instant::now();
                 match source {
                     Some(s) => vault.refresh_source(s, now).await,

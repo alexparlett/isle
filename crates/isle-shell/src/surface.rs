@@ -127,6 +127,8 @@ pub enum Action {
     Stage(crate::stage::StageAction),
     /// From the on-screen keyboard.
     Osk(crate::osk::OskAction),
+    /// From AutoFill's icon and list.
+    AutoFill(crate::autofill::AutoFillAction),
     /// From Spotlight.
     Spotlight(crate::spotlight::SpotlightAction),
     /// From the widgets dashboard.

@@ -25,6 +25,11 @@ impl Vault {
         }
     }
 
+    /// Takes a keyring opened after the vault was made.
+    pub fn set_keyring(&mut self, keyring: Keyring) {
+        self.keyring = Some(keyring);
+    }
+
     pub fn keyring(&self) -> Option<&Keyring> {
         self.keyring.as_ref()
     }

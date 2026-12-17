@@ -328,6 +328,7 @@ pub struct Isle {
     pub stage_surface: std::rc::Rc<isle_shell::stage::StageSurface>,
     pub osk: crate::osk::Osk,
     pub osk_surface: std::rc::Rc<isle_shell::osk::OskSurface>,
+    pub autofill_surface: std::rc::Rc<isle_shell::autofill::AutoFillSurface>,
     pub lock_osk_surface: std::rc::Rc<isle_shell::osk::OskSurface>,
     pub stage_reveal: crate::wm::stage::Reveal,
     /// Buttons pressed while Mission Control was open, whose releases are its own too.
@@ -524,6 +525,8 @@ impl Isle {
         shell.register(stage_surface.clone());
         let osk_surface = isle_shell::osk::OskSurface::session();
         shell.register(osk_surface.clone());
+        let autofill_surface = isle_shell::autofill::AutoFillSurface::new();
+        shell.register(autofill_surface.clone());
         let lock = crate::lock::LockState::default();
         shell.register(lock.face.surface.clone());
         shell.register(lock.face.minimal.clone());
@@ -733,6 +736,7 @@ impl Isle {
             stage_surface,
             osk: Default::default(),
             osk_surface,
+            autofill_surface,
             lock_osk_surface,
             stage_reveal: Default::default(),
             mission_buttons: Default::default(),
@@ -1119,6 +1123,7 @@ impl State {
                 isle_shell::Action::Switcher(action) => self.switcher_pointer(action),
                 isle_shell::Action::Stage(action) => self.stage_action(action),
                 isle_shell::Action::Osk(action) => self.osk_action(action),
+                isle_shell::Action::AutoFill(action) => self.autofill_action(action),
                 isle_shell::Action::Banner(action) => self.banner_action(action),
                 isle_shell::Action::Lock(action) => self.lock_action(action),
                 isle_shell::Action::Prompt(action) => self.prompt_action(action),

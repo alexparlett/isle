@@ -223,6 +223,9 @@ impl State {
         if self.osk_button(button, button_state) {
             return;
         }
+        if !self.isle.lock.locked && self.autofill_button(button, button_state) {
+            return;
+        }
         if !self.isle.lock.locked && self.thumbnail_button(button, button_state) {
             return;
         }

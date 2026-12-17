@@ -1,0 +1,539 @@
+//! The icon and list on a focused sign-in field: which field it is, where it is, what it
+//! offers, and the fill committed through `text-input-v3` (`platform.md`, Passwords and
+//! AutoFill 7–9).
+
+use std::time::{Duration, Instant};
+
+use isle_shell::autofill::{self as shell, AutoFillAction};
+use isle_vault::{EntryId, Field as VaultField};
+use smithay::{
+    desktop::Window,
+    reexports::{
+        wayland_protocols::wp::text_input::zv3::server::zwp_text_input_v3::{
+            ContentHint, ContentPurpose,
+        },
+        wayland_server::protocol::wl_surface::WlSurface,
+    },
+    utils::{Logical, Point, Rectangle},
+    wayland::text_input::TextInputSeat,
+};
+use tracing::{info, warn};
+
+use super::{atspi::Focused, vault};
+use crate::state::State;
+
+/// How recent a focus event or a press must be to place the field that took focus.
+const PLACE_WITHIN: Duration = Duration::from_millis(1500);
+/// A password field focused this soon after an email field's fill offers that entry first.
+const JUST_USED: Duration = Duration::from_secs(30);
+/// A field finding nothing asks for the list again when it is older than this.
+const STALE: Duration = Duration::from_secs(60);
+/// The list's width when the field's own is unknown or narrower.
+const LIST_WIDTH: f32 = 320.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Password,
+    Email,
+}
+
+impl Kind {
+    /// What a field's content type makes it: a password by its purpose or, as Qt says it, by
+    /// the hidden and sensitive hints; an email only where the app declares one.
+    pub fn of(hint: ContentHint, purpose: ContentPurpose) -> Option<Kind> {
+        if matches!(purpose, ContentPurpose::Password | ContentPurpose::Pin)
+            || hint.contains(ContentHint::HiddenText | ContentHint::SensitiveData)
+        {
+            return Some(Kind::Password);
+        }
+        (purpose == ContentPurpose::Email).then_some(Kind::Email)
+    }
+
+    fn field(self) -> VaultField {
+        match self {
+            Kind::Password => VaultField::Password,
+            Kind::Email => VaultField::User,
+        }
+    }
+}
+
+/// Where the field is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Place {
+    /// Its bounds, in its surface's coordinates, from AT-SPI.
+    Field(Rectangle<i32, Logical>),
+    /// Where the click that focused it landed, in the global space.
+    Click(Point<f64, Logical>),
+}
+
+/// The field AutoFill is on.
+pub struct Open {
+    pub surface: WlSurface,
+    pub window: Window,
+    pub window_id: u64,
+    pub pid: Option<i32>,
+    /// The app's id and its other names, for the skip list and the table of sites.
+    pub names: Vec<String>,
+    pub app_name: String,
+    pub kind: Kind,
+    pub place: Option<Place>,
+    pub entries: Vec<EntryId>,
+    pub just_used: Option<EntryId>,
+    pub list_open: bool,
+    pub selected: usize,
+    pub menu: bool,
+    pub since: Instant,
+    /// The icon's and the list's top-leading corners as last drawn, in the global space.
+    pub drawn: Option<((f32, f32), (f32, f32))>,
+}
+
+impl State {
+    /// A field took `text-input-v3`, said what it is, or gave it up.
+    pub fn autofill_field(&mut self, content: Option<(ContentHint, ContentPurpose)>) {
+        let kind = content.and_then(|(hint, purpose)| Kind::of(hint, purpose));
+        let Some(kind) = kind else {
+            self.autofill_close();
+            return;
+        };
+        if self.isle.lock.locked || !self.isle.settings.autofill.enabled {
+            self.autofill_close();
+            return;
+        }
+        let Some(surface) = self.isle.seat.text_input().focus() else {
+            self.autofill_close();
+            return;
+        };
+        // The same field resends its content type after each key and commit.
+        if let Some(open) = &self.isle.autofill.open
+            && open.surface == surface
+            && open.kind == kind
+        {
+            return;
+        }
+        let Some(record) = self.isle.wm.for_surface(&surface) else {
+            self.autofill_close();
+            return;
+        };
+        let (app_id, _) = record.names();
+        let names: Vec<String> = [record.app.clone(), app_id]
+            .into_iter()
+            .filter(|n| !n.is_empty())
+            .collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        if self
+            .isle
+            .settings
+            .autofill
+            .skip
+            .iter()
+            .any(|p| isle_keys::tables::matches(p, &refs))
+        {
+            self.autofill_close();
+            return;
+        }
+        let (window, window_id, pid) = (record.window.clone(), record.id, record.pid);
+        let app_name = {
+            let n = self.isle.app_name(&record.app);
+            if n.is_empty() { names.first().cloned().unwrap_or_default() } else { n }
+        };
+        let now = Instant::now();
+        let list = self.isle.autofill.list.clone();
+        let mut entries = entries_for(&list, &names);
+        if entries.is_empty() && list.read_at().is_none_or(|t| now.duration_since(t) > STALE) {
+            self.isle.autofill.ask(vault::Ask::Refresh(None));
+        }
+        let just_used = match (&self.isle.autofill.just_used, kind) {
+            (Some((w, id, at)), Kind::Password)
+                if *w == window_id && now.duration_since(*at) < JUST_USED && list.get(id).is_some() =>
+            {
+                entries.retain(|e| e != id);
+                entries.insert(0, id.clone());
+                Some(id.clone())
+            }
+            _ => None,
+        };
+        let place = self.autofill_place_for(pid, &window, now);
+        info!(app = %app_name, ?kind, count = entries.len(), placed = place.is_some(), "autofill field");
+        self.isle.autofill.open = Some(Open {
+            surface,
+            window,
+            window_id,
+            pid,
+            names,
+            app_name,
+            kind,
+            place,
+            list_open: !entries.is_empty(),
+            entries,
+            just_used,
+            selected: 0,
+            menu: false,
+            since: now,
+            drawn: None,
+        });
+        self.autofill_draw();
+    }
+
+    fn autofill_place_for(&self, pid: Option<i32>, window: &Window, now: Instant) -> Option<Place> {
+        let a = &self.isle.autofill;
+        if let (Some(f), Some(pid)) = (a.focused, pid)
+            && f.pid as i32 == pid
+            && now.duration_since(f.at) < PLACE_WITHIN
+            && f.w > 0
+            && f.h > 0
+        {
+            return Some(Place::Field(Rectangle::new((f.x, f.y).into(), (f.w, f.h).into())));
+        }
+        let (at, when) = a.last_press?;
+        let frame = self.isle.space.element_geometry(window)?;
+        (now.duration_since(when) < PLACE_WITHIN && frame.to_f64().contains(at)).then_some(Place::Click(at))
+    }
+
+    /// The list was read again: the open field's entries follow it.
+    pub fn autofill_reread(&mut self) {
+        let list = self.isle.autofill.list.clone();
+        let Some(open) = self.isle.autofill.open.as_mut() else {
+            return;
+        };
+        let mut entries = entries_for(&list, &open.names);
+        if let Some(id) = &open.just_used
+            && entries.contains(id)
+        {
+            entries.retain(|e| e != id);
+            entries.insert(0, id.clone());
+        }
+        if entries == open.entries {
+            return;
+        }
+        if open.entries.is_empty() && !entries.is_empty() {
+            open.list_open = true;
+        }
+        open.entries = entries;
+        open.selected = open.selected.min(open.entries.len().saturating_sub(1));
+        self.autofill_draw();
+    }
+
+    /// AT-SPI said what took focus; a field waiting for its place takes it.
+    pub fn autofill_focused(&mut self, focused: Focused) {
+        self.isle.autofill.focused = Some(focused);
+        let Some(open) = self.isle.autofill.open.as_mut() else {
+            return;
+        };
+        if open.pid == Some(focused.pid as i32)
+            && !matches!(open.place, Some(Place::Field(_)))
+            && focused.at.duration_since(open.since) < PLACE_WITHIN
+            && focused.w > 0
+        {
+            open.place = Some(Place::Field(Rectangle::new(
+                (focused.x, focused.y).into(),
+                (focused.w, focused.h).into(),
+            )));
+            self.autofill_draw();
+        }
+    }
+
+    /// A press anywhere, kept to place a field the press focuses.
+    pub fn autofill_press(&mut self, at: Point<f64, Logical>) {
+        self.isle.autofill.last_press = Some((at, Instant::now()));
+    }
+
+    pub fn autofill_close(&mut self) {
+        if self.isle.autofill.open.take().is_some() {
+            self.isle.shell.close("autofill");
+            self.dispatch_shell();
+            self.isle.queue_redraw_all();
+        }
+    }
+
+    /// The field's surface's origin in the global space.
+    fn autofill_surface_origin(&self, window: &Window) -> Option<Point<i32, Logical>> {
+        Some(self.isle.space.element_location(window)? - window.geometry().loc)
+    }
+
+    /// Lays out and shows the icon and the list for the open field.
+    pub fn autofill_draw(&mut self) {
+        let Some(open) = &self.isle.autofill.open else {
+            return;
+        };
+        let Some(place) = open.place else {
+            self.isle.shell.close("autofill");
+            return;
+        };
+        let theme = self.isle.shell.theme().clone();
+        let t = &theme.tokens;
+        let gap = t.space_xxs;
+        let (icon, list_at, width) = match place {
+            Place::Field(r) => {
+                let Some(origin) = self.autofill_surface_origin(&open.window) else {
+                    return;
+                };
+                let field = Rectangle::new(origin + r.loc, r.size).to_f64();
+                let icon = (
+                    (field.loc.x + field.size.w) as f32 - t.space_xs - shell::ICON,
+                    field.loc.y as f32 + (field.size.h as f32 - shell::ICON) / 2.0,
+                );
+                let width = (field.size.w as f32).max(LIST_WIDTH.min(field.size.w as f32 * 1.5));
+                (icon, (field.loc.x as f32, (field.loc.y + field.size.h) as f32 + gap), width)
+            }
+            Place::Click(p) => {
+                let list = (p.x as f32 - t.space_s, p.y as f32 + t.size_row);
+                let icon = (list.0 + LIST_WIDTH - shell::ICON * 0.75, list.1 - shell::ICON * 0.75);
+                (icon, list, LIST_WIDTH)
+            }
+        };
+        let rows: Vec<shell::Row> = open
+            .entries
+            .iter()
+            .filter_map(|id| self.isle.autofill.list.get(id))
+            .map(|e| shell::Row {
+                title: e.title.clone(),
+                user: e.user.clone().unwrap_or_default(),
+                source: e.id.source.name().to_owned(),
+                just_used: open.just_used.as_ref() == Some(&e.id),
+            })
+            .collect();
+        let list = open.list_open.then(|| shell::List {
+            at: list_at,
+            width,
+            selected: (!rows.is_empty()).then_some(open.selected.min(rows.len().saturating_sub(1))),
+            rows: rows.clone(),
+            menu: open.menu,
+        });
+        // The box holding the icon, the list and the menu, with room for their shadows.
+        let m = shell::margin(&theme);
+        let mut left = icon.0.min(list_at.0);
+        let mut top = icon.1.min(list_at.1);
+        let mut right = icon.0 + shell::ICON + 6.0;
+        let mut bottom = icon.1 + shell::ICON;
+        if let Some(l) = &list {
+            right = right.max(l.at.0 + l.width);
+            bottom = bottom.max(l.at.1 + shell::list_height(&theme, l));
+            if l.menu {
+                bottom = bottom.max(l.at.1 + 40.0 + shell::menu_height(&theme));
+            }
+        }
+        left -= m;
+        top -= m + 6.0;
+        right += m;
+        bottom += m;
+        let Some(output) = self
+            .isle
+            .space
+            .output_under(Point::from((icon.0 as f64, icon.1 as f64)))
+            .next()
+            .or_else(|| self.isle.space.outputs().next())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(screen) = self.isle.space.output_geometry(&output) else {
+            return;
+        };
+        let rel = |(x, y): (f32, f32)| (x - left, y - top);
+        if let Some(open) = self.isle.autofill.open.as_mut() {
+            open.drawn = Some((icon, list_at));
+        }
+        let open = self.isle.autofill.open.as_ref().unwrap();
+        let model = shell::Fill {
+            app: open.app_name.clone(),
+            icon: Some(rel(icon)),
+            count: rows.len(),
+            list: list.map(|mut l| {
+                l.at = rel(l.at);
+                l
+            }),
+        };
+        let geometry = Rectangle::new(
+            (left.floor() as i32 - screen.loc.x, top.floor() as i32 - screen.loc.y).into(),
+            ((right - left).ceil() as i32, (bottom - top).ceil() as i32).into(),
+        );
+        let surface = self.isle.autofill_surface.clone();
+        surface.set_model(model.clone());
+        self.isle.shell.with_root("autofill", || surface.set(model.clone()));
+        let place = isle_shell::OutputPlace {
+            output: output.clone(),
+            geometry: screen,
+            scale: output.current_scale().fractional_scale(),
+        };
+        self.isle.shell.open_placed("autofill", &place, geometry);
+        self.dispatch_shell();
+        self.isle.queue_redraw_all();
+    }
+
+    pub fn autofill_action(&mut self, action: AutoFillAction) {
+        let Some(open) = self.isle.autofill.open.as_mut() else {
+            return;
+        };
+        match action {
+            AutoFillAction::Icon => {
+                open.list_open = !open.list_open;
+                open.menu = false;
+            }
+            AutoFillAction::Hover(i) => {
+                if open.selected == i {
+                    return;
+                }
+                open.selected = i;
+            }
+            AutoFillAction::More => open.menu = !open.menu,
+            AutoFillAction::Choose(i) => {
+                open.selected = i;
+                self.autofill_fill();
+                return;
+            }
+            AutoFillAction::Passwords => {
+                let app = open.names.first().cloned().unwrap_or_default();
+                open.list_open = false;
+                open.menu = false;
+                self.autofill_draw();
+                crate::binds::spawn(&format!(
+                    "isle-keychain --autofill-for {}",
+                    shell_quote(&app)
+                ));
+                return;
+            }
+            AutoFillAction::DontOffer => {
+                let app = open.names.first().cloned().unwrap_or_default();
+                let mut skip = self.isle.settings.autofill.skip.clone();
+                if !skip.contains(&app) {
+                    skip.push(app);
+                }
+                self.isle.write_setting("autofill.skip", isle_settings::Value::List(skip.clone()));
+                self.isle.settings.autofill.skip = skip;
+                self.autofill_close();
+                return;
+            }
+        }
+        self.autofill_draw();
+    }
+
+    /// Fills the field with the selected entry: the password into a password field, the
+    /// user name into an email field, fetched for this fill alone.
+    pub fn autofill_fill(&mut self) {
+        let Some(open) = self.isle.autofill.open.as_mut() else {
+            return;
+        };
+        let Some(id) = open.entries.get(open.selected).cloned() else {
+            return;
+        };
+        open.list_open = false;
+        open.menu = false;
+        let (surface, kind, window_id) = (open.surface.clone(), open.kind, open.window_id);
+        self.autofill_draw();
+        let last_input = self.isle.idle.last_input();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.isle.autofill.ask(vault::Ask::Fetch {
+            id: id.clone(),
+            field: kind.field(),
+            last_input,
+            reply: tx,
+        });
+        self.isle.run_service(
+            async move { rx.await.map_err(|e| Box::new(e) as isle_bus::Error) },
+            move |state, fetched| {
+                let fetched = match fetched {
+                    Ok(f) => f,
+                    Err(_) => return,
+                };
+                state.autofill_commit(&surface, kind, window_id, id, fetched);
+            },
+        );
+    }
+
+    fn autofill_commit(
+        &mut self,
+        surface: &WlSurface,
+        kind: Kind,
+        window_id: u64,
+        id: EntryId,
+        fetched: vault::Fetched,
+    ) {
+        let secret = match fetched {
+            Ok(s) => s,
+            Err(vault::Failure::Refused) => return,
+            Err(vault::Failure::Vault(e)) => {
+                warn!("autofill: the fetch failed: {e}");
+                return;
+            }
+        };
+        // Only into the field it was chosen for.
+        let ti = self.isle.seat.text_input();
+        if ti.focus().as_ref() != Some(surface)
+            || self.isle.autofill.open.as_ref().is_none_or(|o| &o.surface != surface || o.kind != kind)
+        {
+            return;
+        }
+        ti.with_active_text_input(|t, _| t.commit_string(Some(String::from(secret.as_str()))));
+        ti.done(false);
+        info!(source = id.source.name(), ?kind, "autofill filled");
+        if kind == Kind::Email {
+            self.isle.autofill.just_used = Some((window_id, id, Instant::now()));
+        }
+    }
+
+    /// While the list is open, ↑ ↓ choose, Return fills and Escape closes it; any other key
+    /// closes it and reaches the field. True when the key was the list's.
+    pub fn autofill_key(&mut self, keysym: u32) -> bool {
+        use smithay::input::keyboard::keysyms as k;
+        let Some(open) = self.isle.autofill.open.as_mut() else {
+            return false;
+        };
+        if !open.list_open {
+            return false;
+        }
+        let rows = open.entries.len();
+        let ours = matches!(keysym, k::KEY_Up | k::KEY_Down | k::KEY_Return | k::KEY_KP_Enter | k::KEY_Escape);
+        match keysym {
+            k::KEY_Up if rows > 0 => open.selected = open.selected.saturating_sub(1),
+            k::KEY_Down if rows > 0 => open.selected = (open.selected + 1).min(rows - 1),
+            k::KEY_Return | k::KEY_KP_Enter if rows > 0 => {
+                self.autofill_fill();
+                return true;
+            }
+            k::KEY_Escape => {
+                open.list_open = false;
+                open.menu = false;
+            }
+            _ if ours => return true,
+            _ => {
+                open.list_open = false;
+                open.menu = false;
+                self.autofill_draw();
+                return false;
+            }
+        }
+        self.autofill_draw();
+        true
+    }
+}
+
+/// The entries for an app known by `names`: those remembered for it, then its sites'.
+fn entries_for(list: &isle_vault::list::List, names: &[String]) -> Vec<EntryId> {
+    let remembered = remembered_for(names);
+    let mut entries: Vec<EntryId> = Vec::new();
+    for name in names {
+        for e in list.for_app(name, &remembered) {
+            if !entries.contains(&e.id) {
+                entries.push(e.id.clone());
+            }
+        }
+    }
+    entries
+}
+
+/// The entries AutoFill was told to use for one of `names`.
+fn remembered_for(names: &[String]) -> Vec<EntryId> {
+    use isle_state::StateDir;
+    let dir = StateDir::new(StateDir::default_dir());
+    let (saved, _) = dir.load::<isle_state::domains::AutoFill>();
+    names
+        .iter()
+        .filter_map(|n| saved.used_for.get(n))
+        .flatten()
+        .filter_map(|s| EntryId::from_state(s))
+        .collect()
+}
+
+fn shell_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
+}

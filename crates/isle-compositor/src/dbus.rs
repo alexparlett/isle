@@ -1687,6 +1687,11 @@ impl Test {
         Ok(self.to_loop.call(|state| state.osk_json()).await?)
     }
 
+    /// AutoFill as JSON: the open field, its place, the icon and list as drawn.
+    async fn autofill(&self) -> fdo::Result<String> {
+        Ok(self.to_loop.call(|state| state.autofill_json()).await?)
+    }
+
     /// The lock's keyboard button pressed: its keyboard shown or hidden.
     async fn lock_osk(&self, on: bool) -> fdo::Result<()> {
         Ok(self.to_loop.call(move |state| state.set_lock_osk(on)).await?)

@@ -14,6 +14,17 @@ async fn osk(isle: &Isle) -> serde_json::Value {
     serde_json::from_str(&isle.test().await.osk().await.unwrap()).unwrap()
 }
 
+/// Focus leaves `app`'s window for another and comes back, so a field it made since is
+/// entered, as one made before focus is.
+async fn refocus(isle: &mut Isle, app: &str) {
+    let window = isle.wait_for_window(app).await;
+    let other = isle.client_with(&["--app-id", "isle.test.Other", "--size", "100x80"]);
+    other.wait_for("keyboard-enter").await;
+    let windows = isle.windows_proxy().await;
+    assert!(windows.focus(window.id).await.unwrap());
+    std::mem::forget(other);
+}
+
 async fn set(isle: &Isle, key: &str, on: bool) {
     SettingsProxy::new(&isle.bus)
         .await
@@ -343,15 +354,15 @@ async fn a_password_field_gets_no_suggestions() {
     let client = isle.client("isle.test.Osk", "3366ff");
     client.wait_for("keyboard-enter").await;
     client.send("text-field password");
+    refocus(&mut isle, "isle.test.Osk").await;
     show(&isle).await;
     client.wait_for("text-input enter").await;
     click_char(&isle, 37).await;
     wait_until(|| async { osk(&isle).await["session"]["word"] == "k" }).await;
     assert!(osk(&isle).await["session"]["suggestions"].as_array().unwrap().is_empty());
-    // Shown again, the field enters again and says it is plain text.
+    // Focused again, the field enters again and says it is plain text.
     client.send("text-field normal");
-    set(&isle, "keyboard.on-screen-keyboard", false).await;
-    show(&isle).await;
+    refocus(&mut isle, "isle.test.Osk").await;
     wait_until(|| async { client.lines_with("text-input enter").len() >= 2 }).await;
     click_char(&isle, 37).await;
     wait_until(|| async { osk(&isle).await["session"]["suggestions"][1] == "key" }).await;
@@ -372,6 +383,7 @@ async fn a_field_turned_password_without_enabling_again_gets_no_suggestions() {
     let client = isle.client("isle.test.Osk", "3366ff");
     client.wait_for("keyboard-enter").await;
     client.send("text-field normal");
+    refocus(&mut isle, "isle.test.Osk").await;
     show(&isle).await;
     client.wait_for("text-input enter").await;
     click_char(&isle, 37).await;

@@ -145,6 +145,13 @@ pub fn passed_over(idle: Duration, timeouts: Timeouts, done: &HashSet<Step>) -> 
         .collect()
 }
 
+impl IdleState {
+    /// The last input itself, which locking does not move.
+    pub fn last_input(&self) -> Instant {
+        self.last_input
+    }
+}
+
 pub struct IdleState {
     pub last_activity: Instant,
     /// The last input itself, which locking does not move; sleep counts from it.

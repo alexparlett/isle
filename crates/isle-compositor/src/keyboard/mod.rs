@@ -603,6 +603,16 @@ impl State {
                 self.isle.swallowed.insert(key);
                 return;
             }
+            KeyState::Pressed if self.isle.autofill.open.is_some() && {
+                let (role, sym) =
+                    self.isle.keyboards.with_engine(false, &[], |_, ctx| (ctx.keys.role(code), ctx.keys.sym(code)));
+                matches!(role, isle_keys::keyinfo::Role::Key)
+                    && sym.is_some_and(|s| self.autofill_key(s.raw()))
+            } =>
+            {
+                self.isle.swallowed.insert(key);
+                return;
+            }
             KeyState::Pressed if self.isle.bar.keyboard_move.is_some() && self.keyboard_move_key(named) => {
                 self.isle.swallowed.insert(key);
                 return;

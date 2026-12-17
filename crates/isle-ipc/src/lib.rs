@@ -715,6 +715,7 @@ pub mod test {
         /// The on-screen keyboards as JSON: where each key is in the global space and what
         /// the panel shows.
         fn osk(&self) -> zbus::Result<String>;
+        fn autofill(&self) -> zbus::Result<String>;
         /// The lock's keyboard button pressed: its keyboard shown or hidden.
         fn lock_osk(&self, on: bool) -> zbus::Result<()>;
         /// Held chords told of their release so far.

@@ -49,10 +49,11 @@
 //! manager's advertisements print as `cm feature N`, `cm tf N`, `cm primaries N`, `cm done`,
 //! `drag-on-press` (the next press starts a drag of text with a magenta icon; drags print
 //! `dnd enter`, `dnd drop`, and to the source `dnd finished` or `dnd cancelled`),
-//! `text-field password|normal` (a text-input-v3 field, enabled with that purpose on each
+//! `text-field password|email|normal` (a text-input-v3 field, enabled with that purpose on each
 //! `enter`, printing `text-input enter`), `text-field-switch password|normal` (the enabled
 //! field's purpose changed by a commit with no enable, as Qt's focus moving between fields
-//! sends it, printing `text-input switched`), `quit`. A
+//! sends it, printing `text-input switched`; a committed string prints `text-input commit
+//! <text>`), `quit`. A
 //! close of any other window destroys it.
 //!
 //! Keys print as `key CODE pressed`, then `sym NAME pressed` from the keymap the client was
@@ -1169,6 +1170,7 @@ impl Client {
                 use zwp_text_input_v3::ContentPurpose;
                 let purpose = match rest.first() {
                     Some(&"password") => ContentPurpose::Password,
+                    Some(&"email") => ContentPurpose::Email,
                     _ => ContentPurpose::Normal,
                 };
                 if let (Some(manager), Some(seat)) = (&self.text_inputs, &self.seat) {
@@ -1331,6 +1333,10 @@ impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for Client {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        if let zwp_text_input_v3::Event::CommitString { text } = &event {
+            say(0, format!("text-input commit {}", text.as_deref().unwrap_or("")));
+            return;
+        }
         if let zwp_text_input_v3::Event::Enter { .. } = event
             && let Some((_, purpose)) = state.text_field.as_ref()
         {

@@ -46,6 +46,7 @@ use smithay::{
 };
 pub use surface::{Action, Actions, Here, Layer, Scope, SurfaceDef, WindowAction};
 pub mod alert;
+pub mod autofill;
 pub mod capture;
 pub mod chrome;
 pub mod dashboard;

@@ -83,6 +83,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("spotlight", "Spotlight"),
             ("apps", "Apps"),
             ("emoji", "Emoji"),
+            ("autofill", "Fill the front window's password"),
             ("switcher", "App switcher"),
             ("switcher-back", "App switcher, from the end"),
             ("terminal", "Open a terminal"),

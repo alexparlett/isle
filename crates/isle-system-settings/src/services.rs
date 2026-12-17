@@ -59,6 +59,7 @@ pub enum Follow {
     LoginItems,
     Holds,
     Updates,
+    Passwords,
 }
 
 /// Something a pane asks a daemon or the compositor to do.
@@ -168,6 +169,44 @@ pub enum Act {
     StopUpdates,
     /// The session dialog's restart, to finish an update.
     RestartForUpdates,
+    Passwords(PasswordAct),
+}
+
+/// What General › Passwords asks of its sources.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PasswordAct {
+    /// A keyring collection by its path, locked or unlocked.
+    Keyring { path: String, lock: bool },
+    ProtonLock,
+    ProtonUnlock(isle_ui::field::Secret),
+    ProtonSignOut,
+    /// `pass-cli login` in the user's terminal.
+    ProtonSignIn,
+}
+
+/// A keyring collection as Passwords lists it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Collection {
+    pub path: String,
+    pub label: String,
+    pub locked: bool,
+    pub items: usize,
+}
+
+/// The sources' state, as General › Passwords shows it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Passwords {
+    /// False until the first read.
+    pub read: bool,
+    /// `None` without a Secret Service.
+    pub keyring: Option<Vec<Collection>>,
+    pub proton: Option<isle_vault::State>,
+    /// Whether Proton Pass is locked because the login keyring is.
+    pub proton_by_keyring: bool,
+    pub proton_vaults: usize,
+    pub proton_items: usize,
+    /// Why the last lock code was refused.
+    pub refused: Option<String>,
 }
 
 /// The followed state, shared by every pane.
@@ -197,6 +236,7 @@ pub struct Services {
     pub holds: State<Snapshot<Vec<isle_ipc::Hold>>>,
     /// Software Update's state as `Updates1.Status` gives it.
     pub updates: State<Snapshot<serde_json::Value>>,
+    pub passwords: State<Snapshot<Passwords>>,
     /// The display change in force and not yet kept, by its id.
     pub display_change: State<Option<u64>>,
     /// Changes asked for and not yet sent, oldest first.
@@ -240,6 +280,7 @@ impl Services {
             login_items: State::create(Snapshot::default()),
             holds: State::create(Snapshot::default()),
             updates: State::create(Snapshot::default()),
+            passwords: State::create(Snapshot::default()),
             display_change: State::create(None),
             acts: State::create(Vec::new()),
             started: State::create(BTreeSet::new()),
@@ -292,12 +333,119 @@ impl Services {
             Follow::Desktops => session(&worker, bus, self.desktops, desktops),
             Follow::Holds => session(&worker, bus, self.holds, holds),
             Follow::Updates => session(&worker, bus, self.updates, updates),
+            Follow::Passwords => {
+                let (publisher, rx) = isle_bus::snapshot();
+                worker.spawn(watch_passwords(bus, publisher));
+                forward(rx, self.passwords);
+            }
             Follow::LoginItems => {
                 let (publisher, rx) = isle_bus::snapshot();
                 worker.spawn(watch_login_items(publisher));
                 forward(rx, self.login_items);
             }
         }
+    }
+}
+
+/// Where Passwords' acts go: the watcher that reads the sources again after each.
+static PASSWORD_ACTS: std::sync::OnceLock<tokio::sync::mpsc::UnboundedSender<PasswordAct>> =
+    std::sync::OnceLock::new();
+
+/// The keyring's collections and Proton Pass read now and after each act; the keyring
+/// every few seconds, Proton Pass when the login keyring's lock changes.
+async fn watch_passwords(bus: Option<zbus::Connection>, publisher: Publisher<Passwords>) {
+    use isle_vault::{SourceId, State as SourceState};
+    let (tx, mut acts) = tokio::sync::mpsc::unbounded_channel();
+    if PASSWORD_ACTS.set(tx).is_err() {
+        return;
+    }
+    let keyring = match bus {
+        Some(bus) => isle_vault::keyring::Keyring::open(bus).await.ok(),
+        None => None,
+    };
+    let mut vault = isle_vault::vault::Vault::new(keyring, isle_vault::proton::ProtonPass::installed());
+    let mut now = Passwords { read: true, ..Passwords::default() };
+    let mut proton_due = true;
+    loop {
+        let sources = match vault.keyring() {
+            Some(k) => k.service().list().await.ok(),
+            None => None,
+        };
+        let default_locked = sources
+            .as_ref()
+            .and_then(|s| s.iter().find(|c| c.default).or(s.first()))
+            .map(|c| c.locked);
+        now.keyring = sources.map(|s| {
+            s.into_iter()
+                .map(|c| Collection {
+                    path: c.path.to_string(),
+                    label: c.label,
+                    locked: c.locked,
+                    items: c.items.len(),
+                })
+                .collect()
+        });
+        if (default_locked == Some(true)) != now.proton_by_keyring {
+            proton_due = true;
+        }
+        if proton_due {
+            proton_due = false;
+            vault.refresh_source(SourceId::ProtonPass, std::time::Instant::now()).await;
+            let state = vault.list.state(SourceId::ProtonPass).unwrap_or(SourceState::Absent);
+            let entries: Vec<_> = vault
+                .list
+                .entries()
+                .filter(|e| e.id.source == SourceId::ProtonPass)
+                .collect();
+            let vaults: BTreeSet<&str> = entries.iter().map(|e| e.vault.as_str()).collect();
+            now.proton = Some(state);
+            now.proton_by_keyring = default_locked == Some(true);
+            now.proton_vaults = vaults.len();
+            now.proton_items = entries.len();
+        }
+        publisher.publish(now.clone());
+        let act = tokio::select! {
+            act = acts.recv() => act,
+            () = tokio::time::sleep(std::time::Duration::from_secs(3)) => continue,
+        };
+        let Some(act) = act else {
+            return;
+        };
+        let proton = vault.proton();
+        let done = match act {
+            PasswordAct::Keyring { path, lock } => match vault.keyring() {
+                Some(k) => match zbus::zvariant::ObjectPath::try_from(path.as_str()) {
+                    Ok(path) if lock => k.service().lock(&path).await.map_err(|e| e.to_string()),
+                    Ok(path) => k.service().unlock(&path).await.map_err(|e| e.to_string()),
+                    Err(e) => Err(e.to_string()),
+                },
+                None => Ok(()),
+            },
+            PasswordAct::ProtonLock => proton.lock().await.map_err(|e| e.to_string()),
+            PasswordAct::ProtonSignOut => proton.sign_out().await.map_err(|e| e.to_string()),
+            PasswordAct::ProtonUnlock(code) => {
+                let done = proton.unlock(code.expose()).await;
+                now.refused = done.as_ref().err().map(|_| "That lock code isn't right.".to_owned());
+                done.map_err(|e| e.to_string())
+            }
+            PasswordAct::ProtonSignIn => {
+                if let Some(command) = proton.sign_in_command() {
+                    let started = std::process::Command::new("systemd-run")
+                        .args(["--user", "--scope", "--collect", "--quiet", "--", "xdg-terminal-exec"])
+                        .args(command)
+                        .stdin(std::process::Stdio::null())
+                        .spawn();
+                    if let Err(e) = started {
+                        warn!("no terminal for pass-cli login: {e}");
+                    }
+                }
+                Ok(())
+            }
+        };
+        if let Err(e) = done {
+            warn!("passwords: {e}");
+        }
+        proton_due = true;
     }
 }
 
@@ -1072,6 +1220,12 @@ async fn act_on(bus: Option<zbus::Connection>, act: Act) -> Result<(), String> {
             }
             .map_err(|e| err(&e))?;
             if why.is_empty() { Ok(()) } else { Err(why) }
+        }
+        Act::Passwords(act) => {
+            if let Some(acts) = PASSWORD_ACTS.get() {
+                let _ = acts.send(act);
+            }
+            Ok(())
         }
         Act::Hostname(name) => {
             let system = zbus::Connection::system().await.map_err(|e| err(&e))?;

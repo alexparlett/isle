@@ -5158,6 +5158,7 @@ dependencies = [
  "isle-state",
  "isle-tokens",
  "isle-ui",
+ "isle-vault",
  "libc",
  "notify",
  "serde",

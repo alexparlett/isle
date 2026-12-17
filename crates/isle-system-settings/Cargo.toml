@@ -27,6 +27,7 @@ isle-network.workspace = true
 isle-keychron.workspace = true
 isle-power.workspace = true
 isle-search.workspace = true
+isle-vault.workspace = true
 isle-tokens.workspace = true
 isle-settings.workspace = true
 isle-state.workspace = true

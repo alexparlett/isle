@@ -16,6 +16,7 @@ mod lock_screen;
 mod mouse;
 mod network;
 pub mod notifications;
+pub mod passwords;
 mod privacy;
 mod sound;
 mod spotlight;

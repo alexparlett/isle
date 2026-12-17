@@ -169,6 +169,12 @@ impl Component for General {
             }
             .into_element();
         }
+        if self.at.sub.as_deref() == Some("Passwords") {
+            return super::passwords::PasswordsPage {
+                at: self.at.clone(),
+            }
+            .into_element();
+        }
         if self.at.sub.as_deref() == Some("Login Items") {
             return LoginItemsPage {
                 at: self.at.clone(),
@@ -176,6 +182,7 @@ impl Component for General {
             .into_element();
         }
         let (at, at_items, at_update) = (self.at.clone(), self.at.clone(), self.at.clone());
+        let at_passwords = self.at.clone();
         rect()
             .width(Size::fill())
             .spacing(20.)
@@ -195,6 +202,9 @@ impl Component for General {
                 vec![
                     r.row("login-items", "Login Items", None)
                         .opens(None, move |_| super::open(nav, &at_items, "Login Items"))
+                        .into_element(),
+                    r.row("passwords", "Passwords", None)
+                        .opens(None, move |_| super::open(nav, &at_passwords, "Passwords"))
                         .into_element(),
                 ],
             ))

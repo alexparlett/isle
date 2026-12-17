@@ -1089,3 +1089,80 @@ fn while_playing_lists_each_app_with_how_and_its_picker_refuses_games() {
         Some(vec!["org.mozilla.firefox".into(), "org.app.Chat".into()])
     );
 }
+
+fn sources(proton: isle_vault::State) -> crate::services::Passwords {
+    crate::services::Passwords {
+        read: true,
+        keyring: Some(vec![crate::services::Collection {
+            path: "/org/freedesktop/secrets/collection/login".into(),
+            label: "Login".into(),
+            locked: false,
+            items: 142,
+        }]),
+        proton: Some(proton),
+        proton_vaults: 3,
+        proton_items: 418,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn passwords_shows_autofill_its_shortcut_and_each_sources_actions() {
+    use crate::services::PasswordAct;
+    let (mut test, handles) = open("isle-settings://general/autofill-enabled", |_, services| {
+        let mut passwords = services.passwords;
+        passwords.set(Snapshot { available: true, state: sources(isle_vault::State::Ready) });
+    });
+    assert!(shows(&test, "AutoFill Passwords"), "{:?}", labels(&test));
+    assert!(shows(&test, "⌘\\"));
+    assert!(shows(&test, "Unlocked · 142 items"));
+    assert!(shows(&test, "Signed in · 3 vaults, 418 items"));
+    click_last(&mut test, "Lock");
+    assert!(handles.acts().contains(&Act::Passwords(PasswordAct::ProtonLock)), "{:?}", handles.acts());
+    click(&mut test, "Sign Out…");
+    click_last(&mut test, "Sign Out");
+    assert!(handles.acts().contains(&Act::Passwords(PasswordAct::ProtonSignOut)));
+    click(&mut test, "Lock");
+    assert!(handles.acts().contains(&Act::Passwords(PasswordAct::Keyring {
+        path: "/org/freedesktop/secrets/collection/login".into(),
+        lock: true,
+    })));
+
+    let mut passwords = handles.services().passwords;
+    passwords.set(Snapshot { available: true, state: sources(isle_vault::State::Locked) });
+    settle(&mut test);
+    assert!(shows(&test, "Locked. Its items stay listed by title."));
+    click(&mut test, "Unlock…");
+    assert!(shows(&test, "Enter your Proton Pass lock code."));
+    passwords.set(Snapshot { available: true, state: sources(isle_vault::State::SignedOut) });
+    settle(&mut test);
+    click(&mut test, "Cancel");
+    click(&mut test, "Sign In…");
+    assert!(handles.acts().contains(&Act::Passwords(PasswordAct::ProtonSignIn)));
+    passwords.set(Snapshot { available: true, state: sources(isle_vault::State::Absent) });
+    settle(&mut test);
+    assert!(shows(&test, "Install Proton Pass's command-line tool to use it here."));
+}
+
+#[test]
+fn passwords_lists_each_skipped_app_once() {
+    let (test, _) = open("isle-settings://general/autofill-enabled", |desktop, services| {
+        let mut apps = services.apps;
+        apps.set(Snapshot {
+            available: true,
+            state: vec![crate::services::App {
+                id: "firefox".into(),
+                name: "Firefox".into(),
+                icon: None,
+                listed: true,
+                game: false,
+            }],
+        });
+        desktop.set("autofill.skip", Value::List(vec!["firefox".into(), "org.mozilla.firefox".into(), "chromium".into(), "isle.test.Other".into()]));
+    });
+    // Chromium isn't installed and is a default; the test app stands for itself.
+    assert!(shows(&test, "Firefox"), "{:?}", labels(&test));
+    assert!(!shows(&test, "chromium"));
+    assert!(shows(&test, "isle.test.Other"));
+    assert_eq!(labels(&test).iter().filter(|l| *l == "Firefox").count(), 1);
+}

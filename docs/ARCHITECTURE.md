@@ -53,9 +53,9 @@ Apps, launched on demand        Settings, Files, Monitor, Keychain, Cleaner, Sto
                                 GPU (B26, B94); Files also serves FileManager1,
                                 the Open and Save panels and Quick Look, with
                                 isle-thumbnail as its helper (B26, B105)
-Providers                       programs in any language, started by the service
-                                worker, sandboxed with the permissions the user
-                                granted (B14, B28)
+Providers                       widgets' data: programs in any language, started
+                                by the service worker, sandboxed with the
+                                permissions the user granted (B14, B28)
 Greeter                         the compositor in greeter mode under greetd (B26)
 Xwayland                        X11 clients, managed by the compositor's WM
 System daemons                  NetworkManager, BlueZ, UPower, UDisks2,

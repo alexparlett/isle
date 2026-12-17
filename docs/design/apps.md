@@ -182,9 +182,11 @@ forward.
    and Cmd translation so the pressed keys reach Settings; Escape or losing focus ends it (inventory
    §3.1 `isle-record`, §11; D58).
 10. Key symbols are named as the keyboard's own layout produces them, asked of XKB (D61).
-11. Provider panes (VPN, Phone, and Passwords and Snapshots in General) list the providers present, each
-    with a switch, and draw each provider's state sentence and actions without knowing the tool
-    (inventory §8; D42, D44, D45, D51).
+11. General › Passwords holds AutoFill Passwords (on by default), its shortcut (⌘\), "Don't offer
+    in" (the apps skipped, browsers by default), then the vault's sources, the keyring's collections
+    and Proton Pass, each with its state sentence and actions, and "Open Keychain"; Proton Pass
+    absent says how to install its command-line tool (`platform.md` Passwords and AutoFill). VPN,
+    Phone and Snapshots are Isle's own panes, P20k's, P20l's and P20m's (D42, D44, D45, D51).
 12. Software Update builds Isle (B29, B149); the system updates in Store. Every run is a full
     upgrade only (D83) under pkexec, showing pacman's own per-package lines as progress (D47, D81).
     The run is not a child of Settings (D78): quitting Settings leaves it running and reopening shows
@@ -219,7 +221,7 @@ forward.
     off.
 
 **v1 lessons kept.** D33, D34: fingerprint beside the password. D41: calendars are subscriptions. D42:
-providers render themselves; secrets per field. D46: a restart owed is said. D47, D81: updates without a
+secrets per field. D46: a restart owed is said. D47, D81: updates without a
 terminal. D50: accessibility from what exists. D52: a font is set in one place. D53: session restore is
 by app and desktop. D54: the controller pane shows, and sets only the dead zone. D56: redetect releases
 outputs. D58, D61: render after devices load; ask XKB. D62: Settings reopens at its pane (rule 6 of
@@ -362,13 +364,14 @@ for NVIDIA (whose open module has no DRM fdinfo) and from DRM fdinfo with sysfs 
 ### Keychain
 
 The user gets the Passwords app with Keychain Access's reach: saved logins, Wi-Fi passwords, app
-secrets, SSH keys and every password manager present, under one search.
+secrets, SSH keys and Proton Pass's items, under one search.
 
 1. Items come from the Secret Service through the shared client crate (`oo7`, `ui-and-services.md` §3),
    whether gnome-keyring 50 or oo7-daemon owns the bus name.
 2. Items can be narrowed by kind (logins, Wi-Fi, SSH keys, apps; a browser's items are logins or app
-   secrets by what each is; inventory §5) and by source, a keyring or a password-manager provider
-   (inventory §8; D42).
+   secrets by what each is; inventory §5) and by source: a keyring, or Proton Pass through `pass-cli`,
+   whose items sit under its name grouped by vault, its logins in Logins, read only (`platform.md`
+   Passwords and AutoFill; D42).
 3. No secret is in memory until asked: lists hold titles and attributes, and reveal or copy fetches one
    field of one item at that moment (D42). A fetched value is zeroed after use and never logged.
 4. A locked collection is unlocked through the Secret Service's Unlock, which brings up the
@@ -384,16 +387,17 @@ secrets, SSH keys and every password manager present, under one search.
    add to and remove from the agent; generate with a passphrase (inventory §5; the gcr agent, §3.1). A
    passphrase reaches ssh-keygen or ssh-add without appearing in an argument list or a file others
    can read.
-9. A provider's sign-in, unlock and actions happen in the Keychain, as the provider names them (D42,
-   D20).
+9. Proton Pass's state and actions show in the content while it is locked or signed out: Unlock
+   asks for its lock code in a sheet, Sign In runs `pass-cli login` in the user's terminal (D42, D20).
+   An entry AutoFill was told to use for an app says "Used for {app}", removable here.
 10. Wi-Fi passwords of saved networks come from NetworkManager's own secrets call, which polkit gates.
 11. Revealed values hide again after a period idle and when the window closes.
 12. With the keyring unlocked, revealing or copying a secret asks for the user's password or
     fingerprint in the desktop's polkit dialog once when Keychain opens and again after it has sat
     idle, as the Passwords app; the same gate covers Spotlight's vault copies.
 
-**v1 lessons kept.** D42: one vault behind providers; titles without secrets; one field on demand. D20:
-a provider's sign-in is its own CLI flow. Inventory §5: categories, generator, SSH keys with agent state.
+**v1 lessons kept.** D42: one vault over its sources; titles without secrets; one field on demand. D20:
+a password manager's sign-in is its own CLI flow. Inventory §5: categories, generator, SSH keys with agent state.
 
 **Answered in P19c** (B185–B188). The gate is Isle's own polkit action at `auth_self`, its grant
 held by Keychain until five minutes without input, the lock or exit, and asked at the first reveal
@@ -565,7 +569,7 @@ lands. Pane names are P1's (`docs/work/rust-desktop/p1/structure/settings.md`).
 |---|---|
 | Settings › Network (Wi-Fi, VPN providers) | Wi-Fi, Network and VPN panes, VPN as providers (Settings 11); Wi-Fi passwords through the desktop's secret agent (B12) |
 | Settings › Bluetooth (pairing codes) | Bluetooth pane; pairing prompts from the desktop's agent (Settings 16; B28) |
-| Settings › Phone, Passwords, Snapshots | Phone pane; Passwords and Snapshots in General; each a provider list (Settings 11; D42, D45, D51) |
+| Settings › Phone, Passwords, Snapshots | Phone pane; Passwords and Snapshots in General, Isle's own (Settings 11; D42, D45, D51) |
 | Settings › Appearance (theme, auto by sun, accent, fonts, title bars, reduced motion) | Appearance pane, written through the compositor (B10); title bars are other apps' (B25) |
 | Settings › Wallpaper, Audio, Mouse, Printers, Date and time, Region, About | Wallpaper, Sound, Mouse and Trackpad, Printers, Date & Time, Language & Region, About |
 | Settings › Accessibility (magnifier, text scale, high contrast, on-screen keyboard) | Accessibility pane |
@@ -592,7 +596,7 @@ lands. Pane names are P1's (`docs/work/rust-desktop/p1/structure/settings.md`).
 | File chooser surface and portal reply | Files 22–26, in the Files process (B26); the backend in `platform.md` |
 | Monitor tabs, process tree, sensors, GPU, energy, inhibitors, per-process network | Monitor 1–6; the tabs become a resource switch in P1 (`docs/work/rust-desktop/p1/structure/monitor.md`) |
 | Monitor STOP, CONT, TERM, KILL, renice; LACT and CoolerControl | Monitor 7, 10 |
-| Keychain categories, reveal, copy, delete, generator, providers | Keychain 2, 3, 6, 7, 9 |
+| Keychain categories, reveal, copy, delete, generator, providers | Keychain 2, 3, 6, 7, 9 (Proton Pass a source of the vault) |
 | Keychain SSH keys and agent | Keychain 8 |
 | Cleaner Overview, Space, Large files, Untouched, disk cards | Cleaner 1, 3–5; views and cards in P1 (`docs/work/rust-desktop/p1/structure/cleaner.md`) |
 | Cleaner Cleanup, System card, Duplicates, basket, undo, Empty Trash | Cleaner 6–10 |

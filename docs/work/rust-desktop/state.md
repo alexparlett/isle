@@ -1154,3 +1154,8 @@
   the list under the caret where an app gives no extents. Next: its build
   on a branch of its own, 20c.0 and 20c.1's probes first; P20k, P20l and
   P20m wait for review.
+- 2026-12-17: P20c's build begun on `p20c-passwords`. 20c.0 done:
+  `platform.md` Providers narrowed to widgets with a Passwords and AutoFill
+  section; `apps.md` Keychain and Settings 11, `shell.md` Spotlight 9 and
+  ARCHITECTURE follow. Next: 20c.1's probes in the VM, then the host's
+  `pass-cli` probes with the user signed in.

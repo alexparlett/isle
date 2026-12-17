@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-12-17 (P20c begun)
+
+- Passwords and AutoFill is under way. The design notes now describe it:
+  your passwords from the keyring and Proton Pass offered under a sign-in
+  field in any app but a browser, by ⌘\ in any window, in Spotlight and in
+  Keychain. Plug-in providers are for widgets alone. Next is measuring, in
+  the VM, how each kind of app behaves with it.
+
 ## 2026-12-14 (P20j built)
 
 - Double-clicking a downloaded AppImage now opens its page in the Store,

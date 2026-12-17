@@ -9,7 +9,7 @@ crates and the daemons they talk to; the system roles Isle takes
 agents, lock); the portal backend; the compositor's own D-Bus API; how a
 session starts, survives a crash, installs and updates on CachyOS; and the
 smaller desktop services (Login Items, session restore, clipboard, emoji,
-calendars, providers, Focus) with the test hooks a build needs. What the
+calendars, providers, passwords and AutoFill, Focus) with the test hooks a build needs. What the
 user sees of these is `shell.md`, and how it is presented is the design
 process's (P1, For the design process); the separate apps are `apps.md`;
 protocols, rendering, input and Xwayland are `compositor.md`. Facts are
@@ -211,7 +211,7 @@ through one shared set of crates.
 | gamemode | `com.feralinteractive.GameMode` (session) | game detection |
 | accounts | AccountsService, timedate1, locale1, hostname1 | Users, Date and time, Region, About |
 | fingerprint | fprintd (system) | lock, greeter, enrolment |
-| secrets | Secret Service (gnome-keyring); gcr's SSH agent socket | Keychain, the keyring vault provider |
+| secrets | Secret Service (gnome-keyring); gcr's SSH agent socket | Keychain, the vault's keyring source |
 | brightness | backlight; DDC/CI | displays |
 | devices | udev | Device Manager, controllers, input device lists |
 | desktop | desktop entries, icon themes, MIME defaults | the app index |
@@ -798,55 +798,86 @@ Calendar; recurrence is where hand-written parsers fail.
 
 ### Providers
 
-A password manager, VPN, snapshot tool or phone bridge plugs in as a folder,
-and Isle shows its state and actions without knowing the tool.
+A widget's data plugs in as a folder: a program in any language that answers
+in JSON, run sandboxed with what the user granted. Providers are for widgets
+alone; the password manager, the VPN, the phone and snapshots are Isle's own
+features (Passwords and AutoFill here; P20k, P20l, P20m).
 
-1. A provider is a folder holding `provider.json` (`id`, `name`, `note`, and
-   `script` or `exec`). Shipped ones live under
-   `/usr/share/isle/providers/<kind>/`, the user's under
-   `~/.config/isle/<kind>/`; the kinds are `vaults`, `vpns`, `snapshots` and
-   `phones`.
-2. The commands and JSON answers are v1's contract unchanged: `status`,
-   `list`, `field` (vaults only) and `action` with input on stdin; a
-   non-zero exit with the reason on stderr (`isle-v1-inventory.md` §8).
-3. `script` runs under python3; `exec` runs any program directly.
-4. Each call runs on the worker as a child process in the session scope,
-   with a time limit and an output cap. A provider that overruns is killed
-   with its process group and reported as its error.
-5. Each call runs sandboxed (bubblewrap or Landlock) with only the
-   permissions its `provider.json` declares and the user has granted:
-   network hosts, paths and bus names. Declared permissions are granted
-   when a provider is added and each can be revoked; a revoked permission is
-   denied inside the sandbox and the provider still runs (B28; v1 D28, D29, D31).
-   The grants are in one place, Settings › Privacy & Security › Providers,
-   as switches labelled in words ("Connect to api.open-meteo.com"); everywhere
-   else they are read only, with a way there.
-6. Secrets are fetched one field at a time when wanted, never cached and
-   never logged.
-7. An action marked `terminal` opens in the user's terminal. A sign-in feeds
-   the tool over stdin under setsid.
-8. A new or removed folder is noticed without a restart; Rescan stays on the
-   API.
-9. The shell renders the state sentence and the actions. Widget data
-   providers (B14) run through the same runner; their templates and store
-   are `shell.md`'s.
-10. Shipped at parity: Proton Pass, gnome-keyring as a vault, Proton VPN,
-    NetworkManager VPN, Snapper, Timeshift, KDE Connect.
+1. A provider is a folder holding `widget.json` (who it is, its sizes and
+   settings, `script` or `exec`, the permissions it declares). The user's
+   live under `~/.config/isle/widgets/<id>/`, those installed from a source
+   under `~/.local/share/isle/widgets/<id>/`.
+2. `script` runs under python3; `exec` runs any program directly. Its JSON
+   fills one of the shell's templates (`shell.md` Widgets).
+3. Each run is a child process on the worker in the session scope, with a
+   time limit and an output cap. A provider that overruns is killed with its
+   process group and reported as its error.
+4. Each run is sandboxed with only the permissions its manifest declares and
+   the user has granted: network hosts, paths, bus names and commands.
+   Declared permissions are granted when a provider is added and each can be
+   revoked; a revoked permission is denied inside the sandbox and the
+   provider still runs (B28; v1 D28, D29, D31). The grants are in one place,
+   Settings › Privacy & Security › Providers, as switches labelled in words
+   ("Connect to api.open-meteo.com"); everywhere else they are read only,
+   with a way there.
+5. A new or removed folder is noticed without a restart.
 
-**v1 lessons kept.** D42, D44, D45 (Snapper reads as the user once allowed),
-D51, D20. D31: the host fetches for a widget; the widget never touches the
-network.
-
-**Open for its packet.** Whether the shipped providers stay Python.
-Bubblewrap or Landlock, and the permission names.
+**v1 lessons kept.** D31: the host fetches for a widget; the widget never
+touches the network.
 
 **Settled in P17** (B125, B126, B128). Bubblewrap: `/usr/bin`
 holding only the interpreter and the commands granted, granted paths bound,
 bus names through `xdg-dbus-proxy`, hosts through a filtering proxy the
 runner serves; Isle's own config and state never writable (choice 18). The
 manifest's names are `connect`, `read`, `change`, `bus`, `system-bus` and
-`run` (choice 19). One runner, `isle-providers`, for every kind (choice
-17). Whether the shipped providers stay Python is P20's.
+`run` (choice 19). One runner, `isle-providers`.
+
+**Narrowed in P20c.** v1's `vaults`, `vpns`, `snapshots` and `phones`
+kinds and its seven scripts are not ported; their tools are reached by
+Isle's own code.
+
+### Passwords and AutoFill
+
+The user's passwords are at hand wherever one is asked for, as macOS's
+AutoFill makes them: under a field in any app but a browser, by ⌘\ in any
+window, in Spotlight's `*` and in Keychain, from the keyring and Proton Pass
+alike (`p20c-passwords.md`).
+
+1. One vault, `isle-vault`, holds the sources behind one trait: a list of
+   titles, websites, user names where the source keeps them unencrypted,
+   kinds and whether a one-time code exists; one field fetched at a time;
+   a state (ready, locked, signed out, absent) and its actions.
+2. The sources are the keyring (`isle-secrets`, Keychain's B185, B188) and
+   Proton Pass through its command-line tool `pass-cli`, read as JSON. Other
+   password managers are code added when one is used.
+3. The list is kept in memory and never on disk, refreshed at start, after
+   an unlock or sign-in, when Keychain or `*` opens, and every ten minutes
+   while ready. Secrets are never part of it.
+4. A secret is fetched for one fill or copy, held zeroed, dropped when the
+   fill ends and never cached, logged, kept in clipboard history or drawn
+   beside an app (D42, B185, B187).
+5. The first fill or copy after the gate lapsed asks for the user's
+   password through Isle's polkit action, the compositor its subject; the
+   grant ends after five minutes with no input, at the lock or when the
+   compositor ends (B186).
+6. `text-input-v3` is served all session, so a field that speaks it says
+   what it is. Isle adds the IME flags to the Electron flags files it writes
+   so Electron apps speak it too.
+7. When a password or email field takes focus in an app that is not a
+   browser, Isle draws the AutoFill icon inside the field's trailing edge
+   with the count of entries matching the app, and opens the list under the
+   field. The field's bounds come from AT-SPI's extents; with none, the list
+   hangs under the caret with the icon at its corner. Neither takes focus
+   nor counts as a click outside (B202).
+8. A fill is committed through `text-input-v3`, never the clipboard, into
+   the field it was chosen for.
+9. An entry matches an app by its websites' registrable domains, from
+   Isle's table of apps and their sites or from the user's earlier choice
+   (the `autofill` state domain, ids only).
+10. ⌘\ opens Spotlight's `*` with the front app's matches first; the
+    choice is typed into the window that was in front through Isle's
+    keyboard device (B201), so Wine and X11 windows take it too.
+11. Browsers are skipped: their own extensions fill there.
 
 ### Focus
 
@@ -934,6 +965,8 @@ gave before.
 - **Providers**: Answered in P1
   (`docs/work/rust-desktop/p1/structure/widgets.md`); recorded in DESIGN.md
   at gate 6.
+- **Passwords and AutoFill**: P20c's board (the icon, its list, the
+  fallback under the caret, the Settings pane).
 - **Supervisor and crash records**: Answered in P1
   (`docs/work/rust-desktop/p1/structure/prompts.md`); recorded in DESIGN.md
   at gate 6.
@@ -974,8 +1007,8 @@ gave before.
 10. An idle session runs no helper process that Isle started, other than a
     provider during its call.
 11. No secret appears in the logs, state or caches after a session that
-    unlocks the keyring, joins a Wi-Fi network, copies a vault password and
-    authenticates through polkit.
+    unlocks the keyring, joins a Wi-Fi network, copies a vault password,
+    fills a field from AutoFill and authenticates through polkit.
 12. On a fresh CachyOS install, the bootstrap command gives a working
     greeter and session; `isle setup --undo` and package removal leave no
     system file of Isle's.
@@ -1011,7 +1044,7 @@ gave before.
 | clipboard history, pins, paste into the previous window | cliphist, wl-paste, `send_shortcut` | Clipboard history; history not imported (B27) |
 | emoji and symbols | `emoji.py`, wtype | Emoji and symbols |
 | calendars | `calendars.py` | Calendars |
-| password managers, VPNs, snapshots, phones | `providers.py` and seven provider scripts | Providers, sandboxed (B28) |
+| password managers, VPNs, snapshots, phones | `providers.py` and seven provider scripts | Passwords and AutoFill; VPN, Phone and Snapshots are P20k, P20l, P20m |
 | widget data and host fetch | QML widgets, curl | Providers runner, sandboxed with grants (B28); widgets in `shell.md` |
 | session restore, reopening Isle's windows, autostart, user services, start hook | `Restore.qml`, `reopen.json`, `autostart.py`, `services.py`, `hyprland.lua` | Login Items and session restore |
 | session loop, session log, crash reports | `isle-session`, Hyprland crash report files | Supervisor and crash records |

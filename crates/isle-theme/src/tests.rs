@@ -167,6 +167,7 @@ fn a_fresh_home_gets_every_target_and_undo_takes_them_away() {
         "color_theme = \"isle\"\n"
     );
     assert!(read(&home.config.join("code-flags.conf")).contains("--ozone-platform=wayland"));
+    assert!(read(&home.config.join("code-flags.conf")).contains("--enable-wayland-ime\n--wayland-text-input-version=3"));
     assert!(
         read(&home.home.join(".icons/default/index.theme"))
             .contains("Inherits=Bibata-Modern-Classic")

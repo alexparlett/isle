@@ -1,6 +1,7 @@
 //! AutoFill on a test client's fields, against a fake keyring and polkit: the icon and list
-//! placed at the click that focused the field, the gate asked once, the fill committed into
-//! the field, the email-then-password offer, the list's keys and a skipped app. Needs
+//! placed at the click that focused the field or under its caret, the gate asked once, the
+//! fill committed into the field, the email-then-password offer, the list's keys and a
+//! skipped app. Needs
 //! `--features test-hooks`.
 #![cfg(feature = "test-hooks")]
 
@@ -197,6 +198,31 @@ async fn focus_leaving_the_field_takes_the_icon_and_list_and_returning_brings_th
     assert!(isle.windows_proxy().await.focus(field.id).await.unwrap());
     until(&isle, |s| s["shown"] == true && s["open"]["list_open"] == false).await;
     assert!(autofill(&isle).await["open"]["placed"]["click"].is_array());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_field_reached_without_a_click_hangs_its_list_under_the_caret() {
+    let mut isle = Isle::start("autofill-caret").await;
+    let _secrets = SecretService::start(&isle.bus_address(), keyring()).await.unwrap();
+    let client = isle.client(APP, "3366ff");
+    client.wait_for("keyboard-enter").await;
+    let w = isle.wait_for_window(APP).await;
+    let other = isle.client_with(&["--app-id", "isle.test.Other", "--size", "100x80"]);
+    other.wait_for("keyboard-enter").await;
+    client.send("text-field password caret");
+    tokio::time::sleep(std::time::Duration::from_millis(1600)).await;
+    assert!(isle.windows_proxy().await.focus(w.id).await.unwrap());
+    client.wait_for("text-input enter").await;
+    until(&isle, |s| s["shown"] == true).await;
+    let state = autofill(&isle).await;
+    assert_eq!(state["open"]["placed"]["caret"], serde_json::json!([30, 50, 2, 18]), "{state}");
+    assert_eq!(state["open"]["list_open"], true);
+    let list = state["open"]["list"].as_array().unwrap();
+    let (x, y) = (list[0].as_f64().unwrap(), list[1].as_f64().unwrap());
+    let below = y - (w.y + 68) as f64;
+    assert!((0.0..=8.0).contains(&below), "the list hangs under the caret: {state}");
+    assert!(x >= w.x as f64 && x <= (w.x + 30) as f64, "{state}");
+    drop(other);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -1094,8 +1094,10 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   its store.
 - **The field** (B209, B210). `text-input-v3` is served all session;
   `autofill::field` reads each focused field's purpose and hints,
-  `autofill::atspi` its extents from AT-SPI focus events, and the click
-  that focused it where there are none. The icon and its list are the
+  `autofill::atspi` its extents from AT-SPI focus events, the caret it
+  commits where there are none (the fork's `cursor_rectangle_changed`),
+  and the click that focused it where there is neither; extents that miss
+  the caret or the click are not trusted again from that process. The icon and its list are the
   `autofill` shell surface (`isle_shell::autofill`), placed over the
   field's window and never focused; a choice commits through the
   field's `text-input-v3`. A field closed by a focus change is kept as
@@ -1473,7 +1475,9 @@ How Isle is installed.
   a composited frame on vsync; and, for HDR (P22), ported from the
   community's `ds-hdr-master`: connector colour state committed with the
   modeset (alexparlett/smithay#6) and wp-color-management-v1
-  (alexparlett/smithay#7); its winit backend on winit 0.31.0-beta.4
+  (alexparlett/smithay#7); `TextInputActivation` hooks for a content type
+  committed without a new enable (alexparlett/smithay#9) and for the
+  cursor rectangle (alexparlett/smithay#10); its winit backend on winit 0.31.0-beta.4
   (B161). Its `master` follows upstream; moving Isle to a
   newer upstream is a rebase of `isle` and a revision bump.
 - **Freya**, through `alexparlett/freya` (B7), pinned by revision of its

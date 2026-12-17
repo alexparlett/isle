@@ -28,7 +28,7 @@ pub struct AutoFill {
     pub waiting: Option<field::Waiting>,
     /// The last focus AT-SPI reported.
     pub focused: Option<atspi::Focused>,
-    /// Processes whose extents once missed the click that focused their field.
+    /// Processes whose extents once missed their field's caret or the click that focused it.
     pub misplaced: std::collections::HashSet<u32>,
     pub last_press: Option<(Point<f64, Logical>, Instant)>,
     /// The last email fill: its window, entry and time.
@@ -63,6 +63,7 @@ impl State {
                 "placed": match o.place {
                     Some(field::Place::Field(r)) => serde_json::json!({"field": [r.loc.x, r.loc.y, r.size.w, r.size.h]}),
                     Some(field::Place::Click(p)) => serde_json::json!({"click": [p.x, p.y]}),
+                    Some(field::Place::Caret(r)) => serde_json::json!({"caret": [r.loc.x, r.loc.y, r.size.w, r.size.h]}),
                     None => serde_json::Value::Null,
                 },
                 "entries": o.entries.iter().filter_map(|id| list.get(id)).map(|e| e.title.clone()).collect::<Vec<_>>(),

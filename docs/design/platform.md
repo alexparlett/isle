@@ -871,10 +871,10 @@ alike (`p20c-passwords.md`).
    browser, Isle draws the AutoFill icon inside the field's trailing edge
    with the count of entries matching the app, and opens the list under the
    field (B210). The field's bounds come from AT-SPI's extents, unless that
-   app's extents once missed the click that focused its field; with none,
-   the list hangs under the caret with the icon at its corner (not built:
-   it waits on a hook in the Smithay fork), and with no caret
-   either (Electron) under the click that focused the field. A field with
+   app's extents once missed its field's caret or the click that focused
+   it; with none, the list hangs under the caret with the icon at its
+   corner, and with no caret either (Electron) under the click that
+   focused the field. A field with
    none of these, reached by Tab in an Electron app, gets no icon; ⌘\
    fills it. Neither takes focus nor counts as a click outside (B202).
 8. A fill is committed through `text-input-v3`, never the clipboard, into

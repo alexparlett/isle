@@ -62,7 +62,7 @@ accesskit = "0.25"
 accesskit_unix = "0.24"
 
 # The fork (B6): its `isle` branch, upstream at 24647fc8 with Isle's patches.
-smithay = { git = "https://github.com/alexparlett/smithay", rev = "11f49a768f6f5daeb917b77216ae67a701f76aaa", default-features = false, features = [
+smithay = { git = "https://github.com/alexparlett/smithay", rev = "73df531505d42135c1606316238363f70b9c78c9", default-features = false, features = [
     "backend_drm",
     "backend_egl",
     "backend_gbm",
@@ -78,7 +78,7 @@ smithay = { git = "https://github.com/alexparlett/smithay", rev = "11f49a768f6f5
 libc = "0.2"
 zeroize = "1"
 png = "0.17"
-smithay-drm-extras = { git = "https://github.com/alexparlett/smithay", rev = "11f49a768f6f5daeb917b77216ae67a701f76aaa" }
+smithay-drm-extras = { git = "https://github.com/alexparlett/smithay", rev = "73df531505d42135c1606316238363f70b9c78c9" }
 xcursor = "0.3"
 xkbcommon = "0.9"
 wayland-client = "0.31"

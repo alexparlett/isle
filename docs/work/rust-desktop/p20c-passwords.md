@@ -407,6 +407,14 @@ signing in.
 17. **A locked `pass-cli` lists nothing.** The board's "Its items stay
     listed by title" was wrong for Proton Pass; Keychain and Settings say
     to unlock it instead.
+18. **The caret form, after the close.** At the user's word the Smithay
+    fork gained `TextInputActivation::cursor_rectangle_changed`
+    (alexparlett/smithay#10). In zenity 4 with accessibility off, a
+    password field reached by Tab hangs its list from the caret, just
+    under the field. With accessibility on, libadwaita's extents again put
+    the icon on the field above when no click caught them; the caret now
+    does, and they are distrusted as Finding 15's are (B210). Qt's extents
+    hold its caret and keep their form while typing.
 
 ## Outcome
 
@@ -434,10 +442,8 @@ step with no panic:
 
 Differences from the plan:
 
-- **No caret form.** Choice 9a's list under the caret where an app gives
-  no extents needs a hook in the Smithay fork for the cursor rectangle,
-  not yet approved; a field with neither extents nor a click shows no
-  icon.
+- **The caret form came after the close** (Finding 18), on a fork hook
+  the user approved then.
 - **⌘\ acts over games** (Finding 16).
 
 Open at the close: `pass-cli` on the host is signed out, so its real JSON

@@ -2576,12 +2576,14 @@ focus or counts as a click outside (B202). The field is placed by its
 AT-SPI extents (GTK, Qt); in Electron, which gives neither extents nor a
 caret without a costly flag (Findings 7–9), by the click that focused it,
 and a field reached by Tab shows no icon. Extents that miss the click that
-focused their field are not trusted again from that process, as
-libadwaita's dialogs leave out an offset; the click's form is kept inside
-its window. A field that loses focus to the gate's prompt keeps its place
-when focus returns, and a fill fetched before then lands in it then, the
-list closed. A fill commits through
-`text-input-v3`, never the clipboard. An entry matches an app by its
+focused their field, or its caret, are not trusted again from that
+process, as libadwaita's dialogs leave out an offset. Where there are no
+extents the list hangs under the caret `text-input-v3` commits, through a
+hook in the Smithay fork, and under the click only where there is no caret
+either; both forms are kept inside the window. A field that loses focus
+to the gate's prompt keeps its place when focus returns, and a fill
+fetched before then lands in it then, the list closed. A fill commits
+through `text-input-v3`, never the clipboard. An entry matches an app by its
 websites' registrable domain against Isle's table of apps, or by the
 user's choice, remembered in the `autofill` state domain by id and shown
 in Keychain as "Used for {app}". Rejected: a bar over the window; turning

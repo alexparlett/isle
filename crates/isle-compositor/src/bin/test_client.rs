@@ -179,6 +179,8 @@ struct Client {
     text_inputs: Option<zwp_text_input_manager_v3::ZwpTextInputManagerV3>,
     /// The text field's purpose, enabled on each `enter`.
     text_field: Option<(zwp_text_input_v3::ZwpTextInputV3, zwp_text_input_v3::ContentPurpose)>,
+    /// The caret the field sends with its enable, surface-local: `text-field <purpose> caret`.
+    text_caret: bool,
     idle_inhibitor: Option<zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1>,
     idle_notifier: Option<ext_idle_notifier_v1::ExtIdleNotifierV1>,
     activation: Option<xdg_activation_v1::XdgActivationV1>,
@@ -1177,6 +1179,7 @@ impl Client {
                     let field = self.text_field.take().map(|(f, _)| f);
                     let field = field.unwrap_or_else(|| manager.get_text_input(seat, qh, ()));
                     self.text_field = Some((field, purpose));
+                    self.text_caret = rest.get(1) == Some(&"caret");
                 }
             }
             ("text-field-switch", _) => {
@@ -1348,6 +1351,9 @@ impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for Client {
             };
             field.enable();
             field.set_content_type(hint, *purpose);
+            if state.text_caret {
+                field.set_cursor_rectangle(30, 50, 2, 18);
+            }
             field.commit();
             say(0, "text-input enter".into());
         }
@@ -2362,6 +2368,7 @@ fn main() {
         inhibits: None,
         idle_inhibits: None,
         text_inputs: None,
+        text_caret: false,
         text_field: None,
         keep_open: false,
         idle_inhibitor: None,

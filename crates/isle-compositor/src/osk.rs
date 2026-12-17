@@ -70,6 +70,10 @@ impl smithay::wayland::text_input::TextInputActivation for State {
         self.osk_field(Some((hint, purpose)));
         self.autofill_field(Some((hint, purpose)));
     }
+
+    fn cursor_rectangle_changed(&mut self, rect: smithay::utils::Rectangle<i32, smithay::utils::Logical>) {
+        self.autofill_caret(rect);
+    }
 }
 
 impl crate::state::Isle {

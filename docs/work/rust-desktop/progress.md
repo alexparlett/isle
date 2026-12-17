@@ -7,6 +7,11 @@
   field in any app but a browser, by ⌘\ in any window, in Spotlight and in
   Keychain. Plug-in providers are for widgets alone. Next is measuring, in
   the VM, how each kind of app behaves with it.
+- Measured in the VM: typing is unchanged in GTK, Qt, Electron and
+  Chromium apps with AutoFill's field reporting on, and a fill lands in
+  each. Electron apps don't say where their fields are unless started in an
+  accessibility mode that makes big pages stall for up to three quarters of
+  a second, so where AutoFill shows in them is your call.
 
 ## 2026-12-14 (P20j built)
 

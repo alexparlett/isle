@@ -1159,3 +1159,11 @@
   section; `apps.md` Keychain and Settings 11, `shell.md` Spotlight 9 and
   ARCHITECTURE follow. Next: 20c.1's probes in the VM, then the host's
   `pass-cli` probes with the user signed in.
+- 2026-12-17: 20c.1's VM probes done (the sheet's Findings,
+  `spikes/autofill-probes/`). `text-input-v3` all session leaves typing
+  unchanged and a committed fill reaches GTK, Qt and Electron fields; GTK
+  4 loses dead keys under Isle either way. Electron gives no caret
+  rectangle, and AT-SPI extents only with `--force-renderer-accessibility`,
+  which costs up to 250 MB and 0.75 s key stalls on a large page. Next:
+  the user's choice for an Electron field's place, and the host's
+  `pass-cli` probes with the user signed in.

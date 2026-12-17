@@ -1,0 +1,6 @@
+<!doctype html><html><head><title>probe-web</title></head><body style="font:16px sans-serif;padding:40px">
+<form><p><input id=email type=email autocomplete=username placeholder=email style="width:300px"></p>
+<p><input id=password type=password autocomplete=current-password placeholder=password style="width:300px"></p>
+<p><input id=text type=text placeholder=text style="width:300px"></p></form>
+<script>for (const i of document.querySelectorAll('input')) i.addEventListener('input', () => console.log('PROBE', i.id, JSON.stringify(i.value)));</script>
+</body></html>

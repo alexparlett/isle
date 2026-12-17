@@ -1,0 +1,23 @@
+<!doctype html><html><head><title>probe-cost</title></head><body style="font:14px sans-serif">
+<textarea id=t autofocus style="position:fixed;top:0;left:0;width:600px;height:60px"></textarea>
+<div id=list style="margin-top:80px"></div>
+<script>
+const list = document.getElementById('list');
+for (let i = 0; i < 8000; i++) {
+  const d = document.createElement('div');
+  d.innerHTML = `<b>User ${i}</b> <span>message number ${i} with <a href="#${i}">a link</a> and some words</span> <button>React</button>`;
+  list.appendChild(d);
+}
+const lat = [];
+document.getElementById('t').addEventListener('keydown', e => {
+  const t0 = e.timeStamp;
+  requestAnimationFrame(() => requestAnimationFrame(t => {
+    lat.push(t - t0);
+    if (lat.length === 40) {
+      const s = [...lat].sort((a, b) => a - b);
+      console.log('PROBE latency median', s[20].toFixed(1), 'p95', s[37].toFixed(1), 'max', s[39].toFixed(1));
+    }
+  }));
+});
+console.log('PROBE loaded');
+</script></body></html>

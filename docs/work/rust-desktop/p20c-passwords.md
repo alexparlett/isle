@@ -300,3 +300,61 @@ Pass items. Other password managers.
   if 20c.1 finds it too high, their fields take the fallback under the
   caret.
 - A website table goes stale; the remembered choice covers what it misses.
+
+## Findings
+
+20c.1's probes ran on 2026-12-17 in the VM: GTK 3.24.52, GTK 4.24.1,
+Qt 6.12.0, Electron 44 and Chromium 158. A probe build served
+`text-input-v3` all session and logged each field's purpose
+(`spikes/autofill-probes/`). The host's `pass-cli` probes wait on the user
+signing in.
+
+1. **Typing is unchanged with `text-input-v3` on all session.** Letters, a
+   dead acute and a compose sequence (Right Ctrl, o, c) typed the same with
+   it on and off in GTK 3, Qt 6, Electron 44 with and without the IME flags,
+   and Chromium 158.
+2. **GTK 4 loses dead keys and compose under Isle, with it on or off.** Its
+   default Wayland input method module drops them; with
+   `GTK_IM_MODULE=simple` both work. P20c neither causes nor fixes it, and
+   the simple module would also end GTK 4's `text-input-v3`.
+3. **What each field reports:**
+
+   | | email field | password field | cursor rectangle |
+   |---|---|---|---|
+   | GTK 3 | Email | Password, hidden and sensitive | on each change, surface-local |
+   | GTK 4 | Email | Password, hidden and sensitive | on each change |
+   | Qt 6 | Email only when the app sets it | Normal, hidden and sensitive | on each change |
+   | Electron 44 | Email (`type=email`) | Password, hidden and sensitive | never |
+   | Chromium 158 | Email | Password, hidden and sensitive | once, when a field is clicked |
+
+   A password field is known by its purpose or by the hidden and sensitive
+   hints (Qt). An email field is known only where the app declares it: Qt
+   apps seldom do, and a sign-in's "Email or phone" field is often
+   `type=text`, which reports Normal.
+4. **Electron 44 and Chromium 158 speak `text-input-v3` without the IME
+   flags;** with them nothing measured changed. The host's Electron 42 and
+   43 were not probed, so choice 8 still writes the flags.
+5. **GTK and Electron resend the content type after each key and each
+   commit.** A resend in the field already in focus is not a new field; the
+   list must not reopen on it.
+6. **A committed string reaches every field.** `commit_string` from the
+   compositor as input method went into the email and password fields of
+   GTK 3, GTK 4, Qt 6 and Electron, accents and symbols included.
+7. **AT-SPI extents.** GTK 3, GTK 4 and Qt 6 give the focused field's
+   extents relative to the surface, agreeing with their cursor rectangles,
+   with nothing turned on. Electron and Chromium give none until started
+   with `--force-renderer-accessibility`, then correct window extents.
+   `ACCESSIBILITY_ENABLED=1`, `org.a11y.Status`'s `IsEnabled`, GNOME's
+   `toolkit-accessibility` and walking the app's tree do not turn it on.
+8. **What accessibility costs Electron:**
+
+   | page | PSS off → on | keydown to frame, p95 off → on |
+   |---|---|---|
+   | 8000 rows | 463–481 MB → 728–732 MB | 13–14 ms → 150–750 ms (max 1.2 s) |
+   | 800 rows | 367 MB → 399 MB | 14 ms → 13 ms |
+
+   The median stays at 8–10 ms; the stalls come in bursts. Results were the
+   same with no AT-SPI client listening.
+9. **Choice 9a has no place for an Electron field.** Without the flag
+   Electron gives neither extents nor a caret, and the flag costs
+   finding 8. Brought back to the user before 20c.2.

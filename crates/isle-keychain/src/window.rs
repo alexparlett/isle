@@ -924,7 +924,7 @@ impl App for KeychainWindow {
                     ),
                     isle_vault::State::Locked => (
                         "Proton Pass is locked",
-                        "Its items stay listed by title. Unlock it to see or copy a password.",
+                        "Unlock it with its lock code to see and copy its passwords.",
                         Some(("Unlock…", EventHandler::new(move |_| proton_unlock.set(Some(false))))),
                     ),
                     _ => {

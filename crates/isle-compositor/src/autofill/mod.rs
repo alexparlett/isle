@@ -22,8 +22,14 @@ pub struct AutoFill {
     pub vault: Option<UnboundedSender<vault::Ask>>,
     pub list: Arc<List>,
     pub open: Option<field::Open>,
+    /// The field focus last left, to place it again when focus returns with no click.
+    pub left: Option<field::Left>,
+    /// A fill fetched while its field was away, as behind the gate's prompt.
+    pub waiting: Option<field::Waiting>,
     /// The last focus AT-SPI reported.
     pub focused: Option<atspi::Focused>,
+    /// Processes whose extents once missed the click that focused their field.
+    pub misplaced: std::collections::HashSet<u32>,
     pub last_press: Option<(Point<f64, Logical>, Instant)>,
     /// The last email fill: its window, entry and time.
     pub just_used: Option<(u64, EntryId, Instant)>,

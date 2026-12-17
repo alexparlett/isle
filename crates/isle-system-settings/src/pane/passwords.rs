@@ -42,7 +42,7 @@ pub fn proton_state(p: &Passwords) -> String {
         }
         Some(SourceState::SignedOut) => "Signed out.".into(),
         Some(SourceState::Locked) if p.proton_by_keyring => "Locked with the login keyring.".into(),
-        Some(SourceState::Locked) => "Locked. Its items stay listed by title.".into(),
+        Some(SourceState::Locked) => "Locked. Unlock it in Keychain to use it.".into(),
         Some(SourceState::Ready) => {
             let vaults = match p.proton_vaults {
                 1 => "1 vault".to_owned(),
@@ -365,7 +365,7 @@ mod tests {
             "Install Proton Pass's command-line tool to use it here."
         );
         p.proton = Some(SourceState::Locked);
-        assert_eq!(proton_state(&p), "Locked. Its items stay listed by title.");
+        assert_eq!(proton_state(&p), "Locked. Unlock it in Keychain to use it.");
         p.proton_by_keyring = true;
         assert_eq!(proton_state(&p), "Locked with the login keyring.");
         p.proton = Some(SourceState::Ready);

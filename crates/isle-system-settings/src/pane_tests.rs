@@ -1131,7 +1131,7 @@ fn passwords_shows_autofill_its_shortcut_and_each_sources_actions() {
     let mut passwords = handles.services().passwords;
     passwords.set(Snapshot { available: true, state: sources(isle_vault::State::Locked) });
     settle(&mut test);
-    assert!(shows(&test, "Locked. Its items stay listed by title."));
+    assert!(shows(&test, "Locked. Unlock it in Keychain to use it."));
     click(&mut test, "Unlock…");
     assert!(shows(&test, "Enter your Proton Pass lock code."));
     passwords.set(Snapshot { available: true, state: sources(isle_vault::State::SignedOut) });

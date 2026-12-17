@@ -185,6 +185,7 @@ impl App for AutoFillApp {
         let fill = state.read().clone();
         let mut root = rect().width(Size::fill()).height(Size::fill());
 
+        let mut icon = None;
         if let Some((x, y)) = fill.icon {
             let open = fill.list.is_some();
             let press = actions.clone();
@@ -226,11 +227,17 @@ impl App for AutoFillApp {
                         ),
                 );
             }
-            root = root.child(plate);
+            icon = Some(plate);
         }
 
+        // The icon over the list, whose corner it sits on at a click; the menu over both.
         if let Some(list) = &fill.list {
             root = root.child(list_view(&theme, &actions, &fill.app, list));
+        }
+        if let Some(plate) = icon {
+            root = root.child(plate);
+        }
+        if let Some(list) = &fill.list {
             if list.menu {
                 root = root.child(menu_view(&theme, &actions, &fill.app, list));
             }

@@ -57,6 +57,26 @@ impl Kind {
     }
 }
 
+/// A fill for a field that has not taken focus back yet; dropped, and zeroed, unless that
+/// field returns within `WAIT_FOR_FIELD`.
+pub struct Waiting {
+    surface: WlSurface,
+    kind: Kind,
+    window_id: u64,
+    id: EntryId,
+    secret: zeroize::Zeroizing<String>,
+    at: Instant,
+}
+
+const WAIT_FOR_FIELD: Duration = Duration::from_secs(3);
+
+/// A field focus left, and where it was.
+pub struct Left {
+    pub surface: WlSurface,
+    pub kind: Kind,
+    pub place: Place,
+}
+
 /// Where the field is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Place {
@@ -152,7 +172,25 @@ impl State {
             }
             _ => None,
         };
-        let place = self.autofill_place_for(pid, &window, now);
+        let mut place = self.autofill_place_for(pid, &window, now);
+        let mut list_open = !entries.is_empty();
+        // Focus back from a prompt or another window: the field where it was, its list closed.
+        if place.is_none()
+            && let Some(left) = &self.isle.autofill.left
+            && left.surface == surface
+            && left.kind == kind
+            && match left.place {
+                Place::Click(at) => self
+                    .isle
+                    .space
+                    .element_geometry(&window)
+                    .is_some_and(|f| f.to_f64().contains(at)),
+                Place::Field(_) => true,
+            }
+        {
+            place = Some(left.place);
+            list_open = false;
+        }
         info!(app = %app_name, ?kind, count = entries.len(), placed = place.is_some(), "autofill field");
         self.isle.autofill.open = Some(Open {
             surface,
@@ -163,7 +201,7 @@ impl State {
             app_name,
             kind,
             place,
-            list_open: !entries.is_empty(),
+            list_open,
             entries,
             just_used,
             selected: 0,
@@ -172,19 +210,33 @@ impl State {
             drawn: None,
         });
         self.autofill_draw();
+        if let Some(w) = self.isle.autofill.waiting.take()
+            && self.isle.autofill.open.as_ref().is_some_and(|o| o.surface == w.surface)
+            && w.kind == kind
+            && now.duration_since(w.at) < WAIT_FOR_FIELD
+        {
+            if let Some(open) = self.isle.autofill.open.as_mut() {
+                open.list_open = false;
+            }
+            self.autofill_draw();
+            let surface = w.surface.clone();
+            self.autofill_commit(&surface, w.kind, w.window_id, w.id, Ok(w.secret));
+        }
     }
 
-    fn autofill_place_for(&self, pid: Option<i32>, window: &Window, now: Instant) -> Option<Place> {
-        let a = &self.isle.autofill;
-        if let (Some(f), Some(pid)) = (a.focused, pid)
+    fn autofill_place_for(&mut self, pid: Option<i32>, window: &Window, now: Instant) -> Option<Place> {
+        if let (Some(f), Some(pid)) = (self.isle.autofill.focused, pid)
             && f.pid as i32 == pid
             && now.duration_since(f.at) < PLACE_WITHIN
             && f.w > 0
             && f.h > 0
         {
-            return Some(Place::Field(Rectangle::new((f.x, f.y).into(), (f.w, f.h).into())));
+            let field = Rectangle::new((f.x, f.y).into(), (f.w, f.h).into());
+            if self.autofill_extents_agree(f.pid, window, field, now) {
+                return Some(Place::Field(field));
+            }
         }
-        let (at, when) = a.last_press?;
+        let (at, when) = self.isle.autofill.last_press?;
         let frame = self.isle.space.element_geometry(window)?;
         (now.duration_since(when) < PLACE_WITHIN && frame.to_f64().contains(at)).then_some(Place::Click(at))
     }
@@ -219,17 +271,53 @@ impl State {
         let Some(open) = self.isle.autofill.open.as_mut() else {
             return;
         };
+        let field = Rectangle::new((focused.x, focused.y).into(), (focused.w, focused.h).into());
         if open.pid == Some(focused.pid as i32)
             && !matches!(open.place, Some(Place::Field(_)))
             && focused.at.duration_since(open.since) < PLACE_WITHIN
             && focused.w > 0
         {
-            open.place = Some(Place::Field(Rectangle::new(
-                (focused.x, focused.y).into(),
-                (focused.w, focused.h).into(),
-            )));
+            let window = open.window.clone();
+            if !self.autofill_extents_agree(focused.pid, &window, field, focused.at) {
+                return;
+            }
+            if let Some(open) = self.isle.autofill.open.as_mut() {
+                open.place = Some(Place::Field(field));
+            }
             self.autofill_draw();
         }
+    }
+
+    /// Whether the extents hold the click that focused the field, when one did. libadwaita's
+    /// dialogs report extents that leave out their own offset, so a process caught once is
+    /// not trusted again.
+    fn autofill_extents_agree(
+        &mut self,
+        pid: u32,
+        window: &Window,
+        field: Rectangle<i32, Logical>,
+        now: Instant,
+    ) -> bool {
+        if self.isle.autofill.misplaced.contains(&pid) {
+            return false;
+        }
+        let Some((at, when)) = self.isle.autofill.last_press else {
+            return true;
+        };
+        let Some(frame) = self.isle.space.element_geometry(window) else {
+            return true;
+        };
+        if now.saturating_duration_since(when) >= PLACE_WITHIN || !frame.to_f64().contains(at) {
+            return true;
+        }
+        let Some(origin) = self.autofill_surface_origin(window) else {
+            return true;
+        };
+        let agree = Rectangle::new(origin + field.loc, field.size).to_f64().contains(at);
+        if !agree {
+            self.isle.autofill.misplaced.insert(pid);
+        }
+        agree
     }
 
     /// A press anywhere, kept to place a field the press focuses.
@@ -238,7 +326,12 @@ impl State {
     }
 
     pub fn autofill_close(&mut self) {
-        if self.isle.autofill.open.take().is_some() {
+        if let Some(open) = self.isle.autofill.open.take() {
+            self.isle.autofill.left = open.place.map(|place| Left {
+                surface: open.surface,
+                kind: open.kind,
+                place,
+            });
             self.isle.shell.close("autofill");
             self.dispatch_shell();
             self.isle.queue_redraw_all();
@@ -276,9 +369,16 @@ impl State {
                 (icon, (field.loc.x as f32, (field.loc.y + field.size.h) as f32 + gap), width)
             }
             Place::Click(p) => {
-                let list = (p.x as f32 - t.space_s, p.y as f32 + t.size_row);
-                let icon = (list.0 + LIST_WIDTH - shell::ICON * 0.75, list.1 - shell::ICON * 0.75);
-                (icon, list, LIST_WIDTH)
+                // Kept inside the window, so a small dialog's icon is on it.
+                let (mut x, mut width) = (p.x as f32 - t.space_s, LIST_WIDTH);
+                if let Some(frame) = self.isle.space.element_geometry(&open.window) {
+                    let (left, right) = (frame.loc.x as f32, (frame.loc.x + frame.size.w) as f32);
+                    width = width.min(right - left);
+                    x = x.min(right - width).max(left);
+                }
+                let list = (x, p.y as f32 + t.size_row);
+                let icon = (list.0 + width - shell::ICON * 0.75, list.1 - shell::ICON * 0.75);
+                (icon, list, width)
             }
         };
         let rows: Vec<shell::Row> = open
@@ -456,11 +556,19 @@ impl State {
                 return;
             }
         };
-        // Only into the field it was chosen for.
+        // Only into the field it was chosen for, which may still be coming back.
         let ti = self.isle.seat.text_input();
         if ti.focus().as_ref() != Some(surface)
             || self.isle.autofill.open.as_ref().is_none_or(|o| &o.surface != surface || o.kind != kind)
         {
+            self.isle.autofill.waiting = Some(Waiting {
+                surface: surface.clone(),
+                kind,
+                window_id,
+                id,
+                secret,
+                at: Instant::now(),
+            });
             return;
         }
         ti.with_active_text_input(|t, _| t.commit_string(Some(String::from(secret.as_str()))));

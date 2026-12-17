@@ -183,13 +183,65 @@ async fn a_browser_and_a_plain_field_get_nothing() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn focus_leaving_the_field_takes_the_icon_and_list_with_it() {
+async fn focus_leaving_the_field_takes_the_icon_and_list_and_returning_brings_the_icon_back() {
     let (mut isle, client, _secrets, _polkit) = setup("autofill-leave", APP, "password").await;
     until(&isle, |s| s["shown"] == true).await;
     let other = isle.wait_for_window("isle.test.Other").await;
     assert!(isle.windows_proxy().await.focus(other.id).await.unwrap());
     client.wait_for("text-input leave").await;
     until(&isle, |s| s["shown"] == false && s["open"].is_null()).await;
+
+    // Back with no click, as from the gate's prompt: the icon where it was, the list closed.
+    let field = isle.wait_for_window(APP).await;
+    tokio::time::sleep(std::time::Duration::from_millis(1600)).await;
+    assert!(isle.windows_proxy().await.focus(field.id).await.unwrap());
+    until(&isle, |s| s["shown"] == true && s["open"]["list_open"] == false).await;
+    assert!(autofill(&isle).await["open"]["placed"]["click"].is_array());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fill_behind_the_gates_prompt_lands_when_the_field_takes_focus_back() {
+    use isle_fakes::polkit::Helper;
+    let mut isle = Isle::start_env(
+        "autofill-gate-prompt",
+        "",
+        |_| {},
+        |dir| {
+            vec![
+                ("ISLE_POLKIT_SOCKET".into(), dir.join("helper.socket").display().to_string()),
+                ("XDG_SESSION_ID".into(), "c7".into()),
+            ]
+        },
+    )
+    .await;
+    let _helper = Helper::start(&isle.dir.join("helper.socket"), "isle").unwrap();
+    let _secrets = SecretService::start(&isle.bus_address(), keyring()).await.unwrap();
+    let polkit = Polkit::start(&isle.system_address()).await.unwrap();
+    common::wait_until(|| async { polkit.registered().as_deref() == Some("c7") }).await;
+    polkit.answer(Answer::AskAgent);
+    let client = isle.client(APP, "3366ff");
+    client.wait_for("keyboard-enter").await;
+    client.send("text-field password");
+    let w = isle.wait_for_window(APP).await;
+    let other = isle.client_with(&["--app-id", "isle.test.Other", "--size", "100x80"]);
+    other.wait_for("keyboard-enter").await;
+    client.clear();
+    click(&isle, ((w.x + 40) as f64, (w.y + 40) as f64)).await;
+    client.wait_for("text-input enter").await;
+    until(&isle, |s| s["open"]["list_open"] == true).await;
+
+    isle.chord(&[RETURN]).await;
+    client.wait_for("text-input leave").await;
+    // The prompt has focus: `isle` and Return.
+    common::wait_until(|| async {
+        serde_json::from_str::<serde_json::Value>(&isle.test().await.prompts().await.unwrap()).unwrap()["armed"] == true
+    })
+    .await;
+    for key in [23, 31, 38, 18, RETURN] {
+        isle.chord(&[key]).await;
+    }
+    client.wait_for("text-input commit fake-secret-discord").await;
+    until(&isle, |s| s["shown"] == true && s["open"]["list_open"] == false).await;
 }
 
 /// Choice 18's bars on a release build:

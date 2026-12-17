@@ -29,13 +29,15 @@ pub enum Scope {
     Emoji,
     Windows,
     Run,
+    /// The keyring's and Proton Pass's logins, never in the general search.
+    Passwords,
     /// One app's windows, actions, quicklist and recent files, by desktop id.
     App(String),
 }
 
 impl Scope {
     /// A scope by the CLI's name for it: `general`, `apps`, `files`, `contents`, `actions`,
-    /// `clipboard`, `calculator`, `emoji`, `windows`, `run`, or `app:<desktop id>`.
+    /// `clipboard`, `calculator`, `emoji`, `windows`, `run`, `passwords`, or `app:<desktop id>`.
     pub fn parse(name: &str) -> Option<Scope> {
         Some(match name {
             "general" | "" => Scope::General,
@@ -48,6 +50,7 @@ impl Scope {
             "emoji" => Scope::Emoji,
             "windows" => Scope::Windows,
             "run" => Scope::Run,
+            "passwords" => Scope::Passwords,
             other => Scope::App(other.strip_prefix("app:")?.to_owned()),
         })
     }
@@ -67,6 +70,7 @@ pub enum Group {
     Clipboard,
     Emoji,
     Run,
+    Passwords,
 }
 
 impl Group {
@@ -121,6 +125,10 @@ pub enum Item {
     Run(String),
     Emoji(String),
     Clip(u64),
+    /// A login or Wi-Fi entry, by its id in the vault's state form (`keyring:…`).
+    Password(String),
+    /// A locked or signed-out source, opened in Keychain.
+    PasswordSource(String),
 }
 
 /// The leading slot of a row.

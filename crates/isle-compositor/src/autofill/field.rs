@@ -27,7 +27,7 @@ const PLACE_WITHIN: Duration = Duration::from_millis(1500);
 /// A password field focused this soon after an email field's fill offers that entry first.
 const JUST_USED: Duration = Duration::from_secs(30);
 /// A field finding nothing asks for the list again when it is older than this.
-const STALE: Duration = Duration::from_secs(60);
+pub const STALE: Duration = Duration::from_secs(60);
 /// The list's width when the field's own is unknown or narrower.
 const LIST_WIDTH: f32 = 320.0;
 
@@ -508,7 +508,7 @@ impl State {
 }
 
 /// The entries for an app known by `names`: those remembered for it, then its sites'.
-fn entries_for(list: &isle_vault::list::List, names: &[String]) -> Vec<EntryId> {
+pub fn entries_for(list: &isle_vault::list::List, names: &[String]) -> Vec<EntryId> {
     let remembered = remembered_for(names);
     let mut entries: Vec<EntryId> = Vec::new();
     for name in names {

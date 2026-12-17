@@ -154,6 +154,7 @@ fn action_for(id: &'static str) -> Action {
         "spotlight" => Action::Spotlight(Opening::General),
         "apps" => Action::Spotlight(Opening::Apps),
         "emoji" => Action::Spotlight(Opening::Emoji),
+        "autofill" => Action::Spotlight(Opening::Passwords),
         "dashboard" => Action::Dashboard,
         "on-screen-keyboard" => Action::Keyboard,
         "log-out-now" => Action::Quit,
@@ -201,6 +202,8 @@ pub enum Opening {
     General,
     Apps,
     Emoji,
+    /// ⌘\: the Passwords scope over the window in front.
+    Passwords,
 }
 
 /// Whether the shortcut `id` has an action built.
@@ -461,10 +464,12 @@ impl State {
                 }
             }
             Action::Lock => self.lock("chord"),
+            Action::Spotlight(Opening::Passwords) => self.autofill_shortcut(),
             Action::Spotlight(opening) => self.toggle_spotlight(match opening {
                 Opening::General => isle_search::Scope::General,
                 Opening::Apps => isle_search::Scope::Apps,
                 Opening::Emoji => isle_search::Scope::Emoji,
+                Opening::Passwords => isle_search::Scope::Passwords,
             }),
             Action::Dashboard => self.toggle_dashboard(None, false, false),
             Action::Keyboard => self.toggle_osk(),

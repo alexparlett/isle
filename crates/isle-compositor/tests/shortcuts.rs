@@ -83,6 +83,7 @@ const DISRUPTIVE: &[&str] = &[
     "spotlight",
     "apps",
     "emoji",
+    "autofill",
     "dashboard",
     "next-display",
     "previous-display",

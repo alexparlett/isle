@@ -25,6 +25,10 @@ pub enum Key {
     ShiftReturn,
     /// Cmd+Return: show in Files, run in the terminal.
     CmdReturn,
+    /// Option+Return: a password alone.
+    OptionReturn,
+    /// Ctrl+Return: a one-time code.
+    CtrlReturn,
     Escape,
     Tab,
     /// Cmd+1 to Cmd+4.
@@ -54,6 +58,10 @@ pub enum How {
     Alternate,
     /// Cmd+Return.
     Reveal,
+    /// Option+Return.
+    Option,
+    /// Ctrl+Return.
+    Ctrl,
 }
 
 /// What the compositor is to do.
@@ -98,6 +106,7 @@ fn prefix_scope(c: char) -> Option<Scope> {
         ':' => Scope::Clipboard,
         '@' => Scope::Windows,
         '>' => Scope::Run,
+        '*' => Scope::Passwords,
         _ => return None,
     })
 }
@@ -447,6 +456,8 @@ impl Spotlight {
             Key::Return => self.choose(How::Default),
             Key::ShiftReturn => self.choose(How::Alternate),
             Key::CmdReturn => self.choose(How::Reveal),
+            Key::OptionReturn => self.choose(How::Option),
+            Key::CtrlReturn => self.choose(How::Ctrl),
             Key::Escape => {
                 if self.field.is_empty() && self.scope == Scope::General {
                     vec![Effect::Close]
@@ -755,7 +766,7 @@ fn header(group: Group) -> Option<&'static str> {
         Group::Settings => "Settings",
         Group::Windows => "Windows",
         Group::Files => "Files",
-        Group::Web | Group::Clipboard | Group::Emoji | Group::Run => return None,
+        Group::Web | Group::Clipboard | Group::Emoji | Group::Run | Group::Passwords => return None,
     })
 }
 
@@ -956,6 +967,7 @@ mod tests {
         for (prefix, scope) in [
             ("=", Scope::Calculator),
             (".", Scope::Emoji),
+            ("*", Scope::Passwords),
             (":", Scope::Clipboard),
             ("@", Scope::Windows),
             (">", Scope::Run),
@@ -970,9 +982,6 @@ mod tests {
             s.key(edit(Edit::Delete(To::Left)));
             assert_eq!(s.scope(), &Scope::General);
         }
-        s.key(Key::Text("*".into()));
-        assert_eq!(s.field().as_str(), "*", "the vault waits for the providers");
-        s.key(edit(Edit::Delete(To::Left)));
         s.key(Key::Quick(4));
         assert_eq!(s.scope(), &Scope::Clipboard);
         s.key(Key::Quick(4));

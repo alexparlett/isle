@@ -500,26 +500,34 @@ impl State {
     /// Text through the layout's keys; a character the layout lacks goes as Isle's typed
     /// text into a window, and nowhere else.
     fn osk_type(&mut self, text: &str) {
+        match self.layout_strokes(text) {
+            Some(strokes) => self.send_strokes(&strokes),
+            None => {
+                if let Some(id) = self.focused_window() {
+                    self.type_into(id, text);
+                }
+            }
+        }
+    }
+
+    /// `text` as strokes of the layout's keys at the group in force; `None` when the layout
+    /// has no key for one of its characters.
+    pub fn layout_strokes(&mut self, text: &str) -> Option<Vec<Stroke>> {
+        const KEY_TAB: u32 = 15;
         self.ensure_osk_device();
         let group = self.osk_level().group;
-        let mut missing = String::new();
         let mut strokes = Vec::new();
         for c in text.chars() {
-            match self.osk_legends().and_then(|l| l.key_for(c, group)) {
-                Some((code, shift)) => strokes.push(Stroke {
-                    mods: Sent { shift, ..Sent::default() },
-                    key: StrokeKey::Code(code),
-                }),
-                None => missing.push(c),
-            }
+            let (code, shift) = match c {
+                '\t' => (KEY_TAB, false),
+                c => self.osk_legends().and_then(|l| l.key_for(c, group))?,
+            };
+            strokes.push(Stroke {
+                mods: Sent { shift, ..Sent::default() },
+                key: StrokeKey::Code(code),
+            });
         }
-        if !missing.is_empty() {
-            if let Some(id) = self.focused_window() {
-                self.type_into(id, text);
-            }
-            return;
-        }
-        self.send_strokes(&strokes);
+        Some(strokes)
     }
 
     fn osk_level(&self) -> Level {

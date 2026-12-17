@@ -3,6 +3,7 @@
 
 pub mod atspi;
 pub mod field;
+pub mod spotlight;
 pub mod vault;
 
 use std::{sync::Arc, time::Instant};
@@ -28,6 +29,8 @@ pub struct AutoFill {
     pub just_used: Option<(u64, EntryId, Instant)>,
     /// Buttons pressed on the surface, whose releases it takes too.
     pub buttons: std::collections::HashSet<u32>,
+    /// The window ⌘\ opened Spotlight over, while it is open.
+    pub fill_for: Option<spotlight::FillFor>,
 }
 
 impl AutoFill {

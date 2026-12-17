@@ -140,6 +140,10 @@ impl SpotlightState {
     pub fn open(&self) -> bool {
         self.model.is_some()
     }
+
+    pub fn matcher_mut(&mut self) -> &mut Matcher {
+        &mut self.matcher
+    }
 }
 
 fn now() -> u64 {
@@ -160,6 +164,7 @@ fn placeholder(scope: &Scope) -> &'static str {
         Scope::Emoji => "Search emoji",
         Scope::Windows => "Search windows",
         Scope::Run => "Run a command",
+        Scope::Passwords => "Search passwords",
     }
 }
 
@@ -174,6 +179,7 @@ fn token_name(scope: &Scope) -> Option<&'static str> {
         Scope::Emoji => "Emoji",
         Scope::Windows => "Windows",
         Scope::Run => "Run",
+        Scope::Passwords => "Passwords",
     })
 }
 
@@ -185,6 +191,7 @@ fn empty_line(scope: &Scope, query: &str) -> String {
     match scope {
         Scope::Clipboard => "No copied items",
         Scope::Windows => "No open windows",
+        Scope::Passwords => "No passwords",
         _ => "No results",
     }
     .to_owned()
@@ -266,6 +273,7 @@ impl Isle {
             "searching": model.searching(),
             "panel": model.panel(),
             "lines": lines,
+            "hints": self.spotlight_frame().map(|f| f.hints).unwrap_or_default(),
         })
         .to_string()
     }
@@ -386,6 +394,12 @@ impl Isle {
             menu: self.spotlight.menu.as_ref().map(|m| m.view.clone()),
             preview: self.spotlight.preview.clone(),
             dragging: self.spotlight.drag_from.clone(),
+            hints: match scope {
+                Scope::Passwords if has_rows => {
+                    crate::autofill::spotlight::hints(self.autofill.fill_for.is_some())
+                }
+                _ => Vec::new(),
+            },
             lines,
             selected: model.selected().map(str::to_owned),
             searching: model.searching(),
@@ -464,6 +478,7 @@ impl State {
             return;
         };
         self.isle.spotlight.kept = model.keep();
+        self.isle.autofill.fill_for = None;
         self.isle.spotlight.sources = Sources::default();
         self.isle.spotlight.menu = None;
         self.isle.spotlight.preview = None;
@@ -553,6 +568,8 @@ impl State {
             (Some(key), _) => key,
             (None, keysyms::KEY_Return | keysyms::KEY_KP_Enter) if mods.cmd => return false,
             (None, keysyms::KEY_Return | keysyms::KEY_KP_Enter) if mods.shift => Key::ShiftReturn,
+            (None, keysyms::KEY_Return | keysyms::KEY_KP_Enter) if mods.ctrl => Key::CtrlReturn,
+            (None, keysyms::KEY_Return | keysyms::KEY_KP_Enter) if mods.option => Key::OptionReturn,
             (None, keysyms::KEY_Return | keysyms::KEY_KP_Enter) => Key::Return,
             (None, _) => {
                 let typed = sym.and_then(|s| s.key_char()).map(String::from);
@@ -779,6 +796,11 @@ impl State {
                 fast.entry(source.group()).or_default().extend(rows);
             }
         }
+        let passwords = self.password_rows(&query);
+        if !passwords.is_empty() {
+            fast.insert(Group::Passwords, passwords);
+        }
+        let spotlight = &mut self.isle.spotlight;
         let slow: Vec<Arc<dyn Source>> = spotlight
             .sources
             .slow
@@ -847,7 +869,20 @@ impl State {
     /// runtime 11, v1 D63).
     fn spotlight_choose(&mut self, row: Row, how: How) {
         let previous = self.isle.spotlight.previous;
+        let fill = self.isle.autofill.fill_for.take();
         self.close_spotlight();
+        match &row.item {
+            Item::Password(id) => return self.password_choose(id, how, fill),
+            Item::PasswordSource(_) => {
+                self.launch(crate::launch::Launch::App {
+                    app: "io.github.alexparlett.Isle.Keychain".into(),
+                    action: None,
+                    uris: Vec::new(),
+                });
+                return;
+            }
+            _ => {}
+        }
         debug!(key = row.key, ?how, "spotlight choice");
         let counted = !matches!(
             row.item,
@@ -927,6 +962,7 @@ impl State {
                 true,
             ),
             Item::Clip(id) => self.insert_clip(previous, id, how == How::Alternate),
+            Item::Password(_) | Item::PasswordSource(_) => {}
         }
     }
 }

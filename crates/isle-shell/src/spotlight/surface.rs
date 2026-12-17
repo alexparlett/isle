@@ -123,6 +123,8 @@ pub struct Frame {
     pub preview: Option<Preview>,
     /// The tile being dragged.
     pub dragging: Option<String>,
+    /// Keys and what they do, under the list: the Passwords scope's.
+    pub hints: Vec<(String, String)>,
 }
 
 impl Frame {
@@ -542,7 +544,8 @@ impl Component for ListPanel {
         } else {
             0.
         };
-        let height = t.limit_results_rows as f32 * t.size_row_large + 2.0 * t.space_s + strip_h;
+        let hints_h = if frame.hints.is_empty() { 0. } else { t.size_row + t.space_s };
+        let height = t.limit_results_rows as f32 * t.size_row_large + 2.0 * t.space_s + strip_h + hints_h;
         let heights: Rc<Vec<f32>> =
             Rc::new(frame.lines.iter().map(|l| line_height(&theme, l)).collect());
         let item_size = {
@@ -627,8 +630,38 @@ impl Component for ListPanel {
                         .corner_radius(t.radius_card)
                         .overflow(Overflow::Clip)
                         .child(body),
-                ),
+                )
+                .maybe(!frame.hints.is_empty(), |el| el.child(Hints { hints: frame.hints.clone() })),
         )
+    }
+}
+
+/// The keys a scope's rows take, along the panel's foot.
+#[derive(PartialEq)]
+struct Hints {
+    hints: Vec<(String, String)>,
+}
+
+impl Component for Hints {
+    fn render(&self) -> impl IntoElement {
+        let theme = use_theme();
+        let t = &theme.tokens;
+        rect()
+            .width(Size::fill())
+            .height(Size::px(t.size_row + t.space_s))
+            .padding((t.space_s, t.space_s, 0., t.space_s))
+            .border(Border::new().fill(colour(t.colour_hairline)).width(BorderWidth { top: 1., ..Default::default() }))
+            .horizontal()
+            .cross_align(Alignment::Center)
+            .spacing(t.space_l)
+            .children(self.hints.iter().map(|(key, what)| {
+                rect()
+                    .horizontal()
+                    .spacing(6.)
+                    .child(text::line(&theme, text::Style::Callout, colour(t.colour_text), key.clone()).font_weight(600))
+                    .child(text::line(&theme, text::Style::Callout, colour(t.colour_text_2), what.clone()))
+                    .into_element()
+            }))
     }
 }
 

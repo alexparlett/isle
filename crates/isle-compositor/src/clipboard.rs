@@ -140,6 +140,24 @@ impl State {
         self.island_copied();
     }
 
+    /// Copies a secret as Keychain does (B187): marked for clipboard managers, kept out of
+    /// history, withdrawn after Keychain's "Clear copied passwords after" unless replaced.
+    pub fn copy_secret(&mut self, text: &str, password: bool) {
+        let mut pick = Pick::text(text);
+        pick.types.push(("x-kde-passwordManagerHint".into(), Arc::new(b"secret".to_vec())));
+        let pick = Arc::new(pick);
+        self.offer(pick.clone());
+        if let Some(old) = self.isle.clipboard.restore.take()
+            && let Some(token) = old.timer
+        {
+            self.isle.loop_handle.remove(token);
+        }
+        self.isle.clipboard.restore = Some(Restore { pick, previous: None, timer: None });
+        let after = self.isle.settings.keychain.clear_copied_after.max(1) as u64;
+        self.arm_restore(Duration::from_secs(after));
+        self.island_copied_kind(password);
+    }
+
     pub fn island_copied(&mut self) {
         self.island_copied_kind(false);
     }

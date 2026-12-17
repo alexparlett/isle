@@ -80,7 +80,10 @@ slows typing in a field or takes focus from it.
    `info` for the state, `vault list` and `item list` for the items,
    `item view --field` for one field, `session unlock` with the lock code
    on stdin, `login` in the user's terminal, `logout`. The CLI's last
-   `Error` line is its error.
+   `Error` line is its error. *Amended 2026-12-17 after Finding 11:* the
+   session sets `PROTON_PASS_LINUX_KEYRING=dbus`, so `pass-cli` keeps its
+   key in the login keyring and stays signed in across a reboot; with the
+   keyring locked, Proton Pass is locked.
 6. **The list is kept in memory, never on disk:** titles, websites and
    user names, read at start, after Unlock or Sign In, when Keychain or
    `*` opens, and every ten minutes while ready. Secrets are not part of
@@ -383,3 +386,4 @@ signing in.
     command fails rather than falling back. The variable must be the same
     for `login` and every later command, so it belongs in the session's
     environment, not only in Isle's own calls.
+    The user chose `dbus` for the session (choice 5 amended).

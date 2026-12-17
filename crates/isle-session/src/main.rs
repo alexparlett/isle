@@ -97,6 +97,8 @@ fn session_environment() -> Vec<(String, String)> {
         ("QT_QPA_PLATFORMTHEME", "xdgdesktopportal".to_owned()),
         ("GDK_BACKEND", "wayland,x11,*".to_owned()),
         ("ELECTRON_OZONE_PLATFORM_HINT", "auto".to_owned()),
+        // pass-cli keeps its session key in the Secret Service, which outlives a reboot.
+        ("PROTON_PASS_LINUX_KEYRING", "dbus".to_owned()),
     ];
     if Path::new("/proc/driver/nvidia/version").exists() {
         vars.push(("LIBVA_DRIVER_NAME", "nvidia".to_owned()));

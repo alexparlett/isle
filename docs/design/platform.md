@@ -587,7 +587,9 @@ Wi-Fi and suspend without an admin password.
    (Qt takes the GTK 3 theme as its base through `GNOME` and asks the
    portal for its file dialogs: Theming installed apps),
    `GDK_BACKEND=wayland,x11,*`,
-   `ELECTRON_OZONE_PLATFORM_HINT=auto`, `SSH_AUTH_SOCK`, cursor theme and
+   `ELECTRON_OZONE_PLATFORM_HINT=auto`, `PROTON_PASS_LINUX_KEYRING=dbus`
+   (`pass-cli`'s key in the login keyring, kept across a reboot: Passwords
+   and AutoFill), `SSH_AUTH_SOCK`, cursor theme and
    size from tokens, v1's NVIDIA variables when
    `/proc/driver/nvidia/version` exists, `~/.local/bin` on `PATH` (inventory
    §3.1).
@@ -848,8 +850,10 @@ alike (`p20c-passwords.md`).
    kinds and whether a one-time code exists; one field fetched at a time;
    a state (ready, locked, signed out, absent) and its actions.
 2. The sources are the keyring (`isle-secrets`, Keychain's B185, B188) and
-   Proton Pass through its command-line tool `pass-cli`, read as JSON. Other
-   password managers are code added when one is used.
+   Proton Pass through its command-line tool `pass-cli`, read as JSON, its
+   session key in the login keyring (`PROTON_PASS_LINUX_KEYRING=dbus`,
+   Session start 6) so it stays signed in across a reboot. Other password
+   managers are code added when one is used.
 3. The list is kept in memory and never on disk, refreshed at start, after
    an unlock or sign-in, when Keychain or `*` opens, and every ten minutes
    while ready. Secrets are never part of it.
@@ -867,8 +871,10 @@ alike (`p20c-passwords.md`).
    browser, Isle draws the AutoFill icon inside the field's trailing edge
    with the count of entries matching the app, and opens the list under the
    field. The field's bounds come from AT-SPI's extents; with none, the list
-   hangs under the caret with the icon at its corner. Neither takes focus
-   nor counts as a click outside (B202).
+   hangs under the caret with the icon at its corner, and with no caret
+   either (Electron) under the click that focused the field. A field with
+   none of these, reached by Tab in an Electron app, gets no icon; ⌘\
+   fills it. Neither takes focus nor counts as a click outside (B202).
 8. A fill is committed through `text-input-v3`, never the clipboard, into
    the field it was chosen for.
 9. An entry matches an app by its websites' registrable domains, from

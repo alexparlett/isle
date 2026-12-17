@@ -1142,3 +1142,15 @@
   and the file page staying after Move to Trash; both fixed. Next: the
   host run, the user's (`p20j-appimage-install.md` 20j.5). Rebased onto
   `main` and pushed ahead of it at the user's word, 2026-12-14.
+- 2026-12-17: the providers plan of 2026-12-11 set aside at the user's
+  word: a password manager, a VPN, a phone and snapshots should be built
+  into Isle, not drawn as providers' cards, and providers stay for
+  widgets. Four packets planned for review in its place: P20c Passwords
+  and AutoFill (`p20c-passwords.md`), P20k VPN (`p20k-vpn.md`), P20l Phone
+  (`p20l-phone.md`), P20m Snapshots (`p20m-snapshots.md`). Next: the
+  user's review, P20c first.
+- 2026-12-17: P20c approved, amended to an icon on the field with its
+  count, toggling the list under it, the field placed through AT-SPI and
+  the list under the caret where an app gives no extents. Next: its build
+  on a branch of its own, 20c.0 and 20c.1's probes first; P20k, P20l and
+  P20m wait for review.

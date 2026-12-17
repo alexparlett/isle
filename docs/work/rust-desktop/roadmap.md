@@ -338,12 +338,16 @@ records with Reopen and Report…; Settings › General › Login Items, Desktop
 two rows and the Apps grid's Open at login. Intent: platform.md Login Items
 and session restore, compositor.md Session.
 
-**P20c · Providers.** Planned 2026-12-11, for review:
-`p20c-providers.md`. The provider kinds on `isle-providers` and whether the
-shipped ones stay Python; the vault (Proton Pass, the keyring) with
-Spotlight's `*` scope and Keychain's Logins; VPN providers in Control Centre
-and VPN import; snapper and Timeshift; KDE Connect; the Passwords, Snapshots
-and Phone panes. Intent: platform.md Providers, apps.md.
+**P20c · Passwords and AutoFill.** Planned and approved 2026-12-17:
+`p20c-passwords.md`. Replaces the providers plan of 2026-12-11: at the
+user's word, passwords, VPN, the phone and snapshots are Isle's own
+features (P20c, P20k, P20l, P20m), and providers stay for widgets. One
+vault over the keyring and Proton Pass (`pass-cli`); AutoFill as an icon
+on a password or email field that speaks `text-input-v3`, its list open
+under it and toggled by it (the field placed through AT-SPI), Electron
+included through its IME flags, and by ⌘\, typed into any window; Proton
+Pass in Keychain; Spotlight's `*`; Settings › General › Passwords.
+Intent: apps.md Keychain, shell.md Spotlight.
 
 **P20d · Calendars.** Subscriptions by link or file with their cache;
 Notification Centre's agenda; the Calendar widget's data; an event's start
@@ -408,6 +412,27 @@ downloaded AppImage would not open; built and walked in the VM:
 a page read from the file without running it, Get into `~/Applications`,
 Update over an older version with the old file to the Trash; an installed
 image runs from Files. Intent: apps.md Files 18 and 20, Store 4.
+
+**P20k · VPN.** Planned 2026-12-17, for review: `p20k-vpn.md`. Proton VPN
+as a VPN service of `isle-network` through its CLI, its tunnel's state from
+NetworkManager; Control Centre's page with countries, the island, Settings ›
+VPN with Proton's options; WireGuard and OpenVPN files imported;
+Spotlight's VPN actions; connecting on untrusted networks (cuttable).
+Intent: shell.md Control Centre, apps.md Settings.
+
+**P20l · Phone.** Planned 2026-12-17, for review: `p20l-phone.md`. The
+phone over `kdeconnectd`'s D-Bus: its notifications with Reply, one
+clipboard bridged by Isle, "Send to {phone}" in Files and files received,
+its battery in Batteries, Ring, pairing in Settings › Phone, Control
+Centre's Phone module; `ufw`'s profile through `isle setup`. Intent:
+shell.md Control Centre, apps.md Settings.
+
+**P20m · Snapshots.** Planned 2026-12-17, for review:
+`p20m-snapshots.md`. Snapper through `snapperd` and a polkit helper: the
+root's snapshots and snap-pac's pairs in Settings › General › Snapshots,
+Undo Update by `snapper undochange`, the home folder kept on a timeline
+with earlier versions in Files. No boot into a snapshot (systemd-boot pins
+`@`). Intent: apps.md Settings, Files.
 
 ## Milestone M2: Isle replaces v1 on the host
 

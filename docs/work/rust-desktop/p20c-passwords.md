@@ -1,0 +1,302 @@
+# P20c · Passwords and AutoFill
+
+Planned 2026-12-17. Reviewed by the user the same day: approved with one
+amendment, choice 9 (an icon on the field toggling its list, as Proton
+Pass's extension draws, in place of a bar) and 9a (where the field is).
+Replaces the plan of 2026-12-11 for
+providers (`p20c-providers.md`, removed): the user chose to make the
+password manager, the VPN, the phone and snapshots features of Isle's own
+rather than kinds of provider. VPN is P20k, the phone P20l, snapshots
+P20m; providers stay for dashboard widgets.
+
+The user's passwords should be at hand wherever a password is asked for,
+as macOS's AutoFill and Passwords make them: in an Electron app's sign-in,
+a GTK or Qt dialog, a game launcher under Wine, Spotlight and Keychain,
+from the keyring and from Proton Pass alike.
+
+Today Keychain reads the Secret Service, NetworkManager's Wi-Fi secrets
+and `~/.ssh` (B185–B188), and nothing else does. Spotlight types `*` as
+text. Proton Pass is reachable only through `pass-cli` in a terminal. The
+compositor serves `text-input-v3` only while the on-screen keyboard
+shows, through the Smithay fork's compositor-as-input-method switch
+(P20f Finding 7), and reads each field's purpose then (B204). Isle's
+keyboard device types into any window (B201).
+
+Read on the host 2026-12-11 and 12-17: `pass-cli` 2.3.3 in `~/.local/bin`,
+its session in `~/.local/share/proton-pass-cli`, answering JSON with
+`--output json`; Electron 42 and 43, VS Code, Chromium and Vivaldi
+installed; the session sets `ELECTRON_OZONE_PLATFORM_HINT=auto` and P14c
+writes `--ozone-platform=wayland` into `code-flags.conf`; no Electron or
+Chromium app is started with `--enable-wayland-ime`, so none speaks
+`text-input-v3` today.
+
+What P20c must get right: a secret is fetched for one fill or copy, never
+cached, logged, kept in clipboard history or drawn beside an app; a fill
+goes only into the field the user chose it for; nothing about AutoFill
+slows typing in a field or takes focus from it.
+
+## What it answers to
+
+- Decisions: B9, B12, B71 (agents keep no secrets), B78 (clipboard
+  history), B185–B188 (Keychain's fetch, gate, copy and sources), B201,
+  B202 and B204 (the keyboard device, focus kept, a field's purpose); v1
+  D20, D42.
+- Intent: `apps.md` Keychain 2, 9, 10 and Settings 11; `shell.md`
+  Spotlight 2, 3, 9, 12; `platform.md` Providers (narrowed here).
+- P1: `p1/structure/keychain.md` (Sources, Locked and absent sources,
+  Spotlight's `*` scope), `spotlight.md` (Passwords), `settings.md`
+  (General's Passwords).
+- Evidence: `docs/research/rust-desktop/passkeys.md` (passkeys later on
+  the same vault).
+
+## Choices this plan makes
+
+### Scope
+
+1. **In:** one vault with two sources, the keyring and Proton Pass;
+   AutoFill under a field; AutoFill by a shortcut, typed into any window;
+   Proton Pass in Keychain; Spotlight's `*`; Settings › General ›
+   Passwords.
+2. **Out:** browsers, where Proton Pass's own extension fills and a
+   second icon would fight it; saving a new login from a form (Isle cannot
+   read what was typed into a field, and should not); passkeys
+   (`passkeys.md`, a later packet on this vault); other password managers
+   (each source is code, added when one is used).
+3. **Providers narrow to widgets.** `platform.md` Providers loses its
+   `vaults`, `vpns`, `snapshots` and `phones` kinds; v1's seven scripts
+   are not ported. The keyring and Proton Pass are sources in Isle's own
+   code.
+
+### The vault
+
+4. **`isle-vault`** holds the sources behind one trait: list (titles,
+   websites, the user name where the source keeps it unencrypted, kind,
+   whether a one-time code exists), fetch one field, state (ready, locked,
+   signed out, absent) and actions (Unlock, Sign In, Sign Out, Lock).
+   The keyring source is `isle-secrets` (B185, B188). Keychain uses it in
+   its process, the compositor on its worker; each fetch follows B185:
+   one field, held zeroed, dropped when the fill ends, never printed.
+5. **Proton Pass through `pass-cli`,** JSON where it answers JSON:
+   `info` for the state, `vault list` and `item list` for the items,
+   `item view --field` for one field, `session unlock` with the lock code
+   on stdin, `login` in the user's terminal, `logout`. The CLI's last
+   `Error` line is its error.
+6. **The list is kept in memory, never on disk:** titles, websites and
+   user names, read at start, after Unlock or Sign In, when Keychain or
+   `*` opens, and every ten minutes while ready. Secrets are not part of
+   it.
+7. **The gate is Keychain's** (B186): the first fill or copy after it
+   lapsed asks for the user's password through Isle's polkit action, with
+   the compositor as the subject; the grant ends after five minutes with
+   no input, at the lock, or when the compositor ends.
+
+### AutoFill under a field
+
+8. **`text-input-v3` is served all session,** not only while the
+   on-screen keyboard shows, so every field that speaks it says what it is.
+   Isle adds `--enable-wayland-ime --wayland-text-input-version=3` to the
+   `<name>-flags.conf` files P14c writes for every launcher that reads
+   one, so Electron apps speak it. 20c.1 measures, for GTK, Qt, Chromium and Electron fields, that
+   typing, compose and dead keys are unchanged with it on, and which
+   purpose each reports; a toolkit that misbehaves keeps it off.
+9. **An icon on the field, its list open under it,** as Proton Pass's
+   extension draws in a browser. When a password or email field takes
+   focus in an app that is not a browser (`autofill.skip`: Chromium,
+   Firefox, Vivaldi and Brave by default), Isle draws the AutoFill icon
+   inside the field's trailing edge, with the count of entries that match
+   the app, and opens the list under the field: "Fill with…", each entry's
+   icon, title and user name, and a ⋯ menu with "Passwords…" and "Don't
+   Offer in {app}". A click on the icon closes the list and opens it
+   again; a choice, Escape or a typed key closes it and leaves the icon;
+   focus leaving the field removes both. With no match the icon has no
+   count and the list starts closed, holding "No passwords for {app}" and
+   "Passwords…". Neither the icon nor the list ever takes focus or
+   counts as a click outside (B202).
+9a. **Where the field is.** `text-input-v3` gives only the caret's
+   rectangle, not the field's. The field's bounds come from accessibility
+   (AT-SPI's extents of the focused text object, relative to its window,
+   which the compositor places): the icon sits inside the field's
+   trailing edge, centred on its height, and the list hangs from the
+   field's bottom edge. Where an app gives no extents, the field's edges
+   are unknown, so the list hangs under the caret with the icon at its top
+   trailing corner, toggling it the same way. 20c.1 measures which
+   toolkits give extents and what turning accessibility on costs.
+10. **A fill is committed through `text-input-v3`,** never the clipboard:
+    a password field takes the password, an email field the user name. A
+    password field focused in the same window within half a minute of an
+    email field's fill offers the same entry first.
+11. **An entry matches an app** when one of its websites' registrable
+    domain is the app's: from Isle's table of apps and their sites
+    (Discord, Slack, Signal, Steam, Battle.net, VS Code's GitHub sign-in,
+    Proton Mail), or from the user's choice. An entry chosen for an app
+    from "Passwords…" is remembered for it (`autofill` state domain, ids
+    only), shown in Keychain as "Used for {app}" and removable there.
+
+### AutoFill by shortcut
+
+12. **⌘\ fills the front window,** whatever it is: it opens Spotlight's
+    `*` scope with the front app's matches first. Return types the user
+    name, Tab and the password into the window that was in front, after
+    Spotlight has closed and given focus back; ⌥Return types the password
+    alone. ⌘\ is unbound today; it joins the shortcut table as `autofill`.
+13. **Typing is Isle's keyboard device** (B201), with the layout's keys,
+    so a Wine or X11 window takes it as typed. A character the layout has
+    no key for is refused with "This password has a character your
+    keyboard layout cannot type", and nothing is typed.
+
+### Keychain and Spotlight
+
+14. **Proton Pass is a Keychain source** as P1 drew it: its items under
+    its name, grouped by vault, its logins in Logins, read only, its state
+    and actions in the content when locked or signed out, Unlock's lock
+    code as a sheet, Sign In in a terminal. Rejected for now: creating or
+    editing Proton Pass items.
+15. **Spotlight's `*`** lists the keyring's logins and Wi-Fi and Proton
+    Pass's items by title and source; keyring rows first, Proton Pass's
+    added below without moving the selection. Return copies the password,
+    Shift+Return the user name, Ctrl+Return the one-time code, each
+    fetched for the key press and gated (choice 7). A copy follows B187:
+    marked, withheld from history, cleared after Keychain's "Clear copied
+    passwords after". A locked source is one row opening Keychain on it.
+    Never in the general search.
+
+### Settings
+
+16. **Settings › General › Passwords:** AutoFill Passwords (on by
+    default, `autofill.enabled`), the shortcut, "Don't offer in" (the skip
+    list), then Sources: the keyring's collections and Proton Pass, each
+    with its state sentence and its actions; "Open Keychain". Proton Pass
+    absent says "Install Proton Pass's command-line tool to use it here."
+
+### Proof
+
+17. **Headless tests.** `isle-vault`: the keyring source against
+    `isle-fakes`' Secret Service; Proton Pass against a fake `pass-cli`
+    on `PATH` answering as the host's does, signed in, locked and signed
+    out; the in-memory list and its refresh. `isle-compositor`: the icon and
+    its open list on a test client's password and email fields, placed
+    from the field's extents and from the caret without them, none in a
+    skipped app, the icon toggling the list, the count, the committed
+    text, focus and the field unchanged, Escape and a typed key closing the
+    list, the email-then-password offer; ⌘\ typing into a test
+    client and an X11 window; the refused character; the gate asked once;
+    Spotlight's `*` copies and the history without them. A canary test,
+    as B185's, searches the logs and the home for a fake secret.
+18. **Bars.** The icon and its list on the frame after a password field takes focus
+    when the list is in memory. A keyring fill within half a second of the
+    choice. No key typed into a field with `text-input-v3` on waits on
+    Isle.
+19. **The VM walk** with real input: a GTK and a Qt password dialog, an
+    Electron app's sign-in (the icon toggled, a fill), Chromium with no
+    icon; ⌘\ into a Wine or X11
+    window; Spotlight's `*` with a keyring login and a fake Proton Pass
+    item; Keychain on the Proton Pass source locked and unlocked; the
+    clipboard history checked after each copy.
+
+## The workspace
+
+- `isle-vault` (new): the source trait, the keyring source, Proton Pass,
+  the list, the app table.
+- `isle-compositor`: `autofill.rs` (the icon and its list, the field's
+  extents through `atspi`, matching, commit, ⌘\ and typing), `osk.rs` (`text-input-v3` all session), `spotlight.rs` (`*`).
+- `isle-shell`: the icon and its list; Spotlight's `*` rows.
+- `isle-search`: the Passwords scope.
+- `isle-keychain`: the Proton Pass source, "Used for".
+- `isle-theme`: the IME flags in the flags files.
+- `isle-system-settings`: `pane/passwords.rs`.
+- `isle-settings`: `autofill.enabled`, `autofill.skip`, the shortcut.
+- `isle-state`: the `autofill` domain.
+- `isle-fakes`: a fake `pass-cli`.
+
+## Phases
+
+### 20c.0 · The note and the record
+
+`platform.md` Providers narrowed to widgets and a Passwords and AutoFill
+section; `apps.md` Keychain and Settings 11; `shell.md` Spotlight;
+`state.md`, `progress.md`.
+
+### 20c.1 · The probes
+
+In the VM: `text-input-v3` on all session with GTK, Qt, Chromium and
+Electron fields (typing, compose, dead keys, the purposes reported, the
+cursor rectangle), Electron with and without the IME flags; AT-SPI's
+extents for the focused field in each, and what Electron and Chromium cost
+in memory and input latency with accessibility on. On the host,
+with the user signed in to `pass-cli`: `item list`'s JSON fields (titles,
+websites, user names) and timings for every vault. Findings in this sheet;
+choices revised by them go back to the user.
+
+### 20c.2 · The board
+
+The icon on a field with its count and its list open and closed, the
+fallback under the caret, ⌘\'s Spotlight, Settings › General › Passwords and
+Keychain's Proton Pass source locked, drawn from the tokens for the user's
+choice.
+
+### 20c.3 · The vault
+
+`isle-vault`, both sources, the list, the gate in the compositor. Tests.
+
+### 20c.4 · Keychain and Spotlight
+
+The Proton Pass source; `*`. Tests.
+
+### 20c.5 · The icon and its list
+
+`text-input-v3` all session, the flags, the field's extents, the icon and
+its list, matching, the commit, the remembered choice. Tests.
+
+### 20c.6 · The shortcut
+
+⌘\, typing through the device, the refused character. Tests.
+
+### 20c.7 · Settings
+
+The pane. Tests.
+
+### 20c.8 · The bars and the walk
+
+Choice 18's bars; choice 19's walk in the VM, the journal read after each
+step.
+
+### 20c.9 · Close
+
+The decisions from the next free number, ARCHITECTURE's How AutoFill
+fills, this sheet's outcome and the host run's checklist, which is the
+user's: an Electron app signed in from the icon's list; Battle.net's sign-in by
+⌘\; a Proton Pass password copied from `*`.
+
+## Not in P20c
+
+Browsers. Saving logins from forms. Passkeys. Creating or editing Proton
+Pass items. Other password managers.
+
+## Depends on, and feeds
+
+- Needs P10 (Spotlight's scopes), P14c (the flags files), P19c
+  (Keychain, `isle-secrets`, the gate), P20f (`text-input-v3`, the
+  keyboard device).
+- Feeds passkeys and P20g (the audit).
+
+## Done when
+
+- `cargo test` passes headless for choice 17.
+- Choice 18's bars hold.
+- Choice 19's walk passes in the VM.
+- The host run passes; the user runs it.
+
+## Risks
+
+- `text-input-v3` on all session may change typing in some toolkit
+  (Chromium's IME path has had compose and dead-key bugs); 20c.1 decides
+  per toolkit, and the icon is simply absent where it stays off.
+- Chromium and Electron may report a password field's purpose as normal;
+  then only ⌘\ fills them.
+- `pass-cli`'s output changes with its releases; its JSON is read
+  leniently and its error line passed through.
+- Electron and Chromium build their accessibility tree only while an
+  assistive technology seems present, at a cost in memory and latency;
+  if 20c.1 finds it too high, their fields take the fallback under the
+  caret.
+- A website table goes stale; the remembered choice covers what it misses.

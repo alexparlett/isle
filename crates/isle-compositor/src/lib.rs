@@ -1,6 +1,7 @@
 //! The compositor: one calloop loop, its backends, outputs, input and shells (B9).
 
 mod apps_theme;
+mod autofill;
 mod autostart;
 pub mod backend;
 mod background_effect;

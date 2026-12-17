@@ -252,6 +252,7 @@ pub struct Isle {
     pub panicked: Vec<String>,
     /// Lets the sleep logind is waiting on go ahead.
     pub may_sleep: Option<tokio::sync::watch::Sender<bool>>,
+    pub autofill: crate::autofill::AutoFill,
     /// Sleep waits for every screen to show the lock.
     pub sleep_waiting: bool,
     /// Asleep: nothing is drawn until resume.
@@ -688,6 +689,7 @@ impl Isle {
             lock_outputs_changed: false,
             panicked: Vec::new(),
             may_sleep: None,
+            autofill: Default::default(),
             sleep_waiting: false,
             asleep: false,
             top_edge: Default::default(),

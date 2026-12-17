@@ -4622,6 +4622,7 @@ dependencies = [
  "isle-prompter",
  "isle-providers",
  "isle-search",
+ "isle-secrets",
  "isle-settings",
  "isle-shell",
  "isle-state",
@@ -4632,6 +4633,7 @@ dependencies = [
  "isle-tray",
  "isle-ui",
  "isle-updates",
+ "isle-vault",
  "jiff",
  "libc",
  "libdisplay-info",
@@ -5240,6 +5242,20 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
+]
+
+[[package]]
+name = "isle-vault"
+version = "0.1.0"
+dependencies = [
+ "isle-fakes",
+ "isle-secrets",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "zbus",
+ "zeroize",
 ]
 
 [[package]]

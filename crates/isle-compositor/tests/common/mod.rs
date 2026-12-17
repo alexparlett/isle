@@ -179,6 +179,8 @@ impl Isle {
         let compositor = Command::new(env!("CARGO_BIN_EXE_isle-compositor"))
             // Before the test's own, which may let the host's receivers in.
             .env("ISLE_NO_HIDRAW", "1")
+            // The host's Proton Pass must not be asked; a test that wants one names a fake.
+            .env("ISLE_PASS_CLI", "")
             .envs(extra)
             .arg("--headless")
             .args(args)

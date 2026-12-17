@@ -143,6 +143,8 @@ pub fn spawn(
             runtime.spawn(supervise("files-watch", move || {
                 crate::files::watch(loop_f.clone(), reach_rx.clone())
             }));
+            let vault = crate::autofill::vault::start(runtime.handle(), to_loop.clone());
+            to_loop.post(move |state| state.isle.autofill.vault = Some(vault));
             use crate::services::start;
             start(&runtime, &to_loop, "login", crate::services::login::watch, State::login_changed);
             let (may_sleep, may_sleep_rx) = tokio::sync::watch::channel(false);

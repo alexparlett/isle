@@ -1164,6 +1164,13 @@
   unchanged and a committed fill reaches GTK, Qt and Electron fields; GTK
   4 loses dead keys under Isle either way. Electron gives no caret
   rectangle, and AT-SPI extents only with `--force-renderer-accessibility`,
-  which costs up to 250 MB and 0.75 s key stalls on a large page. Next:
-  the user's choice for an Electron field's place, and the host's
-  `pass-cli` probes with the user signed in.
+  which costs up to 250 MB and 0.75 s key stalls on a large page. The
+  user chose the click that focused an Electron field as its place
+  (choice 9a amended); Tab-reached Electron fields are ⌘\'s. Next: 20c.2's
+  board, and the host's `pass-cli` probes with the user signed in.
+- 2026-12-17: 20c.2's board drawn (`p20c/board-1.html`, also a private
+  Artifact, "Passwords and AutoFill"): the icon and its list in six
+  states, where it goes (field, click, caret), ⌘\'s Spotlight and `*`,
+  the refused character, Settings › General › Passwords in four source
+  states, Keychain's Proton Pass locked, unlocking and its items. Nine
+  recommendations. Next: the user's lgtm or changes; 20c.3 waits on it.

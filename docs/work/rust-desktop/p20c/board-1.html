@@ -1,0 +1,300 @@
+<title>Passwords and AutoFill</title>
+<meta name="claude:search" content="A design board for a desktop's password AutoFill: an icon with a count inside a sign-in field's trailing edge and the list of saved logins under it, the place used when an app doesn't say where its field is, a keyboard shortcut that opens a password search and types the choice, the Passwords settings pane with the keyring and Proton Pass as sources, and the Keychain app's Proton Pass source locked and unlocked.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=Inter:opsz,wght@14..32,400..700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../p1/harness/harness.css">
+<link rel="stylesheet" href="../p1/system/components.css">
+<style>
+  .hb-qs { max-width: 90ch; }
+  .hb-qs h2 { font-size: 15px; margin: 16px 0 6px; }
+  .hb-qs p, .hb-qs li { color: var(--hb-fg-2); line-height: 1.5; }
+  .hb-qs b { color: var(--hb-fg); }
+  .hb-qs ol { padding-left: 20px; margin: 0; }
+  .hb-qs li + li { margin-top: 6px; }
+</style>
+<script src="../p1/system/phosphor.js"></script>
+<script src="../p1/harness/harness.js"></script>
+<script src="../p1/surfaces/scene.js"></script>
+<script>
+(function () {
+  // P20c's board: the AutoFill icon and its list, the places it takes, ⌘\'s Spotlight, Settings › Passwords, Keychain's Proton Pass.
+  const S = Scene, { h } = Isle, { W, CX, el, sp, box, row, col, grow, ic, appIcon } = S;
+  const add = (n, ...k) => (n.append(...k.flat(9).filter((x) => x != null && x !== false)), n);
+  const px = (n) => n + "px";
+  const glassAbs = (x, y, w, hh, style, ...kids) => box("s-glass", x, y, w, hh, Object.assign({ borderRadius: "var(--radius-panel)", color: "var(--colour-text)" }, style || {}), ...kids);
+
+  const harbour = (n) => appIcon(n || 32, "#3fc1b0", "#1d7f86", "chat-circle");
+  const site = (letter, a, b, n) => h("span", { style: { width: px(n || 28), height: px(n || 28), borderRadius: px(Math.round((n || 28) * 0.24)), background: "linear-gradient(180deg," + a + "," + b + ")", color: "#fff", display: "grid", placeItems: "center", fontWeight: 600, fontSize: px(Math.round((n || 28) * 0.46)), flex: "none" } }, letter);
+  const passIc = (n) => appIcon(n || 28, "#a77cf2", "#6d3fd0", "shield");
+  const ringIc = (n) => appIcon(n || 28, "#8a8d93", "#55585e", "key");
+  const sideItem = (g, t, sel, tile, trail) => el("s-side-item" + (sel ? " sel" : ""), {}, tile ? h("span", { class: "s-pane-ic", style: { background: tile } }, ic(g, 13, true)) : ic(g, 16, false, { color: "var(--colour-accent-text)" }), sp("", t, { flex: 1 }), trail || null);
+  const sideHead = (t) => el("s-side-head", {}, t);
+  const search = (w, t) => el("s-field search", { width: px(w || 180) }, ic("magnifying-glass", 14), sp("ph", t || "Search"));
+
+  // ---- The entries ---------------------------------------------------------------
+  const E = {
+    harbourWork: { title: "Harbour", user: "alex@studio.example", src: "Proton Pass", icon: () => site("H", "#3fc1b0", "#1d7f86") },
+    harbourOld: { title: "Harbour (old)", user: "alex.p", src: "Login keyring", icon: () => site("H", "#3fc1b0", "#1d7f86") },
+  };
+
+  // ---- The sign-in window -------------------------------------------------------
+  // A fictional chat app's sign-in at actual size; its fields are 400 points wide.
+  const WX = 1440, WY = 300, WW = 560, WH = 560;
+  const FX = WX + 80, FW = 400, FH = 36, EY = WY + 250, PY = WY + 318;
+  const CROP = [WX - 340, WY - 120, 1240, 860];
+
+  function signIn(s, o) {
+    o = o || {};
+    const win = box("s-window", WX, WY, WW, WH);
+    win.append(el("", { position: "absolute", left: "var(--space-l)", top: "20px" }, S.lights()),
+      col({ position: "absolute", left: 0, right: 0, top: "72px", alignItems: "center", gap: "var(--space-s)" }, harbour(64), sp("s-title-2", "Sign in to Harbour"), sp("s-callout s-2", "Use your Harbour account.")),
+      sp("s-callout", "Email", { position: "absolute", left: px(80), top: px(EY - WY - 22) }),
+      sp("s-callout", "Password", { position: "absolute", left: px(80), top: px(PY - WY - 22) }),
+      sp("s-btn primary large", "Sign In", { position: "absolute", left: px(80), top: px(PY - WY + 64), width: px(FW) }),
+      sp("s-callout", "Forgot your password?", { position: "absolute", left: 0, right: 0, top: px(PY - WY + 124), textAlign: "center", color: "var(--colour-accent-text)" }));
+    s.append(win);
+    field(s, FX, EY, o.email || "", o.focus === "email", o.emailIcon);
+    field(s, FX, PY, o.password || "", o.focus === "password", o.passwordIcon, true);
+    return win;
+  }
+
+  // A text field; `icon` is the AutoFill icon inside its trailing edge: { count } or {} for no match.
+  function field(s, x, y, text, focus, icon, secret) {
+    const f = box("s-field" + (focus ? " is-focus" : ""), x, y, FW, FH, { height: px(FH), paddingRight: icon ? "40px" : "8px" });
+    add(f, text ? sp("", secret ? "•".repeat(text.length) : text) : null,
+      focus ? h("span", { style: { width: "1.5px", height: "18px", background: "var(--colour-text)", marginLeft: text ? "-4px" : 0 } }) : null);
+    s.append(f);
+    if (icon) s.append(fillIcon(x + FW - 34, y + (FH - 26) / 2, icon));
+  }
+
+  // The AutoFill icon: a key on a soft plate, the count of matching entries on its corner.
+  function fillIcon(x, y, o) {
+    const b = box("", x, y, 28, 26, { borderRadius: "7px", background: o.open ? "var(--colour-fill-strong)" : "var(--colour-fill)", display: "grid", placeItems: "center", zIndex: 6 },
+      ic("key", 15, true, { color: "var(--colour-accent-text)" }));
+    if (o.count) b.append(h("span", { style: { position: "absolute", right: "-6px", top: "-6px", minWidth: "16px", height: "16px", padding: "0 4px", boxSizing: "border-box", borderRadius: "8px", background: "var(--colour-accent)", color: "var(--colour-on-accent)", fontSize: "11px", fontWeight: 600, lineHeight: "16px", textAlign: "center", fontVariantNumeric: "tabular-nums" } }, String(o.count)));
+    return b;
+  }
+
+  // The list under a field: "Fill with…", the entries, a ⋯ menu; or the no-match form.
+  function fillList(s, x, y, o) {
+    const L = glassAbs(x, y, o.w || FW, null, { padding: "var(--space-xs)", background: "var(--material-solid)", backdropFilter: "none", boxShadow: "var(--shadow-menu)", zIndex: 5 });
+    add(L, row({ height: "var(--size-row)", padding: o.corner ? "0 30px 0 var(--space-s)" : "0 var(--space-xs) 0 var(--space-s)" }, sp("s-sub s-2", o.none ? "AutoFill" : "Fill with…", { fontWeight: 600 }), grow(),
+      el("", { width: "24px", height: "22px", borderRadius: "6px", display: "grid", placeItems: "center", background: o.more ? "var(--colour-fill-strong)" : "transparent" }, ic("dots-three", 16))));
+    if (o.none) {
+      add(L, row({ height: "var(--size-row-large)", padding: "0 var(--space-s)", gap: "var(--space-s)" }, sp("s-2", "No passwords for " + o.app)),
+        h("hr", { style: { border: 0, borderTop: "1px solid var(--colour-hairline)", margin: "2px var(--space-s)" } }),
+        row({ height: "var(--size-row)", padding: "0 var(--space-s)" }, sp("", "Passwords…")));
+    } else {
+      o.entries.forEach((e, i) => add(L, row({ height: "44px", padding: "0 var(--space-s)", gap: "var(--space-s)", borderRadius: "var(--radius-row)", background: i === (o.sel ?? 0) ? "var(--colour-accent)" : "transparent", color: i === (o.sel ?? 0) ? "var(--colour-on-accent)" : "var(--colour-text)" },
+        e.icon(), col({ gap: "0", flex: 1, minWidth: 0 }, sp("", e.title, { fontWeight: 500 }), sp("s-sub", e.user, { color: i === (o.sel ?? 0) ? "var(--colour-on-accent)" : "var(--colour-text-2)" })),
+        e.tag ? sp("s-sub", e.tag, { padding: "1px 6px", borderRadius: "6px", background: i === (o.sel ?? 0) ? "rgba(255,255,255,0.22)" : "var(--colour-fill-strong)" }) : null,
+        sp("s-sub", e.src, { color: i === (o.sel ?? 0) ? "var(--colour-on-accent)" : "var(--colour-text-3)" }))));
+    }
+    s.append(L);
+    if (o.more) { const m = S.menu(x + (o.w || FW) - 196, y + 32, ["Passwords…", "—", "Don't Offer in " + o.app]); m.style.zIndex = 7; s.append(m); }
+    return L;
+  }
+
+  // The pointer, drawn where the click that focused a field landed.
+  function pointer(s, x, y) {
+    const p = box("", x, y, 18, 24, { zIndex: 8 });
+    p.innerHTML = '<svg width="18" height="24" viewBox="0 0 18 24" aria-hidden="true"><path d="M1.5 1.5 L1.5 19.5 L6 15.2 L9 22 L12.2 20.6 L9.3 14 L15.5 14 Z" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+    s.append(p);
+  }
+
+  const both = [E.harbourWork, E.harbourOld];
+  const scene = (id, name, note, draw, crop) => ({ id, name, note, crop: crop || CROP, render(s) { draw(s); } });
+
+  // ---- Spotlight's * scope ------------------------------------------------------
+  const SPX = CX - 360, SPY = 320;
+  function spotField(s, o) {
+    const f = glassAbs(SPX, SPY, 720, 48, { display: "flex", alignItems: "center", padding: "0 var(--space-s) 0 var(--space-l)", gap: "var(--space-s)" });
+    add(f, sp("", "Passwords", { height: "24px", lineHeight: "24px", padding: "0 var(--space-s)", borderRadius: "12px", background: "var(--colour-fill-strong)", fontWeight: 500 }),
+      sp(o.query ? "" : "s-2", o.query || "Search passwords", { fontSize: "var(--type-style-title-2-size)", flex: 1 }));
+    s.append(f);
+  }
+  function spotResults(s, rows, foot) {
+    const p = glassAbs(SPX, SPY + 56, 720, null, { padding: "var(--space-s)" });
+    for (const r of rows) {
+      if (typeof r === "string") { add(p, el("", { height: "var(--size-row)", display: "flex", alignItems: "flex-end", padding: "0 var(--space-m) 2px" }, sp("s-sub s-2", r, { fontWeight: 600 }))); continue; }
+      add(p, el("", { height: "var(--size-row-large)", display: "flex", alignItems: "center", gap: "var(--space-m)", padding: "0 var(--space-m)", borderRadius: "var(--radius-card)", background: r.sel ? "var(--colour-accent)" : "transparent", color: r.sel ? "var(--colour-on-accent)" : "var(--colour-text)" },
+        r.icon, col({ gap: "0", flex: 1, minWidth: 0 }, sp("", r.title), r.sub ? sp("s-sub", r.sub, { color: r.sel ? "var(--colour-on-accent)" : "var(--colour-text-2)" }) : null), r.key ? sp("s-callout", r.key, { color: r.sel ? "var(--colour-on-accent)" : "var(--colour-text-2)" }) : null));
+    }
+    if (foot) add(p, el("", { borderTop: "1px solid var(--colour-hairline)", margin: "var(--space-xs) var(--space-s) 0", padding: "var(--space-s) var(--space-xs) var(--space-xs)", display: "flex", gap: "var(--space-l)" }, ...foot.map(([k, t]) => row({ gap: "6px" }, sp("s-callout", k, { fontWeight: 600 }), sp("s-callout s-2", t)))));
+    s.append(p);
+  }
+  const SPCROP = [SPX - 340, SPY - 100, 1400, 720];
+  const behind = (s) => { const w = signIn(s, { focus: "email" }); w.style.opacity = 0.9; };
+
+  // A banner from Passwords, as the shell's notifications draw one.
+  function banner(s, title, text) {
+    const BX = W - 16 - 360, BY = 48;
+    const c = box("s-glass", BX, BY, 360, null, { borderRadius: "var(--radius-panel)", padding: "var(--space-m)", display: "flex", gap: "var(--space-m)", color: "var(--colour-text)" });
+    add(c, appIcon(32, "#8a8d93", "#55585e", "key"), col({ gap: "0", flex: 1, minWidth: 0 },
+      row({ height: "16px" }, sp("s-sub s-2", "Passwords", { fontWeight: 600 }), grow(), sp("s-sub s-2", "now")),
+      sp("s-headline", title), sp("", text)));
+    s.append(c);
+  }
+
+  // ---- Settings › General › Passwords -------------------------------------------
+  const SX = 1170, SY = 220, SW = 1100, SH = 900;
+  const PANE_LIST = [["wifi-high", "var(--pane-blue)", "Wi-Fi"], ["bluetooth", "var(--pane-blue)", "Bluetooth"], ["globe", "var(--pane-blue)", "Network"], null, ["gear", "var(--pane-grey)", "General", true], ["person-arms-spread", "var(--pane-blue)", "Accessibility"], ["circle-half", "var(--pane-graphite)", "Appearance"], ["squares-four", "var(--pane-purple)", "Control Centre"], ["app-window", "var(--pane-graphite)", "Desktop"], ["monitor", "var(--pane-blue)", "Displays"], ["magnifying-glass", "var(--pane-grey)", "Spotlight"]];
+  function settingsWin(s, pass) {
+    const win = box("s-window", SX, SY, SW, SH);
+    const side = el("s-sidebar", { position: "absolute", left: 0, top: 0, bottom: 0, width: "var(--size-sidebar)", background: "var(--colour-sidebar)", paddingTop: 0 },
+      el("", { height: "var(--size-toolbar)", display: "flex", alignItems: "center", padding: "0 var(--space-s)" }, S.lights()),
+      el("", { padding: "0 var(--space-s) var(--space-s)" }, search(null, "Search")),
+      ...PANE_LIST.map((p) => p ? sideItem(p[0], p[2], p[3], p[1]) : el("", { height: "var(--space-s)" })));
+    const appRow = (icon, name) => el("r", {}, icon, sp("", name, { flex: 1 }));
+    const srcRow = (icon, name, state, ...btns) => el("r", { minHeight: "60px" }, icon, col({ gap: "0", flex: 1 }, sp("", name, { fontWeight: 500 }), sp("s-callout s-2", state)), ...btns.map((b) => sp("s-btn small", b)));
+    const PP = {
+      in: ["Signed in · 3 vaults, 418 items", "Lock", "Sign Out…"],
+      locked: ["Locked. Its items stay listed by title.", "Unlock…"],
+      out: ["Signed out.", "Sign In…"],
+      absent: ["Install Proton Pass's command-line tool to use it here."],
+    }[pass];
+    const content = col({ position: "absolute", left: "var(--size-sidebar)", right: 0, top: "var(--size-toolbar)", bottom: 0, overflow: "hidden", padding: "var(--space-xl) 0", alignItems: "center", gap: "var(--space-s)" },
+      el("", { width: "620px", display: "flex", flexDirection: "column", gap: "var(--space-s)" },
+        el("s-group", {}, el("r", {}, col({ gap: "0", flex: 1, padding: "var(--space-s) 0" }, sp("", "AutoFill Passwords"), sp("s-callout s-2", "Offers your passwords under a sign-in field in any app but a browser.")), h("span", { class: "s-switch on" })),
+          el("r", {}, sp("", "Fill the front window", { flex: 1 }), sp("s-callout", "⌘\\", { padding: "2px 8px", borderRadius: "6px", background: "var(--colour-fill)", fontWeight: 600 }))),
+        sp("s-headline", "Don't offer in", { margin: "var(--space-m) 0 0 var(--space-s)" }),
+        el("s-group", {}, appRow(appIcon(22, "#7aa7ff", "#2f63d0", "globe"), "Chromium"), appRow(appIcon(22, "#ff9a3c", "#e6572c", "globe"), "Firefox"), appRow(appIcon(22, "#ff6b6b", "#c62e3a", "globe"), "Vivaldi"), appRow(appIcon(22, "#ff8a4c", "#d9481c", "globe"), "Brave"),
+          el("r", { minHeight: "var(--size-row)" }, row({ gap: "2px" }, sp("s-btn small icon", "", { width: "24px" }), sp("s-btn small icon", "", { width: "24px" })))),
+        sp("s-headline", "Sources", { margin: "var(--space-m) 0 0 var(--space-s)" }),
+        el("s-group", {}, srcRow(ringIc(28), "Login keyring", "Unlocked · 142 items", "Lock"), srcRow(passIc(28), "Proton Pass", ...PP)),
+        row({ marginTop: "var(--space-s)" }, grow(), sp("s-btn", "Open Keychain…"))));
+    // The + and − glyphs on the list's buttons.
+    const pm = content.querySelectorAll(".s-btn.icon");
+    pm[0].append(ic("plus", 12)); pm[1].append(ic("minus", 12));
+    win.append(side, el("s-toolbar", { position: "absolute", left: "var(--size-sidebar)", right: 0, top: 0, paddingLeft: "var(--space-l)" }, ic("caret-left", 20), ic("caret-right", 20, false, { color: "var(--colour-text-3)" }), sp("s-headline", "Passwords")), content);
+    s.append(win);
+  }
+  const SCROP = [SX - 200, SY - 60, SW + 400, SH + 120];
+
+  // ---- Keychain ---------------------------------------------------------------
+  const KX = 1170, KY = 260, KW = 1100, KH = 700;
+  function keychain(s, o) {
+    const win = box("s-window", KX, KY, KW, KH);
+    const lock = o.locked ? ic("lock-simple", 12, true, { color: "var(--colour-text-3)" }) : null;
+    const side = el("s-sidebar", { position: "absolute", left: 0, top: 0, bottom: 0, width: "220px", background: "var(--colour-sidebar)", paddingTop: 0 },
+      el("", { height: "var(--size-toolbar)", display: "flex", alignItems: "center", padding: "0 var(--space-s)" }, S.lights()),
+      sideItem("key", "All", false, "var(--pane-grey)"), sideItem("globe", "Logins", false, "var(--pane-blue)"), sideItem("wifi-high", "Wi-Fi", false, "var(--pane-blue)"), sideItem("terminal-window", "SSH keys", false, "var(--pane-graphite)"), sideItem("app-window", "Apps", false, "var(--pane-purple)"),
+      sideHead("Sources"), sideItem("key", "Login keyring", false, "var(--pane-grey)"), sideItem("shield", "Proton Pass", true, "#7c4fe0", lock));
+    const tb = el("s-toolbar", { position: "absolute", left: "220px", right: 0, top: 0, paddingLeft: "var(--space-l)" }, sp("s-headline", "Proton Pass"), sp("s-callout s-2", o.locked ? "Locked" : "418 items"), grow(), search(180));
+    const body = el("", { position: "absolute", left: "220px", right: 0, top: "var(--size-toolbar)", bottom: 0, overflow: "hidden" });
+    if (o.locked) {
+      add(body, col({ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center", gap: "var(--space-s)" },
+        el("", { width: "56px", height: "56px", borderRadius: "14px", background: "var(--colour-fill)", display: "grid", placeItems: "center" }, ic("lock-simple", 28, true, { color: "var(--colour-text-2)" })),
+        sp("s-title-2", "Proton Pass is locked"), sp("s-2", "Its items stay listed by title. Unlock it to see or copy a password.", { maxWidth: "360px", textAlign: "center" }),
+        sp("s-btn", "Unlock…", { marginTop: "var(--space-s)" })));
+    } else {
+      const groups = [["Personal", [["GitHub", "alexparlett", "#3a3d44", "#1b1c20", "G"], ["Harbour", "alex@studio.example", "#3fc1b0", "#1d7f86", "H"], ["Proton", "alex", "#a77cf2", "#6d3fd0", "P"], ["Steam", "alexp", "#2a4a7a", "#14243e", "S"]]], ["Work", [["Battle.net", "alex@studio.example", "#3aa0f0", "#1b6fc0", "B"], ["Slack", "alex@studio.example", "#e0457b", "#7a2152", "S"]]]];
+      const list = el("", { position: "absolute", left: 0, top: 0, bottom: 0, width: "300px", borderRight: "1px solid var(--colour-hairline)", padding: "var(--space-xs)", boxSizing: "border-box" });
+      for (const [g, items] of groups) {
+        add(list, el("", { height: "var(--size-row)", display: "flex", alignItems: "flex-end", padding: "0 var(--space-s) 2px" }, sp("s-sub s-2", g, { fontWeight: 600 })));
+        for (const [t, u, a, b, l] of items) {
+          const sel = t === "Harbour";
+          add(list, row({ height: "var(--size-row-large)", padding: "0 var(--space-s)", gap: "var(--space-s)", borderRadius: "var(--radius-row)", background: sel ? "var(--colour-accent)" : "transparent", color: sel ? "var(--colour-on-accent)" : "var(--colour-text)" },
+            site(l, a, b, 24), col({ gap: "0", minWidth: 0 }, sp("", t), sp("s-sub", u, { color: sel ? "var(--colour-on-accent)" : "var(--colour-text-2)" }))));
+        }
+      }
+      const detail = col({ position: "absolute", left: "300px", right: 0, top: 0, bottom: 0, padding: "var(--space-xl)", gap: "var(--space-l)" },
+        row({ gap: "var(--space-m)" }, site("H", "#3fc1b0", "#1d7f86", 48), col({ gap: "0" }, sp("s-title-2", "Harbour"), sp("s-callout s-2", "Proton Pass · Personal · read only"))),
+        el("s-group", {}, el("r", {}, sp("s-2", "User name", { width: "130px" }), sp("", "alex@studio.example")), el("r", {}, sp("s-2", "Password", { width: "130px" }), sp("", "••••••••••", { flex: 1 }), sp("s-btn small", "Show")), el("r", {}, sp("s-2", "Website", { width: "130px" }), sp("", "harbour.example"))),
+        el("s-group", {}, el("r", {}, sp("s-2", "AutoFill", { width: "130px" }), row({ gap: "var(--space-s)", flex: 1 }, harbour(20), sp("", "Used for Harbour")), sp("s-btn small", "Remove"))),
+        sp("s-callout s-2", "Edit this item in Proton Pass."));
+      add(body, list, detail);
+    }
+    win.append(side, tb, body);
+    if (o.sheet) {
+      const shade = el("", { position: "absolute", inset: 0, background: "rgba(0,0,0,0.12)", zIndex: 3, borderRadius: "var(--radius-window)" });
+      const sh = el("s-sheet", { position: "absolute", left: "50%", top: "var(--size-toolbar)", transform: "translateX(-50%)", width: "380px", boxSizing: "border-box", zIndex: 4, display: "flex", flexDirection: "column", gap: "var(--space-m)" },
+        row({ gap: "var(--space-m)" }, passIc(40), col({ gap: "0" }, sp("s-headline", "Unlock Proton Pass"), sp("s-callout s-2", "Enter your Proton Pass lock code."))),
+        el("s-field is-focus", {}, sp("", "••••••"), h("span", { style: { width: "1.5px", height: "16px", background: "var(--colour-text)" } })),
+        row({ gap: "var(--space-s)" }, grow(), sp("s-btn", "Cancel"), sp("s-btn primary", "Unlock")));
+      win.append(shade, sh);
+    }
+    s.append(win);
+  }
+  const KCROP = [KX - 200, KY - 60, KW + 400, KH + 120];
+
+  Isle.board({
+    title: "Passwords and AutoFill",
+    subtitle: "P20c: the AutoFill icon in a sign-in field and its list, where it goes when an app doesn't say where the field is, ⌘\\ through Spotlight, Settings › General › Passwords, and Keychain's Proton Pass source. A fictional chat app, Harbour, stands in for any app; sizes are actual.",
+    tokens: "../../../../data/tokens/tokens.kdl",
+    wallpaper: "frost",
+    selects: [
+      { id: "accent", label: "Accent", value: "blue", options: { blue: "Blue", purple: "Purple", pink: "Pink", red: "Red", orange: "Orange", yellow: "Yellow", green: "Green", graphite: "Graphite" },
+        apply(screen, a) { screen.style.setProperty("--colour-accent", "var(--accent-" + a + "-fill)"); screen.style.setProperty("--colour-on-accent", "var(--accent-" + a + "-on)"); screen.style.setProperty("--colour-accent-text", "var(--accent-" + a + "-text)"); } },
+    ],
+    surfaces: [
+      { id: "field", name: "In a field", sheet: "p20c-passwords.md", states: [
+        scene("open", "1 · A sign-in field takes focus",
+          "The email field took focus. AutoFill draws its icon inside the field's trailing edge, with the count of entries that match Harbour, and opens the list under the field: Fill with…, each entry's site, title, user name and source, and ⋯. Return or a click fills the field. Neither the icon nor the list takes focus, so typing still goes into the field.",
+          (s) => { signIn(s, { focus: "email", emailIcon: { count: 2, open: true } }); fillList(s, FX, EY + FH + 6, { entries: both, app: "Harbour" }); }),
+        scene("closed", "2 · Closed, the icon stays",
+          "A typed key or Escape closes the list and leaves the icon. A click on the icon opens the list again and a second click closes it. When focus leaves the field, the icon and list go too.",
+          (s) => signIn(s, { focus: "email", email: "al", emailIcon: { count: 2 } })),
+        scene("more", "3 · ⋯",
+          "⋯ holds Passwords…, which opens Keychain's search, where a chosen entry is remembered for this app, and Don't Offer in Harbour, which adds the app to Settings' list.",
+          (s) => { signIn(s, { focus: "email", emailIcon: { count: 2, open: true } }); fillList(s, FX, EY + FH + 6, { entries: both, app: "Harbour", more: true }); }),
+        scene("then", "4 · The password after the email",
+          "After the email is filled from an entry, a password field focused in the same window within half a minute offers that entry first, marked Just used.",
+          (s) => { signIn(s, { focus: "password", email: "alex@studio.example", passwordIcon: { count: 2, open: true } }); fillList(s, FX, PY + FH + 6, { entries: [Object.assign({ tag: "Just used" }, E.harbourWork), E.harbourOld], app: "Harbour" }); }),
+        scene("none", "5 · No match",
+          "No entry's website matches the app. The icon shows with no count and the list starts closed.",
+          (s) => signIn(s, { focus: "password", passwordIcon: {} })),
+        scene("none-open", "6 · No match, opened",
+          "A click on the icon opens the list: No passwords for Harbour and Passwords…, where one can be chosen and remembered for the app.",
+          (s) => { signIn(s, { focus: "password", passwordIcon: { open: true } }); fillList(s, FX, PY + FH + 6, { none: true, app: "Harbour", w: 280 }); }),
+      ] },
+      { id: "place", name: "Where it goes", sheet: "p20c-passwords.md", states: [
+        scene("extents", "1 · The field is known",
+          "GTK and Qt apps report the focused field's bounds through accessibility, so the icon goes inside the field and the list hangs from its bottom edge, as in In a field.",
+          (s) => { signIn(s, { focus: "password", passwordIcon: { count: 2, open: true } }); fillList(s, FX, PY + FH + 6, { entries: both, app: "Harbour" }); }),
+        scene("click", "2 · An Electron app: at the click",
+          "Electron apps report neither the field nor the caret (20c.1). The list hangs just under the point where the click that focused the field landed, its leading edge at the pointer, and the icon sits on the list's top trailing corner, which toggles it as before. A field reached by Tab, with no click, gets no icon; ⌘\\ fills it.",
+          (s) => { signIn(s, { focus: "password" }); const cx = FX + 150, cy = PY + 18; pointer(s, cx - 2, cy - 2); fillList(s, cx - 12, cy + 24, { entries: both, app: "Harbour", w: 360, corner: true }); s.append(fillIcon(cx - 12 + 360 - 22, cy + 24 - 13, { count: 2, open: true })); }),
+        scene("caret", "3 · The caret is known",
+          "An app that reports the caret but not its field: the list hangs under the caret and the icon sits on its top trailing corner, as at the click.",
+          (s) => { signIn(s, { focus: "password", password: "" }); const cx = FX + 9, cy = PY + 27; fillList(s, cx - 12, cy + 8, { entries: both, app: "Harbour", w: 360, corner: true }); s.append(fillIcon(cx - 12 + 360 - 22, cy + 8 - 13, { count: 2, open: true })); }),
+      ] },
+      { id: "shortcut", name: "⌘\\", sheet: "p20c-passwords.md", states: [
+        { id: "fill", name: "1 · ⌘\\ in any window", crop: SPCROP, note: "⌘\\ opens Spotlight's Passwords scope with the front app's matches first. Return closes Spotlight and types the user name, Tab and the password into the window that was in front, through Isle's keyboard, so a Wine or X11 window takes it as typed. ⌥Return types the password alone.",
+          render(s) { behind(s); spotField(s, {}); spotResults(s, ["For Harbour", { icon: site("H", "#3fc1b0", "#1d7f86", 32), title: "Harbour", sub: "alex@studio.example · Proton Pass", sel: true, key: "↩" }, { icon: site("H", "#3fc1b0", "#1d7f86", 32), title: "Harbour (old)", sub: "alex.p · Login keyring" }, "Login keyring", { icon: site("G", "#3a3d44", "#1b1c20", 32), title: "github.com", sub: "alexparlett" }, { icon: appIcon(32, "#5fb4ff", "#2f7cf6", "wifi-high"), title: "Home", sub: "Wi-Fi" }, "Proton Pass", { icon: site("B", "#3aa0f0", "#1b6fc0", 32), title: "Battle.net", sub: "alex@studio.example · Work" }], [["↩", "User name and password"], ["⌥↩", "Password only"]]); } },
+        { id: "copy", name: "2 · * in Spotlight", crop: SPCROP, note: "Typed as * from Spotlight, the same scope copies instead: Return the password, ⇧Return the user name, ⌃Return the one-time code, each fetched for that key and withheld from clipboard history. Keyring rows come first; Proton Pass's join below without moving the selection. A locked source is one row that opens Keychain on it.",
+          render(s) { spotField(s, { query: "git" }); spotResults(s, ["Login keyring", { icon: site("G", "#3a3d44", "#1b1c20", 32), title: "github.com", sub: "alexparlett", sel: true, key: "↩" }, { icon: site("G", "#fc6d26", "#c2410c", 32), title: "gitlab.com", sub: "alexp" }, "Proton Pass", { icon: passIc(32), title: "Proton Pass is locked", sub: "Unlock it in Keychain" }], [["↩", "Copy password"], ["⇧↩", "Copy user name"], ["⌃↩", "Copy code"]]); } },
+        { id: "refused", name: "3 · A character the layout can't type", crop: [W - 1400, 0, 1400, 900], note: "A password holding a character the keyboard layout has no key for is refused whole: nothing is typed, and a banner says why.",
+          render(s) { signIn(s, { focus: "email" }); banner(s, "Nothing was typed", "This password has a character your keyboard layout cannot type."); } },
+      ] },
+      { id: "settings", name: "Settings", sheet: "p20c-passwords.md", states: [
+        { id: "in", name: "1 · Signed in", crop: SCROP, note: "General › Passwords: AutoFill Passwords and its shortcut, the apps it stays out of (the browsers by default), then the sources, each with its state and its actions, and Open Keychain.", render(s) { settingsWin(s, "in"); } },
+        { id: "locked", name: "2 · Proton Pass locked", crop: SCROP, note: "Locked: Unlock… asks for the lock code in a sheet, as Keychain does.", render(s) { settingsWin(s, "locked"); } },
+        { id: "out", name: "3 · Signed out", crop: SCROP, note: "Signed out: Sign In… runs pass-cli login in your terminal, since Proton's sign-in is its own command-line flow.", render(s) { settingsWin(s, "out"); } },
+        { id: "absent", name: "4 · Not installed", crop: SCROP, note: "pass-cli isn't installed: the row says so and offers nothing else.", render(s) { settingsWin(s, "absent"); } },
+      ] },
+      { id: "keychain", name: "Keychain", sheet: "p20c-passwords.md", states: [
+        { id: "locked", name: "1 · Proton Pass locked", crop: KCROP, note: "Proton Pass is a source in the sidebar, with a lock while locked. Its state and Unlock fill the content.", render(s) { keychain(s, { locked: true }); } },
+        { id: "unlock", name: "2 · Unlock", crop: KCROP, note: "Unlock… asks for Proton Pass's lock code in a sheet; it goes to pass-cli on its standard input and nowhere else.", render(s) { keychain(s, { locked: true, sheet: true }); } },
+        { id: "items", name: "3 · Its items", crop: KCROP, note: "Unlocked: its items grouped by vault, read only. An entry AutoFill was told to use for an app says Used for that app, with Remove.", render(s) { keychain(s, {}); } },
+      ] },
+    ],
+  });
+})();
+</script>
+<section class="hb hb-qs" aria-label="Passwords and AutoFill">
+  <h2>How it works</h2>
+  <p>When a password or email field takes focus in an app that isn't a browser, Isle puts a key icon inside the field with the number of saved logins that fit the app, and opens the list under it. Pick one and Isle fills the field. Typing or Escape closes the list; the icon stays and opens it again. <b>⌘\</b> works in any window, games under Wine included: it opens a password search and types your pick. Proton Pass joins the login keyring in Keychain, in Spotlight's <b>*</b> search and in Settings › General › Passwords.</p>
+  <h2>For you to answer</h2>
+  <p>Reply lgtm or name changes. Recommended:</p>
+  <ol>
+    <li><b>The icon is a key on a soft plate</b>, with the count in an accent badge on its corner (In a field 1). With no match it has no badge.</li>
+    <li><b>The list is solid, so the form under it doesn't show through</b>, as wide as the field, with Fill with… and ⋯ on its first row, and each entry's source on its right (In a field 1, 3).</li>
+    <li><b>The entry just used for the email comes first on the password</b>, marked Just used (In a field 4).</li>
+    <li><b>With no match the list starts closed</b> and opens to No passwords for {app} and Passwords… (In a field 5, 6).</li>
+    <li><b>In an Electron app, the list hangs under the click</b> with the icon on its corner (Where it goes 2), as you chose after 20c.1. The same form serves an app that gives only its caret (Where it goes 3).</li>
+    <li><b>⌘\ opens Spotlight's Passwords scope</b> with the front app's matches under For {app}, and a footer naming Return and ⌥Return (⌘\ 1). Opened by <b>*</b>, the footer names the copy keys (⌘\ 2).</li>
+    <li><b>A character the layout can't type</b> refuses the whole password, in a banner from Passwords (⌘\ 3).</li>
+    <li><b>Settings › General › Passwords</b> holds AutoFill, the shortcut, Don't offer in and Sources, each source with its state and actions (Settings 1–4).</li>
+    <li><b>Keychain's Proton Pass is read only</b>, grouped by vault, with Unlock as a sheet and Used for {app} on an entry (Keychain 1–3).</li>
+  </ol>
+</section>

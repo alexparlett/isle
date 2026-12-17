@@ -121,6 +121,12 @@ slows typing in a field or takes focus from it.
    are unknown, so the list hangs under the caret with the icon at its top
    trailing corner, toggling it the same way. 20c.1 measures which
    toolkits give extents and what turning accessibility on costs.
+   *Amended 2026-12-17 after 20c.1 (Findings 7–9):* Electron and
+   Chromium give neither extents nor a caret, and accessibility is not
+   turned on for them. In an Electron app the list hangs under the point
+   where the click that focused the field landed, the icon at its top
+   trailing corner, toggling it the same way. A field reached with no
+   click, by Tab, shows no icon; ⌘\ fills it.
 10. **A fill is committed through `text-input-v3`,** never the clipboard:
     a password field takes the password, an email field the user name. A
     password field focused in the same window within half a minute of an
@@ -357,4 +363,5 @@ signing in.
    same with no AT-SPI client listening.
 9. **Choice 9a has no place for an Electron field.** Without the flag
    Electron gives neither extents nor a caret, and the flag costs
-   finding 8. Brought back to the user before 20c.2.
+   finding 8. The user chose the click that focused the field as its
+   place (choice 9a amended); a field reached by Tab is filled by ⌘\.

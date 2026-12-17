@@ -50,7 +50,7 @@
 //! `drag-on-press` (the next press starts a drag of text with a magenta icon; drags print
 //! `dnd enter`, `dnd drop`, and to the source `dnd finished` or `dnd cancelled`),
 //! `text-field password|email|normal` (a text-input-v3 field, enabled with that purpose on each
-//! `enter`, printing `text-input enter`), `text-field-switch password|normal` (the enabled
+//! `enter`, printing `text-input enter`, and disabled on `leave`, printing `text-input leave`), `text-field-switch password|normal` (the enabled
 //! field's purpose changed by a commit with no enable, as Qt's focus moving between fields
 //! sends it, printing `text-input switched`; a committed string prints `text-input commit
 //! <text>`), `quit`. A
@@ -1350,6 +1350,14 @@ impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for Client {
             field.set_content_type(hint, *purpose);
             field.commit();
             say(0, "text-input enter".into());
+        }
+        // A field disables on leave, as GTK and Electron do.
+        if let zwp_text_input_v3::Event::Leave { .. } = event
+            && state.text_field.is_some()
+        {
+            field.disable();
+            field.commit();
+            say(0, "text-input leave".into());
         }
     }
 }

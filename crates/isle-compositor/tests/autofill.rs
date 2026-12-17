@@ -181,3 +181,97 @@ async fn a_browser_and_a_plain_field_get_nothing() {
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     assert!(autofill(&isle).await["open"].is_null(), "a plain field is not a sign-in's");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn focus_leaving_the_field_takes_the_icon_and_list_with_it() {
+    let (mut isle, client, _secrets, _polkit) = setup("autofill-leave", APP, "password").await;
+    until(&isle, |s| s["shown"] == true).await;
+    let other = isle.wait_for_window("isle.test.Other").await;
+    assert!(isle.windows_proxy().await.focus(other.id).await.unwrap());
+    client.wait_for("text-input leave").await;
+    until(&isle, |s| s["shown"] == false && s["open"].is_null()).await;
+}
+
+/// Choice 18's bars on a release build:
+/// `cargo test --release -p isle-compositor --features test-hooks --test autofill -- --ignored bars --nocapture`.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn bars() {
+    use std::time::{Duration, Instant};
+    let (mut isle, client, _secrets, _polkit) = setup("autofill-bars", APP, "password").await;
+    until(&isle, |s| s["open"]["list_open"] == true).await;
+    let field = isle.wait_for_window(APP).await;
+    let other = isle.wait_for_window("isle.test.Other").await;
+    let windows = isle.windows_proxy().await;
+    let draws = || async {
+        isle_ipc::shell::ShellProxy::new(&isle.bus)
+            .await
+            .unwrap()
+            .list()
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|s| s.name == "autofill" && s.open)
+            .map_or(0, |s| s.draws)
+    };
+
+    // The list in memory: the click that focuses the field to the icon's first frame.
+    let mut shown = Vec::new();
+    for _ in 0..5 {
+        assert!(windows.focus(other.id).await.unwrap());
+        until(&isle, |s| s["shown"] == false).await;
+        let before = draws().await;
+        client.clear();
+        let sent = Instant::now();
+        click(&isle, ((field.x + 40) as f64, (field.y + 40) as f64)).await;
+        // Closed, the surface counts nothing; shown again, its count may start again.
+        assert_eq!(before, 0);
+        while draws().await == 0 {
+            if sent.elapsed() > Duration::from_secs(2) {
+                panic!(
+                    "never drawn: {} {:?} draws {}",
+                    autofill(&isle).await,
+                    client.lines_with("text-input"),
+                    draws().await
+                );
+            }
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        shown.push(sent.elapsed().as_secs_f64() * 1000.0);
+    }
+    println!("focus to the icon's frame, ms: {shown:.1?}");
+
+    // A keyring fill: Return to the field's commit.
+    until(&isle, |s| s["open"]["list_open"] == true).await;
+    client.clear();
+    let sent = Instant::now();
+    isle.chord(&[RETURN]).await;
+    client.wait_for("text-input commit fake-secret-discord").await;
+    let fill = sent.elapsed().as_secs_f64() * 1000.0;
+    println!("Return to the commit, ms: {fill:.1}");
+
+    // A key with text-input-v3 on, against one in a plain client.
+    async fn typed(isle: &Isle, client: &common::Client) -> Vec<f64> {
+        let mut out = Vec::new();
+        for _ in 0..20 {
+            client.clear();
+            let sent = Instant::now();
+            isle.chord(&[A]).await;
+            client.wait_for("key 30 pressed").await;
+            out.push(sent.elapsed().as_secs_f64() * 1000.0);
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        out.sort_by(f64::total_cmp);
+        out
+    }
+    let with_ime = typed(&isle, &client).await;
+    let plain = isle.client_with(&["--app-id", "isle.test.Plain", "--size", "300x200"]);
+    plain.wait_for("keyboard-enter").await;
+    let without = typed(&isle, &plain).await;
+    let p95 = |v: &[f64]| v[v.len() * 95 / 100];
+    println!("a key, ms, p95: text-input {:.1}, plain {:.1}", p95(&with_ime), p95(&without));
+
+    assert!(shown.iter().all(|&ms| ms < 50.0), "the icon on the next frame: {shown:?}");
+    assert!(fill < 500.0, "a fill in half a second: {fill}");
+    assert!(p95(&with_ime) < p95(&without) + 5.0, "no key waits on Isle");
+}

@@ -204,3 +204,75 @@ async fn a_password_the_layout_cannot_type_is_refused_whole() {
         "nothing is typed"
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cmd_backslash_types_into_an_x11_window() {
+    let mut isle = Isle::start("passwords-x11").await;
+    let _secrets = SecretService::start(&isle.bus_address(), keyring("fake-secret-discord"))
+        .await
+        .unwrap();
+    let polkit = Polkit::start(&isle.system_address()).await.unwrap();
+    polkit.answer(Answer::Allow);
+    let client = isle
+        .x11_client(&["--class", "isle.test.X11", "--colour", "ff0000"])
+        .await;
+    client.wait_for("focus-in").await;
+    fill(&isle).await;
+    client.clear();
+    isle.chord(&[RETURN]).await;
+    // X11 keycodes are evdev's plus 8: `alexp`, Tab, then the password's `f`.
+    client.wait_for(&format!("key {} pressed", TAB + 8)).await;
+    client.wait_for(&format!("key {} pressed", F + 8)).await;
+    let pressed = client.lines_with("pressed");
+    let tab = pressed
+        .iter()
+        .position(|l| *l == format!("key {} pressed", TAB + 8))
+        .unwrap();
+    assert!(
+        pressed[..tab]
+            .iter()
+            .any(|l| *l == format!("key {} pressed", P + 8)),
+        "{pressed:?}"
+    );
+}
+
+/// Files under `root` holding `needle`.
+fn files_holding(root: &std::path::Path, needle: &[u8]) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    let mut dirs = vec![root.to_owned()];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else if std::fs::read(&path)
+                .is_ok_and(|b| b.windows(needle.len()).any(|w| w == needle))
+            {
+                found.push(path);
+            }
+        }
+    }
+    found
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_canary_leaves_no_trace_after_a_fill_and_a_copy() {
+    const CANARY: &str = "canaryfillsecret";
+    let (isle, client, secrets, _polkit) = start("passwords-canary", APP, CANARY).await;
+    fill(&isle).await;
+    client.clear();
+    isle.chord(&[RETURN]).await;
+    client.wait_for(&format!("key {TAB} pressed")).await;
+    wait_until(|| async { secrets.fetched() == 1 }).await;
+
+    isle.chord(&[SUPER, SPACE]).await;
+    isle.chord(&[SHIFT, EIGHT]).await;
+    wait_until(|| async { lines(&isle).await.iter().any(|l| l == "Discord") }).await;
+    isle.chord(&[RETURN]).await;
+    pasted(&client, CANARY).await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+
+    assert!(!isle.log().contains(CANARY), "the canary is in the log");
+    let found = files_holding(&isle.dir, CANARY.as_bytes());
+    assert!(found.is_empty(), "the canary is in {found:?}");
+}

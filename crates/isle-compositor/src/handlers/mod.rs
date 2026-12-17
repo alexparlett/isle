@@ -63,6 +63,18 @@ impl SeatHandler for State {
         set_primary_focus(dh, seat, client);
         // The keyboard is still busy changing focus here.
         self.isle.loop_handle.insert_idle(|state| state.refresh_constraint());
+        // Focus leaving the field takes AutoFill with it, whether or not its app disables
+        // text-input.
+        let to = focused.and_then(|f| f.surface()).cloned();
+        if self
+            .isle
+            .autofill
+            .open
+            .as_ref()
+            .is_some_and(|open| Some(&open.surface) != to.as_ref())
+        {
+            self.isle.loop_handle.insert_idle(|state| state.autofill_close());
+        }
     }
 
     fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {

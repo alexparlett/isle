@@ -212,6 +212,10 @@ impl App for KeychainWindow {
         let mut generating = use_state(|| false);
         let mut key_error = use_state(|| None::<String>);
         let mut undo_trash = use_state(|| None::<Vec<isle_fs::trash::Trashed>>);
+        // Proton Pass's Unlock sheet, open with whether the last code was refused.
+        let mut proton_unlock = use_state(|| None::<bool>);
+        let proton_code = use_hook(isle_ui::FieldText::default);
+        let autofill_for = self.shared.autofill_for.borrow().clone();
         let shared = self.shared.clone();
 
         let (store, incoming) = use_hook(move || {
@@ -623,9 +627,18 @@ impl App for KeychainWindow {
             let jobs_detail = jobs.clone();
             let (app, store, reveal) = (app.clone(), store.clone(), reveal.clone());
             let item = item.clone();
+            let for_app = autofill_for.clone();
             EventHandler::new(move |act: detail::Act| {
                 let Some(item) = item.clone() else { return };
                 match act {
+                    detail::Act::StopUsingFor(app) => {
+                        store.ask(Ask::UseFor { id: item.id.clone(), app, on: false })
+                    }
+                    detail::Act::UseFor => {
+                        if let Some((app, _)) = &for_app {
+                            store.ask(Ask::UseFor { id: item.id.clone(), app: app.clone(), on: true });
+                        }
+                    }
                     detail::Act::Show => reveal(item.id.clone(), Then::Show),
                     detail::Act::Hide => shown.set(None),
                     detail::Act::CopySecret => reveal(item.id.clone(), Then::Copy),
@@ -776,7 +789,16 @@ impl App for KeychainWindow {
                     snapshot: &snap,
                     selected: &row,
                     active,
-                    on_select: EventHandler::new(move |next: Row| leave(Leave::Row(next))),
+                    on_select: EventHandler::new({
+                        let store = store.clone();
+                        move |next: Row| {
+                            // A sign-in in the terminal shows when Proton Pass is chosen again.
+                            if next == Row::Proton {
+                                store.ask(Ask::ProtonReload);
+                            }
+                            leave(Leave::Row(next))
+                        }
+                    }),
                     on_menu: EventHandler::new(move |(row, at): (Row, (f32, f32))| {
                         if let Row::Source(path) = row {
                             source_menu.set(Some((path, at)));
@@ -885,10 +907,114 @@ impl App for KeychainWindow {
                     item: item.as_ref(),
                     shown: shown_now.as_ref().map(|s| s.value.as_str()),
                     can_edit,
+                    autofill_for: autofill_for.as_ref().map(|(_, name)| name.clone()),
                     on_act: on_detail,
                 },
             ),
         };
+
+        // Proton Pass, locked or signed out, in place of its list and detail.
+        let proton_pane = match (&row, snap.proton) {
+            (Row::Proton, Some(state)) if state != isle_vault::State::Ready => {
+                let (title, words, button): (&str, &str, Option<(&str, EventHandler<()>)>) = match state {
+                    isle_vault::State::Locked if snap.proton_by_keyring => (
+                        "Proton Pass is locked",
+                        "Its key is in the login keyring, which is locked. Unlock the keyring to use it.",
+                        None,
+                    ),
+                    isle_vault::State::Locked => (
+                        "Proton Pass is locked",
+                        "Its items stay listed by title. Unlock it to see or copy a password.",
+                        Some(("Unlock…", EventHandler::new(move |_| proton_unlock.set(Some(false))))),
+                    ),
+                    _ => {
+                        let store = store.clone();
+                        (
+                            "Proton Pass is signed out",
+                            "Sign in with Proton Pass's command-line tool, in a terminal.",
+                            Some(("Sign In…", EventHandler::new(move |_| store.ask(Ask::ProtonSignIn)))),
+                        )
+                    }
+                };
+                Some(
+                    rect()
+                        .width(Size::flex(1.))
+                        .height(Size::fill())
+                        .background(colour(t.colour_window))
+                        .center()
+                        .spacing(t.space_s)
+                        .child(
+                            rect()
+                                .width(Size::px(56.))
+                                .height(Size::px(56.))
+                                .corner_radius(14.)
+                                .background(colour(t.colour_fill))
+                                .center()
+                                .child(isle_ui::Glyph::new("lock-simple-fill", 28., colour(t.colour_text_2))),
+                        )
+                        .child(text::line(&theme, text::Style::Title2, colour(t.colour_text), title))
+                        .child(
+                            rect().width(Size::px(360.)).child(
+                                label()
+                                    .width(Size::fill())
+                                    .text(words)
+                                    .font_size(t.type_style_body_size)
+                                    .color(colour(t.colour_text_2))
+                                    .text_align(TextAlign::Center),
+                            ),
+                        )
+                        .maybe_child(button.map(|(label_text, on)| {
+                            rect()
+                                .padding((t.space_s, 0., 0., 0.))
+                                .child(Button::new(label_text).on_press(move |_| on.call(())))
+                                .into_element()
+                        }))
+                        .into_element(),
+                )
+            }
+            _ => None,
+        };
+        let proton_shown = proton_pane.is_some();
+        let overlay_proton = (*proton_unlock.read()).map(|refused| {
+            let store = store.clone();
+            let code = proton_code.clone();
+            let submit = move || {
+                let entered = Zeroizing::new(code.borrow().as_str().to_owned());
+                *code.borrow_mut() = Default::default();
+                let (tx, rx) = oneshot::channel();
+                store.ask(Ask::ProtonUnlock(entered, tx));
+                spawn(async move {
+                    match rx.await {
+                        Ok(Ok(())) => proton_unlock.set(None),
+                        _ => proton_unlock.set(Some(true)),
+                    }
+                });
+            };
+            let on_submit = submit.clone();
+            let mut body = vec![
+                isle_ui::alert_text("Unlock Proton Pass", "Enter your Proton Pass lock code."),
+                isle_ui::Field::new(proton_code.clone(), "Lock code")
+                    .secret(true)
+                    .error(refused)
+                    .auto_focus(true)
+                    .on_submit(move |_| on_submit())
+                    .into_element(),
+            ];
+            if refused {
+                body.push(
+                    text::line(&theme, text::Style::Callout, colour(t.colour_danger_text), "That lock code isn't right.")
+                        .into_element(),
+                );
+            }
+            isle_ui::sheet(
+                t.size_form_narrow,
+                body,
+                vec![
+                    ("Cancel".into(), EventHandler::new(move |_| proton_unlock.set(None))),
+                    ("Unlock".into(), EventHandler::new(move |_| submit())),
+                ],
+            )
+        });
 
         // Sheets and alerts.
         let unlocked: Vec<model::Source> = {
@@ -1278,8 +1404,9 @@ impl App for KeychainWindow {
                     .horizontal()
                     .content(Content::flex())
                     .maybe_child(sidebar_view)
-                    .maybe_child((!over).then_some(list_pane))
-                    .maybe_child((!stacked || over).then(|| {
+                    .map(proton_pane, |el, pane| el.child(pane))
+                    .maybe_child((!over && !proton_shown).then_some(list_pane))
+                    .maybe_child(((!stacked || over) && !proton_shown).then(|| {
                         rect()
                             .width(Size::flex(1.))
                             .height(Size::fill())
@@ -1287,6 +1414,7 @@ impl App for KeychainWindow {
                             .into_element()
                     })),
             )
+            .maybe_child(overlay_proton)
             .maybe_child(overlay_item)
             .maybe_child(overlay_source)
             .maybe_child(overlay_more)

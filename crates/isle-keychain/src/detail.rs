@@ -26,6 +26,10 @@ pub enum Act {
     AddToAgent,
     RemoveFromAgent,
     Edit,
+    /// AutoFill no longer uses the item for this app, by its id.
+    StopUsingFor(String),
+    /// AutoFill uses the item for the app Keychain was opened for.
+    UseFor,
 }
 
 pub fn kind_name(kind: Kind) -> &'static str {
@@ -172,6 +176,8 @@ pub struct View<'a> {
     /// The item's secret, while shown.
     pub shown: Option<&'a str>,
     pub can_edit: bool,
+    /// The app Keychain was opened from AutoFill for, by its name.
+    pub autofill_for: Option<String>,
     pub on_act: EventHandler<Act>,
 }
 
@@ -333,6 +339,37 @@ pub fn view(theme: &Theme, v: View<'_>) -> Element {
                     .into_element(),
             );
         }
+        Detail::Proton { user, websites, vault, .. } => {
+            if let Some(u) = user.as_ref().filter(|u| !u.is_empty()) {
+                fields.push(field(
+                    theme,
+                    "User name",
+                    value(theme, u.clone()),
+                    vec![small("Copy", on.clone(), Act::CopyUser)],
+                    false,
+                ));
+            }
+            fields.push(secret_row("Password", true, None));
+            for site in websites.iter().filter(|w| !w.is_empty()) {
+                let url = if site.contains("://") { site.clone() } else { format!("https://{site}") };
+                let open = on.clone();
+                fields.push(field(
+                    theme,
+                    "Website",
+                    rect()
+                        .on_press(move |_| open.call(Act::OpenSite(url.clone())))
+                        .a11y_role(AccessibilityRole::Link)
+                        .child(text::line(theme, text::Style::Body, colour(t.colour_accent_text), site.clone()))
+                        .into_element(),
+                    Vec::new(),
+                    false,
+                ));
+            }
+            about.push(("Kind", kind_name(item.kind).into()));
+            about.push(("Source", item.source.clone()));
+            about.push(("Vault", vault.clone()));
+            foot = Some(text::line(theme, text::Style::Callout, colour(t.colour_text_2), "Edit this item in Proton Pass.").into_element());
+        }
         Detail::Ssh { key, in_agent } => {
             fields.push(field(
                 theme,
@@ -415,9 +452,39 @@ pub fn view(theme: &Theme, v: View<'_>) -> Element {
         }
     }
 
+    // AutoFill's apps for a login it can fill, and the app Keychain was opened for.
+    let mut autofill: Vec<Element> = item
+        .used_for
+        .iter()
+        .map(|(id, name)| {
+            field(
+                theme,
+                "AutoFill",
+                value(theme, format!("Used for {name}")),
+                vec![small("Remove", on.clone(), Act::StopUsingFor(id.clone()))],
+                false,
+            )
+        })
+        .collect();
+    if let Some(app) = &v.autofill_for
+        && item.kind == Kind::Login
+        && item.id.autofill().is_some()
+        && !item.used_for.iter().any(|(_, n)| n == app)
+    {
+        let use_for = on.clone();
+        autofill.push(field(
+            theme,
+            "AutoFill",
+            value(theme, format!("Not used for {app}")),
+            vec![Button::new(format!("Use for {app}")).kind(isle_ui::button::Kind::Default).on_press(move |_| use_for.call(Act::UseFor)).into_element()],
+            false,
+        ));
+    }
+
     // Wi-Fi and SSH keys are their own sources; the kind says it.
-    let subtitle = match item.kind {
-        Kind::WiFi | Kind::SshKey => kind_name(item.kind).to_owned(),
+    let subtitle = match (&item.detail, item.kind) {
+        (Detail::Proton { vault, .. }, _) => format!("{} · {vault} · read only", item.source),
+        (_, Kind::WiFi | Kind::SshKey) => kind_name(item.kind).to_owned(),
         _ => format!("{} · {}", kind_name(item.kind), item.source),
     };
     let edit = v.can_edit.then(|| {
@@ -470,6 +537,7 @@ pub fn view(theme: &Theme, v: View<'_>) -> Element {
                         .spacing(t.space_xl)
                         .child(header)
                         .child(isle_ui::form::group(None, fields))
+                        .maybe_child((!autofill.is_empty()).then(|| isle_ui::form::group(None, autofill)))
                         .maybe_child(well)
                         .child(isle_ui::form::group(None, about_rows))
                         .maybe_child(foot),

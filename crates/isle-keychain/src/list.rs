@@ -108,6 +108,8 @@ impl PartialEq for List {
 
 struct Rows {
     items: Rc<Vec<Item>>,
+    /// The vault heading each row that starts one, for Proton Pass's list.
+    heads: Rc<Vec<Option<String>>>,
     selected: Option<ItemId>,
     spans_sources: bool,
     active: bool,
@@ -128,6 +130,7 @@ fn row(item: VirtualItem, rows: &Rows) -> Element {
     let Some(it) = rows.items.get(item.index) else {
         return rect().into_element();
     };
+    let head = rows.heads.get(item.index).cloned().flatten();
     let selected = rows.selected.as_ref() == Some(&it.id);
     let (fill, ink, ink_2) = match (selected, rows.active) {
         (true, true) => (
@@ -147,12 +150,21 @@ fn row(item: VirtualItem, rows: &Rows) -> Element {
     let (on_press, on_menu) = (rows.on_act.clone(), rows.on_act.clone());
     rect()
         .width(Size::fill())
-        .height(Size::px(t.size_row_large))
         .padding((0., t.space_s))
+        .maybe_child(head.map(|h| {
+            rect()
+                .width(Size::fill())
+                .height(Size::px(t.size_row))
+                .padding((0., t.space_s))
+                .main_align(Alignment::End)
+                .a11y_role(AccessibilityRole::Heading)
+                .child(text::line(&theme, text::Style::Subheadline, colour(t.colour_text_2), h).font_weight(600))
+                .into_element()
+        }))
         .child(
             rect()
                 .width(Size::fill())
-                .height(Size::fill())
+                .height(Size::px(t.size_row_large))
                 .padding((0., t.space_s))
                 .horizontal()
                 .content(Content::flex())
@@ -311,7 +323,29 @@ impl Component for List {
                 .maybe_child(new_key)
                 .into_element()
         } else {
+            let heads: Vec<Option<String>> = if self.row == Row::Proton {
+                let mut last: Option<&str> = None;
+                self.items
+                    .iter()
+                    .map(|i| match &i.detail {
+                        Detail::Proton { vault, .. } if last != Some(vault.as_str()) => {
+                            last = Some(vault.as_str());
+                            Some(vault.clone())
+                        }
+                        _ => None,
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let heads = Rc::new(heads);
+            let sizes = heads.clone();
+            let (large, small) = (t.size_row_large, t.size_row);
+            let item_size = ItemSize::from(move |i: usize| {
+                large + if sizes.get(i).is_some_and(Option::is_some) { small } else { 0. }
+            });
             let rows = Rows {
+                heads,
                 items: self.items.clone(),
                 selected: self.selected.clone(),
                 spans_sources: self.spans_sources,
@@ -325,7 +359,7 @@ impl Component for List {
                 .child(
                     VirtualScrollView::new_with_data(rows, row)
                         .length(count)
-                        .item_size(t.size_row_large)
+                        .item_size(item_size)
                         .expanded(),
                 )
                 .into_element()

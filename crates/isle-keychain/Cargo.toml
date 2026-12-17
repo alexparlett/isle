@@ -21,6 +21,7 @@ isle-settings.workspace = true
 isle-state.workspace = true
 isle-tokens.workspace = true
 isle-ui.workspace = true
+isle-vault.workspace = true
 jiff.workspace = true
 serde.workspace = true
 ssh-key = "0.6.7"

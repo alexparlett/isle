@@ -15,6 +15,19 @@ pub enum ItemId {
     Wifi(String),
     /// An SSH key by its name in `~/.ssh`.
     Ssh(String),
+    /// A Proton Pass item by its share and item ids, `share/item`.
+    Proton(String),
+}
+
+impl ItemId {
+    /// The id AutoFill's state names the item by, for a login AutoFill can fill.
+    pub fn autofill(&self) -> Option<String> {
+        match self {
+            ItemId::Secret(path) => Some(format!("keyring:{path}")),
+            ItemId::Proton(key) => Some(format!("proton:{key}")),
+            _ => None,
+        }
+    }
 }
 
 /// What the detail shows beyond the title.
@@ -41,6 +54,13 @@ pub enum Detail {
         key: SshKey,
         in_agent: bool,
     },
+    /// A Proton Pass item, read only.
+    Proton {
+        user: Option<String>,
+        websites: Vec<String>,
+        vault: String,
+        totp: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -55,6 +75,8 @@ pub struct Item {
     /// The collection's path, for a Secret Service item.
     pub collection: Option<String>,
     pub detail: Detail,
+    /// The apps AutoFill was told to use it for: each app's id and name.
+    pub used_for: Vec<(String, String)>,
 }
 
 impl Item {
@@ -63,6 +85,7 @@ impl Item {
             Detail::Secret { user, .. } => user.as_deref().filter(|u| !u.is_empty()),
             Detail::Wifi { saved, .. } => saved.identity.as_deref(),
             Detail::Ssh { .. } => None,
+            Detail::Proton { user, .. } => user.as_deref().filter(|u| !u.is_empty()),
         }
     }
 
@@ -77,6 +100,7 @@ impl Item {
                 )
             }
             Detail::Ssh { .. } => false,
+            Detail::Proton { .. } => true,
         }
     }
 
@@ -105,6 +129,11 @@ impl Item {
         }
         if let Detail::Wifi { saved, .. } = &self.detail {
             out.push(saved.ssid.as_str());
+        }
+        if let Detail::Proton { user, websites, vault, .. } = &self.detail {
+            out.extend(user.as_deref());
+            out.extend(websites.iter().map(String::as_str));
+            out.push(vault.as_str());
         }
         out
     }
@@ -141,6 +170,10 @@ pub struct Snapshot {
     pub loaded: bool,
     /// The keyring offers gnome-keyring's change-password call.
     pub can_change_password: bool,
+    /// Proton Pass's state; `None` when its command-line tool isn't installed.
+    pub proton: Option<isle_vault::State>,
+    /// Proton Pass is locked because the login keyring is.
+    pub proton_by_keyring: bool,
 }
 
 /// A sidebar row.
@@ -153,6 +186,7 @@ pub enum Row {
     Apps,
     /// A collection by its path.
     Source(String),
+    Proton,
 }
 
 impl Default for Row {
@@ -186,6 +220,7 @@ impl Row {
                 .iter()
                 .find(|s| &s.path == path)
                 .map_or_else(|| "Keyring".into(), |s| s.label.clone()),
+            Row::Proton => "Proton Pass".into(),
         }
     }
 
@@ -198,6 +233,7 @@ impl Row {
             Row::SshKeys => ("terminal-window", "graphite"),
             Row::Apps => ("app-window", "purple"),
             Row::Source(_) => ("vault", "grey"),
+            Row::Proton => ("shield", "purple"),
         }
     }
 
@@ -205,6 +241,7 @@ impl Row {
         match self {
             Row::All => true,
             Row::Source(path) => item.collection.as_deref() == Some(path.as_str()),
+            Row::Proton => matches!(item.id, ItemId::Proton(_)),
             kind => kind.kind() == Some(item.kind),
         }
     }
@@ -212,12 +249,12 @@ impl Row {
     /// Whether the row's list takes items from the keyring, so a locked or missing keyring
     /// heads it.
     pub fn spans_keyring(&self) -> bool {
-        !matches!(self, Row::Wifi | Row::SshKeys)
+        !matches!(self, Row::Wifi | Row::SshKeys | Row::Proton)
     }
 
     /// Whether the list spans more than one source, so its rows name theirs.
     pub fn spans_sources(&self) -> bool {
-        !matches!(self, Row::Source(_) | Row::Wifi | Row::SshKeys)
+        !matches!(self, Row::Source(_) | Row::Wifi | Row::SshKeys | Row::Proton)
     }
 
     /// What New makes here: a login, an SSH key, or nothing.
@@ -277,8 +314,15 @@ pub fn listed<'a>(snapshot: &'a Snapshot, row: &Row, query: &str) -> Vec<&'a Ite
         .filter(|i| row.holds(i))
         .filter_map(|i| rank(i, &query).map(|r| (r, i)))
         .collect();
+    // Proton Pass lists by vault.
+    let vault = |i: &Item| match (&i.detail, row) {
+        (Detail::Proton { vault, .. }, Row::Proton) => vault.to_lowercase(),
+        _ => String::new(),
+    };
     out.sort_by(|(ra, a), (rb, b)| {
-        ra.cmp(rb)
+        vault(a)
+            .cmp(&vault(b))
+            .then_with(|| ra.cmp(rb))
             .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
             .then_with(|| a.id.cmp(&b.id))
     });
@@ -321,6 +365,7 @@ mod tests {
                 modified: 0,
                 attributes: HashMap::new(),
             },
+            used_for: Vec::new(),
         }
     }
 

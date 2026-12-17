@@ -9,6 +9,7 @@ pub mod greetd;
 pub mod logind;
 pub mod mpris;
 pub mod network;
+pub mod pass_cli;
 pub mod polkit;
 pub mod secrets;
 pub mod systemd;

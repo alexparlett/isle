@@ -98,6 +98,18 @@ pub enum Ask {
         passphrase: Zeroizing<String>,
         reply: Reply<String>,
     },
+    /// Proton Pass read again, as after a sign-in in the terminal.
+    ProtonReload,
+    /// Proton Pass's lock code, to `pass-cli` on its standard input.
+    ProtonUnlock(Zeroizing<String>, Reply<()>),
+    /// `pass-cli login` in the user's terminal.
+    ProtonSignIn,
+    /// AutoFill told to use an item for an app, or no longer.
+    UseFor {
+        id: ItemId,
+        app: String,
+        on: bool,
+    },
 }
 
 pub enum Event {
@@ -209,6 +221,38 @@ struct Sources {
     names: Names,
     /// The last snapshot, to find what an ask's item is.
     last: Arc<Snapshot>,
+    proton: isle_vault::proton::ProtonPass,
+    /// Proton Pass as last read: its state and items, read again only when asked or when
+    /// the login keyring's lock changes, as each read runs `pass-cli`.
+    proton_read: Option<(Option<isle_vault::State>, bool, Vec<Item>)>,
+}
+
+/// AutoFill's remembered entries: each entry's id and the apps it is used for.
+fn used_for() -> HashMap<String, Vec<String>> {
+    let dir = isle_state::StateDir::new(isle_state::StateDir::default_dir());
+    let (saved, _) = dir.load::<isle_state::domains::AutoFill>();
+    let mut out: HashMap<String, Vec<String>> = HashMap::new();
+    for (app, ids) in saved.used_for {
+        for id in ids {
+            out.entry(id).or_default().push(app.clone());
+        }
+    }
+    out
+}
+
+/// Remembers `id` for `app`, first, or forgets it.
+fn set_used_for(id: &str, app: &str, on: bool) -> std::io::Result<()> {
+    let dir = isle_state::StateDir::new(isle_state::StateDir::default_dir());
+    let (mut saved, _) = dir.load::<isle_state::domains::AutoFill>();
+    let ids = saved.used_for.entry(app.to_owned()).or_default();
+    ids.retain(|i| i != id);
+    if on {
+        ids.insert(0, id.to_owned());
+    }
+    if ids.is_empty() {
+        saved.used_for.remove(app);
+    }
+    dir.save(&saved)
 }
 
 impl Sources {
@@ -270,6 +314,23 @@ impl Sources {
         };
         let networks: HashMap<&str, &isle_network::SavedWifi> =
             saved.iter().map(|w| (w.uuid.as_str(), w)).collect();
+        let uses: HashMap<String, Vec<(String, String)>> = used_for()
+            .into_iter()
+            .map(|(id, apps)| {
+                let named = apps
+                    .into_iter()
+                    .map(|app| {
+                        let name = self
+                            .names
+                            .app(&app)
+                            .map(|(n, _)| n)
+                            .unwrap_or_else(|| capitalised(app.rsplit('.').next().unwrap_or(&app)));
+                        (app, name)
+                    })
+                    .collect();
+                (id, named)
+            })
+            .collect();
 
         for c in &collections {
             // gnome-keyring's session collection, unlabelled and empty, is no keyring to show.
@@ -288,6 +349,7 @@ impl Sources {
             });
             for e in &c.items {
                 let k = kinds::classify(&e.label, &e.attributes);
+                let path = e.path.to_string();
                 // A Wi-Fi network's password shows on the network, not as an item.
                 if k.nm.as_ref().is_some_and(|nm| {
                     k.kind == Kind::WiFi && networks.contains_key(nm.uuid.as_str())
@@ -323,6 +385,7 @@ impl Sources {
                         .map(|s| s.label.clone())
                         .unwrap_or_default(),
                     collection: Some(c.path.to_string()),
+                    used_for: uses.get(&format!("keyring:{path}")).cloned().unwrap_or_default(),
                     detail: Detail::Secret {
                         user: k.user.clone(),
                         website: k.website.clone(),
@@ -349,6 +412,7 @@ impl Sources {
                 second: security_words(&w.security).into(),
                 source: "Wi-Fi".into(),
                 collection: None,
+                used_for: Vec::new(),
                 detail: Detail::Wifi {
                     saved: w.clone(),
                     agent_item,
@@ -373,13 +437,79 @@ impl Sources {
                 },
                 source: "SSH".into(),
                 collection: None,
+                used_for: Vec::new(),
                 detail: Detail::Ssh {
                     in_agent: loaded.contains(&key.fingerprint),
                     key,
                 },
             });
         }
+
+        let keyring_locked = collections
+            .iter()
+            .find(|c| c.default)
+            .or(collections.first())
+            .is_some_and(|c| c.locked);
+        if self.proton_read.as_ref().is_some_and(|(_, by_keyring, _)| *by_keyring != keyring_locked) {
+            self.proton_read = None;
+        }
+        if self.proton_read.is_none() {
+            self.proton_read = Some(self.read_proton(keyring_locked).await);
+        }
+        if let Some((state, by_keyring, items)) = &self.proton_read {
+            out.proton = *state;
+            out.proton_by_keyring = *by_keyring;
+            out.items.extend(items.iter().cloned().map(|mut i| {
+                i.used_for = i.id.autofill().and_then(|id| uses.get(&id).cloned()).unwrap_or_default();
+                i
+            }));
+        }
         out
+    }
+
+    /// Proton Pass's state and items; never asked of `pass-cli` while the login keyring
+    /// holding its key is locked.
+    async fn read_proton(&self, keyring_locked: bool) -> (Option<isle_vault::State>, bool, Vec<Item>) {
+        use isle_vault::{Source as _, State};
+        if !self.proton.present() {
+            return (None, false, Vec::new());
+        }
+        if keyring_locked {
+            return (Some(State::Locked), true, Vec::new());
+        }
+        let state = self.proton.state().await;
+        if state != State::Ready {
+            return (Some(state), false, Vec::new());
+        }
+        match self.proton.list().await {
+            Ok(entries) => {
+                let items = entries
+                    .into_iter()
+                    .map(|e| Item {
+                        id: ItemId::Proton(e.id.key.clone()),
+                        kind: Kind::Login,
+                        title: e.title.clone(),
+                        second: e.user.clone().or_else(|| e.websites.first().cloned()).unwrap_or_default(),
+                        source: "Proton Pass".into(),
+                        collection: None,
+                        used_for: Vec::new(),
+                        detail: Detail::Proton {
+                            user: e.user,
+                            websites: e.websites,
+                            vault: e.vault,
+                            totp: e.totp,
+                        },
+                    })
+                    .collect();
+                (Some(State::Ready), false, items)
+            }
+            Err(isle_vault::Error::Locked) => (Some(State::Locked), false, Vec::new()),
+            Err(isle_vault::Error::SignedOut) => (Some(State::SignedOut), false, Vec::new()),
+            Err(e) => {
+                tracing::warn!("Proton Pass: {e}");
+                (Some(State::Ready), false, Vec::new())
+            }
+        }
     }
 
     fn item(&self, id: &ItemId) -> Option<Item> {
@@ -412,6 +542,15 @@ impl Sources {
                 )
             }
             ItemId::Ssh(_) => Ok(None),
+            ItemId::Proton(key) => {
+                use isle_vault::Source as _;
+                match self.proton.fetch(key, isle_vault::Field::Password).await {
+                    Ok(s) => Ok(Some(s)),
+                    Err(isle_vault::Error::Locked) => Err(Failure::Locked),
+                    Err(isle_vault::Error::Missing) => Err(Failure::Missing),
+                    Err(e) => Err(Failure::Other(e.to_string())),
+                }
+            }
         }
     }
 
@@ -491,6 +630,8 @@ async fn run(mut asked: UnboundedReceiver<Ask>, events: UnboundedSender<Event>) 
         agent: Agent::find(),
         names: Names::load(),
         last: Arc::default(),
+        proton: isle_vault::proton::ProtonPass::installed(),
+        proton_read: None,
     };
     let publish = |sources: &mut Sources, snap: Snapshot| {
         let snap = Arc::new(snap);
@@ -554,6 +695,39 @@ async fn run(mut asked: UnboundedReceiver<Ask>, events: UnboundedSender<Event>) 
         let mut reload = false;
         match ask {
             Ask::Reload => reload = true,
+            Ask::ProtonReload => {
+                sources.proton_read = None;
+                reload = true;
+            }
+            Ask::ProtonUnlock(code, reply) => {
+                let done = sources.proton.unlock(&code).await.map_err(|e| match e {
+                    isle_vault::Error::Failed(why) => Failure::Other(why),
+                    _ => Failure::Passphrase,
+                });
+                let _ = reply.send(done);
+                sources.proton_read = None;
+                reload = true;
+            }
+            Ask::ProtonSignIn => {
+                if let Some(command) = sources.proton.sign_in_command() {
+                    let started = std::process::Command::new("systemd-run")
+                        .args(["--user", "--scope", "--collect", "--quiet", "--", "xdg-terminal-exec"])
+                        .args(command)
+                        .stdin(std::process::Stdio::null())
+                        .spawn();
+                    if let Err(e) = started {
+                        tracing::warn!("no terminal for pass-cli login: {e}");
+                    }
+                }
+            }
+            Ask::UseFor { id, app, on } => {
+                if let Some(id) = id.autofill()
+                    && let Err(e) = set_used_for(&id, &app, on)
+                {
+                    tracing::warn!("AutoFill's choice was not saved: {e}");
+                }
+                reload = true;
+            }
             Ask::Authorize(reply) => {
                 let allowed = match &sources.system {
                     Some(system) => isle_secrets::gate::ask(system).await.unwrap_or_else(|e| {

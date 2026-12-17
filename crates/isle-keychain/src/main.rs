@@ -39,6 +39,27 @@ pub struct Shared {
     pub copies: copy::Copies,
     main: Rc<Cell<Option<WindowKey>>>,
     settings: Rc<Cell<Option<WindowKey>>>,
+    /// The app AutoFill opened Keychain for, by its id and name.
+    pub autofill_for: Rc<std::cell::RefCell<Option<(String, String)>>>,
+}
+
+/// The app `--autofill-for <id>` names: its id and its entry's name.
+fn autofill_for(request: &Request) -> Option<(String, String)> {
+    let Request::Open { uris, .. } = request else {
+        return None;
+    };
+    let [flag, id] = uris.as_slice() else {
+        return None;
+    };
+    if flag != "--autofill-for" || id.is_empty() {
+        return None;
+    }
+    let index = isle_apps::Index::scan(&isle_apps::Index::data_dirs());
+    let name = index
+        .get(&index.resolve(id))
+        .map(|e| e.name.clone())
+        .unwrap_or_else(|| id.rsplit('.').next().unwrap_or(id).to_owned());
+    Some((id.clone(), name))
 }
 
 impl PartialEq for Shared {
@@ -70,7 +91,15 @@ impl Delegate for Keychain {
             return;
         }
         let token = request.token().map(str::to_owned);
-        match self.0.main.get().filter(|k| app.windows().contains(k)) {
+        let mut open = self.0.main.get().filter(|k| app.windows().contains(k));
+        if let Some(for_app) = autofill_for(&request) {
+            *self.0.autofill_for.borrow_mut() = Some(for_app);
+            // The window reads the app as it opens.
+            if let Some(key) = open.take() {
+                app.close(key);
+            }
+        }
+        match open {
             Some(key) => {
                 if let Some(token) = token {
                     app.activate(key, &token);

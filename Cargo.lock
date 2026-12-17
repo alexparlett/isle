@@ -4786,6 +4786,7 @@ dependencies = [
  "isle-state",
  "isle-tokens",
  "isle-ui",
+ "isle-vault",
  "jiff",
  "serde",
  "ssh-key",

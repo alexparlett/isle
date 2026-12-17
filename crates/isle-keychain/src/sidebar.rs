@@ -73,7 +73,7 @@ pub fn view(theme: &Theme, s: Sidebar<'_>) -> Element {
             )
         })
         .collect();
-    let sources: Vec<Element> = if s.snapshot.keyring == Keyring::Ready {
+    let mut sources: Vec<Element> = if s.snapshot.keyring == Keyring::Ready {
         s.snapshot
             .sources
             .iter()
@@ -100,6 +100,22 @@ pub fn view(theme: &Theme, s: Sidebar<'_>) -> Element {
     } else {
         Vec::new()
     };
+    if let Some(state) = s.snapshot.proton {
+        let trailing = match state {
+            isle_vault::State::Ready => Trailing::Count(model::count(s.snapshot, &Row::Proton)),
+            _ => Trailing::Lock,
+        };
+        sources.push(row_element(
+            theme,
+            Row::Proton,
+            "Proton Pass".into(),
+            trailing,
+            *s.selected == Row::Proton,
+            s.active,
+            s.on_select.clone(),
+            None,
+        ));
+    }
     rect()
         .width(Size::px(t.size_sidebar))
         .height(Size::fill())

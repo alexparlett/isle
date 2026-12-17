@@ -7,6 +7,7 @@ use freya::prelude::*;
 use freya_testing::TestingRunner;
 use isle_fakes::{
     network::{NetworkManager, Profile, Saved},
+    pass_cli::{Login, PassCli, Session, Vault},
     polkit::{Answer, Polkit},
     secrets::{CollectionSpec, ItemSpec, SecretService},
 };
@@ -61,6 +62,34 @@ pub struct Fakes {
 impl Fakes {
     pub fn secrets(&self) -> &SecretService {
         self.secrets.as_ref().expect("a Secret Service")
+    }
+
+    /// A fake `pass-cli` with two vaults, in `session`, unlocked by `1234`.
+    pub fn proton(&self, session: Session) -> PassCli {
+        let login = |id, title, user, url, password| Login { id, title, user, url, password };
+        let fake = PassCli::write(
+            &self.home.join("pass"),
+            &[
+                Vault {
+                    share: "s-personal",
+                    name: "Personal",
+                    items: vec![login("i-discord", "Discord", "alexp", "discord.com", "fake-proton-discord")],
+                },
+                Vault {
+                    share: "s-work",
+                    name: "Work",
+                    items: vec![
+                        login("i-grafana", "Grafana Cloud", "alex@studio.example", "grafana.net", "fake-proton-grafana"),
+                        login("i-aws", "AWS", "alex", "aws.amazon.com", "fake-proton-aws"),
+                    ],
+                },
+            ],
+            session,
+            "1234",
+        );
+        // SAFETY: set while holding the tests' lock, before the window's threads read it.
+        unsafe { std::env::set_var("ISLE_PASS_CLI", &fake.program) };
+        fake
     }
 }
 
@@ -138,6 +167,8 @@ pub fn fakes(name: &str, collections: impl Into<Option<Vec<CollectionSpec>>>) ->
         std::env::set_var("XDG_STATE_HOME", home.join(".state"));
         std::env::set_var("XDG_DATA_HOME", home.join(".local/share"));
         std::env::remove_var("SSH_AUTH_SOCK");
+        // Never the host's `pass-cli` from PATH.
+        std::env::set_var("ISLE_PASS_CLI", "");
     }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -194,12 +225,16 @@ fn command(test: &mut TestingRunner, id: &str) {
 }
 
 fn runner(width: f32) -> TestingRunner {
+    runner_with(width, crate::Shared::default())
+}
+
+fn runner_with(width: f32, shared: crate::Shared) -> TestingRunner {
     let (test, _) = TestingRunner::new(
         move || {
             let desktop = isle_app::provide_for_tests(BTreeMap::new());
             DESKTOP.with(|d| d.set(Some(desktop)));
             crate::window::KeychainWindow {
-                shared: crate::Shared::default(),
+                shared: shared.clone(),
             }
             .render()
             .into_element()
@@ -685,4 +720,111 @@ fn a_passphrase_field_takes_a_click_and_keys() {
         Paragraph::try_downcast(element).map(|p| p.spans.iter().map(|s| s.text.to_string()).collect::<String>())
     });
     assert!(dots.iter().any(|t| t == "•••"), "{dots:?}");
+}
+
+/// Types `text` into the focused field.
+fn type_keys(test: &mut TestingRunner, text: &str) {
+    poll(test, 3);
+    for c in text.chars() {
+        test.press_key(Key::Character(c.to_string().into()));
+    }
+    poll(test, 3);
+}
+
+#[test]
+fn proton_pass_lists_by_vault_read_only_and_show_fetches_through_the_gate() {
+    let _turn = serial();
+    let fakes = fakes("proton", keyring());
+    let pass = fakes.proton(Session::Ready);
+    let mut test = runner(1000.);
+    settle_until(&mut test, "github.com");
+    assert!(labels(&test).iter().any(|l| l == "Discord"), "All lists Proton Pass too");
+    click(&mut test, "Proton Pass");
+    settle_until(&mut test, "Work");
+    let seen = labels(&test);
+    let at = |t: &str| seen.iter().position(|l| l == t).unwrap_or_else(|| panic!("{t} in {seen:?}"));
+    assert!(at("Personal") < at("Discord") && at("Discord") < at("Work") && at("Work") < at("AWS"));
+    assert!(!seen.iter().any(|l| l == "github.com"), "the keyring's are not here");
+    assert!(!pass.calls().iter().any(|c| c.starts_with("item view")), "listing fetches nothing");
+
+    click(&mut test, "AWS");
+    settle_until(&mut test, "Proton Pass · Work · read only");
+    assert!(labels(&test).iter().any(|l| l == "Edit this item in Proton Pass."));
+    click(&mut test, "Show");
+    settle_until(&mut test, "fake-proton-aws");
+    assert_eq!(fakes.polkit.checks().len(), 1, "the gate asked");
+    assert!(pass.calls().iter().any(|c| c == "item view --share-id s-work --item-id i-aws --field password"));
+}
+
+#[test]
+fn a_locked_proton_pass_unlocks_with_its_code_and_a_signed_out_one_offers_sign_in() {
+    let _turn = serial();
+    let fakes = fakes("proton-locked", keyring());
+    let pass = fakes.proton(Session::Locked);
+    let mut test = runner(1000.);
+    settle_until(&mut test, "github.com");
+    click(&mut test, "Proton Pass");
+    settle_until(&mut test, "Proton Pass is locked");
+    click(&mut test, "Unlock…");
+    settle_until(&mut test, "Unlock Proton Pass");
+    type_keys(&mut test, "9999");
+    click(&mut test, "Unlock");
+    settle_until(&mut test, "That lock code isn't right.");
+    type_keys(&mut test, "1234");
+    click(&mut test, "Unlock");
+    settle_until(&mut test, "Discord");
+    assert!(!labels(&test).iter().any(|l| l == "Unlock Proton Pass"), "the sheet closed");
+
+    pass.set(Session::SignedOut);
+    click(&mut test, "Login");
+    poll(&mut test, 5);
+    click(&mut test, "Proton Pass");
+    settle_until(&mut test, "Proton Pass is signed out");
+    assert!(labels(&test).iter().any(|l| l == "Sign In…"));
+}
+
+#[test]
+fn autofill_lists_the_apps_a_login_is_used_for_and_opened_for_an_app_offers_it() {
+    let _turn = serial();
+    let fakes = fakes("proton-autofill", keyring());
+    let _pass = fakes.proton(Session::Ready);
+    let dir = isle_state::StateDir::new(isle_state::StateDir::default_dir());
+    let mut saved = isle_state::domains::AutoFill::default();
+    saved.used_for.insert("com.slack.Slack".into(), vec!["proton:s-personal/i-discord".into()]);
+    dir.save(&saved).unwrap();
+    let shared = crate::Shared::default();
+    *shared.autofill_for.borrow_mut() = Some(("com.discordapp.Discord".into(), "Discord".into()));
+    let mut test = runner_with(1000., shared);
+    settle_until(&mut test, "github.com");
+    click(&mut test, "Proton Pass");
+    settle_until(&mut test, "Personal");
+    click(&mut test, "Discord");
+    settle_until(&mut test, "Used for Slack");
+    click(&mut test, "Use for Discord");
+    settle_until(&mut test, "Used for Discord");
+    let (now, _) = dir.load::<isle_state::domains::AutoFill>();
+    assert_eq!(now.used_for["com.discordapp.Discord"], ["proton:s-personal/i-discord"]);
+
+    let at = test
+        .find(|node, element| {
+            Label::try_downcast(element).filter(|l| l.text == "Used for Slack").map(|_| node.layout().area.center())
+        })
+        .unwrap();
+    let remove = test
+        .find(|node, element| {
+            Label::try_downcast(element)
+                .filter(|l| l.text == "Remove")
+                .map(|_| node.layout().area.center())
+                .filter(|c| (c.y - at.y).abs() < 20.)
+        })
+        .unwrap();
+    test.click_cursor((f64::from(remove.x), f64::from(remove.y)));
+    for _ in 0..300 {
+        poll(&mut test, 1);
+        if !labels(&test).iter().any(|l| l == "Used for Slack") {
+            break;
+        }
+    }
+    let (now, _) = dir.load::<isle_state::domains::AutoFill>();
+    assert!(!now.used_for.contains_key("com.slack.Slack"), "{now:?}");
 }

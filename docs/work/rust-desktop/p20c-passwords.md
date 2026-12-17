@@ -365,3 +365,21 @@ signing in.
    Electron gives neither extents nor a caret, and the flag costs
    finding 8. The user chose the click that focused the field as its
    place (choice 9a amended); a field reached by Tab is filled by ⌘\.
+10. **The board** (`p20c/board-1.html`) passed its gate on 2026-12-17
+    with every recommendation: a key on a soft plate with an accent count,
+    a solid list as wide as the field, Just used first on the password,
+    the no-match list closed, the click and caret forms, ⌘\'s fill footer
+    and `*`'s copy footer, the refusal as a banner, the pane and Keychain
+    as drawn.
+11. **`pass-cli` forgets its key at each reboot by default.** It keeps the
+    key to its local session in the kernel keyring
+    (`PROTON_PASS_LINUX_KEYRING=kernel`), which a reboot clears; the next
+    command then finds the session's data without its key and logs out
+    ("Local encryption key not found but local data exists. Forcing
+    logout"). The host's session from before the 2026-12-15 boot went
+    that way when `info` was first run on 12-17. With
+    `PROTON_PASS_LINUX_KEYRING=dbus` the key is kept in the Secret
+    Service and survives a reboot; with the Secret Service locked the
+    command fails rather than falling back. The variable must be the same
+    for `login` and every later command, so it belongs in the session's
+    environment, not only in Isle's own calls.

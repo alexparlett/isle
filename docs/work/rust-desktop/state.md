@@ -1173,4 +1173,5 @@
   states, where it goes (field, click, caret), ⌘\'s Spotlight and `*`,
   the refused character, Settings › General › Passwords in four source
   states, Keychain's Proton Pass locked, unlocking and its items. Nine
-  recommendations. Next: the user's lgtm or changes; 20c.3 waits on it.
+  recommendations. The user answered lgtm the same day; every
+  recommendation stands. Next: 20c.3, the vault.

@@ -338,8 +338,8 @@ records with Reopen and Report…; Settings › General › Login Items, Desktop
 two rows and the Apps grid's Open at login. Intent: platform.md Login Items
 and session restore, compositor.md Session.
 
-**P20c · Passwords and AutoFill.** Planned and approved 2026-12-17:
-`p20c-passwords.md`. Replaces the providers plan of 2026-12-11: at the
+**P20c · Passwords and AutoFill.** Built 2026-12-17, the host run the
+user's: `p20c-passwords.md`, B208–B212. Replaces the providers plan of 2026-12-11: at the
 user's word, passwords, VPN, the phone and snapshots are Isle's own
 features (P20c, P20k, P20l, P20m), and providers stay for widgets. One
 vault over the keyring and Proton Pass (`pass-cli`); AutoFill as an icon

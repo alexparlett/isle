@@ -845,7 +845,7 @@ AutoFill makes them: under a field in any app but a browser, by ⌘\ in any
 window, in Spotlight's `*` and in Keychain, from the keyring and Proton Pass
 alike (`p20c-passwords.md`).
 
-1. One vault, `isle-vault`, holds the sources behind one trait: a list of
+1. One vault, `isle-vault`, holds the sources behind one trait (B208): a list of
    titles, websites, user names where the source keeps them unencrypted,
    kinds and whether a one-time code exists; one field fetched at a time;
    a state (ready, locked, signed out, absent) and its actions.
@@ -865,13 +865,15 @@ alike (`p20c-passwords.md`).
    grant ends after five minutes with no input, at the lock or when the
    compositor ends (B186).
 6. `text-input-v3` is served all session, so a field that speaks it says
-   what it is. Isle adds the IME flags to the Electron flags files it writes
-   so Electron apps speak it too.
+   what it is (B209). Isle adds the IME flags to the Electron flags files it
+   writes so Electron apps speak it too.
 7. When a password or email field takes focus in an app that is not a
    browser, Isle draws the AutoFill icon inside the field's trailing edge
    with the count of entries matching the app, and opens the list under the
-   field. The field's bounds come from AT-SPI's extents; with none, the list
-   hangs under the caret with the icon at its corner, and with no caret
+   field (B210). The field's bounds come from AT-SPI's extents, unless that
+   app's extents once missed the click that focused its field; with none,
+   the list hangs under the caret with the icon at its corner (not built:
+   it waits on a hook in the Smithay fork), and with no caret
    either (Electron) under the click that focused the field. A field with
    none of these, reached by Tab in an Electron app, gets no icon; ⌘\
    fills it. Neither takes focus nor counts as a click outside (B202).
@@ -882,7 +884,8 @@ alike (`p20c-passwords.md`).
    (the `autofill` state domain, ids only).
 10. ⌘\ opens Spotlight's `*` with the front app's matches first; the
     choice is typed into the window that was in front through Isle's
-    keyboard device (B201), so Wine and X11 windows take it too.
+    keyboard device (B201), so Wine and X11 windows take it too. It acts
+    over a game, as one of B30's escape set (B211).
 11. Browsers are skipped: their own extensions fill there.
 
 ### Focus

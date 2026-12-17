@@ -352,7 +352,7 @@ game window has focus, so games get the keys as labelled. A Mac-layout
 keyboard needs no swap: Cmd is Super and Option is Alt everywhere, games
 included, as on macOS. While a game is in
 front a fixed escape set still works (Cmd+Q, Cmd+Tab, Mission Control,
-Force Quit, lock, screenshot) and every other chord goes to the game; Cmd+Q
+Force Quit, lock, screenshot, and ⌘\ since B211) and every other chord goes to the game; Cmd+Q
 was added after the P12 host run, where a game took it and could not be
 quit, and Force Quit so a game that ignores Cmd+Q's request to close can
 still be ended. Focus
@@ -2541,3 +2541,69 @@ it Open. An image Isle registered opens its app from Files, never the
 Store. No notification says it was installed. Rejected: Install and Open
 items in Files' menu for AppImages, which put an installer's work in the
 file manager; Open Once, running one without installing it.
+
+**B208 · One vault, two sources: the keyring and Proton Pass.** Built in
+P20c. `isle-vault` puts the Secret Service (through `isle-secrets`) and
+Proton Pass (through `pass-cli`) behind one trait: a list without secrets
+(titles, websites, user names, the vault), one field fetched for one fill
+or copy, and a state of ready, locked, signed out or absent. The list is
+kept in memory only, read at start, after Unlock or Sign In, when `*` or
+Keychain opens and every ten minutes. The session sets
+`PROTON_PASS_LINUX_KEYRING=dbus`, so `pass-cli` keeps its key in the
+login keyring and survives a reboot; with the keyring locked, Proton Pass
+is locked and nothing asks `pass-cli`. Every fill or copy passes Keychain's
+gate (B186), with the compositor as its subject. Rejected: providers for
+password managers (`platform.md`'s Providers narrow to widgets); a cache
+of secrets; `pass-cli`'s default kernel keyring, which a reboot clears
+and which then logs the user out.
+
+**B209 · `text-input-v3` all session, so a field says what it is.** Built
+in P20c, from 20c.1's Findings 1–6. The compositor serves it from start,
+not only while the on-screen keyboard shows; typing, dead keys and
+compose were unchanged in GTK 3, Qt 6, Electron and Chromium. The flags
+files (P14c) add `--enable-wayland-ime --wayland-text-input-version=3`
+for older Electron releases. A password field is known by its purpose or
+by the hidden and sensitive hints, an email field by its purpose; a
+resent content type in the focused field is not a new field.
+
+**B210 · AutoFill is an icon on the field, its list under it.** Built in
+P20c, as the user amended choice 9. In an app that is not a browser
+(`autofill.skip`), a password or email field taking focus gets the icon
+inside its trailing edge with the count of entries for the app, and the
+list under the field; the icon toggles it, a choice, Escape or a typed
+key closes it, and focus leaving the field removes both. Neither takes
+focus or counts as a click outside (B202). The field is placed by its
+AT-SPI extents (GTK, Qt); in Electron, which gives neither extents nor a
+caret without a costly flag (Findings 7–9), by the click that focused it,
+and a field reached by Tab shows no icon. Extents that miss the click that
+focused their field are not trusted again from that process, as
+libadwaita's dialogs leave out an offset; the click's form is kept inside
+its window. A field that loses focus to the gate's prompt keeps its place
+when focus returns, and a fill fetched before then lands in it then, the
+list closed. A fill commits through
+`text-input-v3`, never the clipboard. An entry matches an app by its
+websites' registrable domain against Isle's table of apps, or by the
+user's choice, remembered in the `autofill` state domain by id and shown
+in Keychain as "Used for {app}". Rejected: a bar over the window; turning
+on Electron's accessibility.
+
+**B211 · ⌘\ types into the front window with the layout's keys.** Built in
+P20c. ⌘\ opens Spotlight's `*` scope with the front app's matches first;
+Return types the user name, Tab and the password into that window through
+Isle's keyboard device (B201) after Spotlight gives focus back, ⌥Return
+the password alone, so a Wine or X11 window takes it as typed. A
+character the layout has no key for refuses the whole password with a
+banner, and nothing is typed. `*` alone copies: the password, the user
+name with Shift, the code with Ctrl, as Keychain copies (B187). ⌘\ joins
+B30's escape set, as Wine's windows are games and a launcher's sign-in is
+one of them; the walk found it going to the window.
+Rejected: typing through the clipboard; typing what can be typed and
+stopping at the first character that cannot; ⌘\ only over a window that is
+not a game, which leaves every Wine launcher out.
+
+**B212 · Proton Pass in Keychain is read only.** Built in P20c. Its items
+are listed under its name, grouped by vault, and with the keyring's in
+All and Logins; locked, the content holds Unlock… (the lock code, to
+`pass-cli` on its standard input) or, signed out, Sign In… (`pass-cli
+login` in the user's terminal). Its detail says "Edit this item in Proton
+Pass." Rejected for now: creating or editing Proton Pass items.

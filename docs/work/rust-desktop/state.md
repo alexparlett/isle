@@ -1175,3 +1175,10 @@
   states, Keychain's Proton Pass locked, unlocking and its items. Nine
   recommendations. The user answered lgtm the same day; every
   recommendation stands. Next: 20c.3, the vault.
+- 2026-12-17: P20c built, 20c.3–20c.8, walked in the VM and closed
+  (the sheet's Findings 12–17 and Outcome). B208–B212 recorded, ⌘\ added
+  to B30's escape set at the user's word (Wine's windows are games),
+  ARCHITECTURE has How AutoFill fills. Open: the caret form of choice 9a
+  waits on a fork hook the user has not approved; `pass-cli` on the host is
+  signed out, so Proton Pass's real JSON meets Isle at the host run. Next:
+  the host run, the user's (the sheet's checklist).

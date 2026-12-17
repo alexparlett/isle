@@ -1085,6 +1085,29 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   keeps it; `isle_secrets::ssh` and `agent` parse keys with `ssh-key` and
   speak the agent protocol with `ssh-agent-lib`, past gcr's proxy.
 
+## How AutoFill fills
+
+- **The vault** (B208). `isle-vault` holds the sources behind one trait
+  and the list in memory. The compositor's `autofill::vault` worker owns
+  it, refreshes it, and answers one `Fetch` per field after
+  `isle_secrets::gate` has the grant; Keychain reads the same sources in
+  its store.
+- **The field** (B209, B210). `text-input-v3` is served all session;
+  `autofill::field` reads each focused field's purpose and hints,
+  `autofill::atspi` its extents from AT-SPI focus events, and the click
+  that focused it where there are none. The icon and its list are the
+  `autofill` shell surface (`isle_shell::autofill`), placed over the
+  field's window and never focused; a choice commits through the
+  field's `text-input-v3`. A field closed by a focus change is kept as
+  `Left`, so it gets its place back when focus returns, and a fill whose
+  fetch answers before then waits as `Waiting`.
+- **The shortcut and Spotlight** (B211). `autofill::spotlight` adds the
+  Passwords rows and, for ⌘\, types the chosen fields with
+  `layout_strokes` through the keyboard device; a copy is
+  `copy_secret`, kept out of the clipboard history.
+- **Remembered choices** are the `autofill` state domain, ids only;
+  Keychain writes them for "Use for {app}" and Remove.
+
 ## How a file job runs
 
 - **A job is a `Work` run on a thread of its own** (B106): copy, move,

@@ -387,3 +387,72 @@ signing in.
     for `login` and every later command, so it belongs in the session's
     environment, not only in Isle's own calls.
     The user chose `dbus` for the session (choice 5 amended).
+12. **Choice 18's bars hold** (`tests/autofill.rs`'s `bars`, run by hand):
+    the icon and its list drawn 2.4 ms after a password field takes focus,
+    a keyring fill committed 23.6 ms after the choice, and a key's p95 in
+    a field 0.3 ms with AutoFill on against 0.4 ms with it off.
+13. **The walk found focus leaving the field with the list still open.**
+    The list and icon now close when keyboard focus moves to another
+    surface, and the test client disables its text input on leave.
+14. **The gate's prompt takes focus from the field.** A fill whose fetch
+    answered before the field had focus again was dropped, and the field
+    came back with no icon. The closed field is kept and gets its place
+    back, and a fill waits up to three seconds for its field (B210).
+15. **libadwaita's dialogs report extents without their own offset.** In
+    zenity 4 the icon sat on the field above. Extents that miss the click
+    that focused their field are not trusted again from that process, and
+    the click's form is kept inside a small dialog's window (B210).
+16. **Wine's windows are games,** so over them ⌘\ went to the window
+    (B30). At the user's word ⌘\ joins the escape set (B211).
+17. **A locked `pass-cli` lists nothing.** The board's "Its items stay
+    listed by title" was wrong for Proton Pass; Keychain and Settings say
+    to unlock it instead.
+
+## Outcome
+
+Built and walked in the VM on 2026-12-17 in phases 20c.0–20c.8; closed
+the same day. B208–B212 record the decisions, B30's escape set gains ⌘\,
+and ARCHITECTURE has How AutoFill fills. Choice 17's tests pass headless
+(`isle-vault`'s `tests/proton.rs`, `isle-compositor`'s `tests/autofill.rs`
+and `tests/passwords.rs`, Keychain's and Settings' own); choice 18's bars
+hold (Finding 12). Choice 19's walk passed, the journal read after each
+step with no panic:
+
+- Electron (a `discord` app): the icon with its count at the click, the
+  list toggled by it, a fill of the password through the gate's prompt
+  and of the email without one.
+- Chromium: no icon.
+- GTK (zenity 4): the icon by the field, "No passwords for Zenity", and
+  ⌘\'s Return typing the user name, Tab and the password.
+- Qt (pinentry-qt): the icon at the field's trailing edge from its
+  extents, and ⌘\'s ⌥Return typing the password alone.
+- X11 (xterm) and Wine (Notepad, a game): ⌘\ typing as chosen.
+- Keychain on Proton Pass (the fake `pass-cli`): locked, a wrong code
+  refused, unlocked with its vault headings, read only.
+- Spotlight's `*`: a keyring and a Proton Pass password copied; the
+  clipboard history held neither.
+
+Differences from the plan:
+
+- **No caret form.** Choice 9a's list under the caret where an app gives
+  no extents needs a hook in the Smithay fork for the cursor rectangle,
+  not yet approved; a field with neither extents nor a click shows no
+  icon.
+- **⌘\ acts over games** (Finding 16).
+
+Open at the close: `pass-cli` on the host is signed out, so its real JSON
+is read only by the fake's shape until the host run; GTK 4's dead keys
+and compose under Isle (Finding 2) are not P20c's.
+
+### The host run
+
+The user's, on the installed package, with `pass-cli` signed in under
+`PROTON_PASS_LINUX_KEYRING=dbus`:
+
+- [ ] An Electron app (Discord or VS Code's GitHub sign-in) signed in from
+      the icon's list.
+- [ ] Battle.net's sign-in filled by ⌘\.
+- [ ] A Proton Pass password copied from `*` and pasted; the clipboard
+      history without it.
+- [ ] Keychain's Proton Pass lists the vaults and items Proton Pass shows,
+      with their user names and websites.

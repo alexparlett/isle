@@ -236,6 +236,18 @@ async fn cmd_backslash_types_into_an_x11_window() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn cmd_backslash_acts_over_a_game() {
+    let (isle, client, _secrets, _polkit) =
+        start("passwords-game", "steam_app_1", "fake-secret-discord").await;
+    let id = isle.wait_for_window("steam_app_1").await.id;
+    wait_until(|| async { isle.window(id).await.game }).await;
+    fill(&isle).await;
+    client.clear();
+    isle.chord(&[ALT, RETURN]).await;
+    client.wait_for(&format!("key {F} pressed")).await;
+}
+
 /// Files under `root` holding `needle`.
 fn files_holding(root: &std::path::Path, needle: &[u8]) -> Vec<std::path::PathBuf> {
     let mut found = Vec::new();

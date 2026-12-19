@@ -2630,3 +2630,65 @@ secrets. A user name fill asks for `email` where the login has no
 B), which puts every secret in all three at each list; titles only (C);
 `item view` per login, which returns the password too and takes minutes;
 waiting for a newer `pass-cli`.
+
+**B214 · A VPN service is a backend of `isle-network`, Proton VPN through
+its CLI.** Built in P20k. `isle-network`'s `services` hold a VPN service's
+account, places, options and the server it is on beside NetworkManager's
+own connections, published with the network's state. Proton VPN is driven
+through `protonvpn` 1.1.2 on the worker, one call at a time, its text read
+leniently and its last error line passed through; countries are read with
+the account, a country's cities when it is opened or once a search is
+typed, `status` after a connect and every minute while connected. Settings
+follows the service with its own watcher. Rejected: Proton's Python API in
+process; driving Proton's GTK app; a trait for services before a second
+exists.
+
+**B215 · A VPN's state is NetworkManager's, never the CLI's.** Built in
+P20k. Proton's tunnel is the connection whose id starts "ProtonVPN " or
+whose device is `proton0`, and its connecting, up and dropped show from
+NetworkManager's signals on the next frame; the CLI only names the server,
+its place and load. Proton's `pvpn-killswitch` dummy connections are never
+listed as VPNs nor removed; one active with no tunnel up is "Kill switch
+on", with Reconnect. Rejected: `protonvpn status` as the state, which
+takes seconds and refreshes the server list.
+
+**B216 · Proton's sign-in is its own, in the user's terminal.** Built in
+P20k. Sign In… opens the user's terminal on `protonvpn signin`, and the
+account is read every few seconds until it changes or five minutes pass;
+Sign Out… is `signout` after a sheet. `info` only names the account from
+the keyring, so a lapsed session shows as the 401 of a call to Proton's
+API: the head says "Your sign-in has lapsed." with Sign In…, and "Proton
+VPN needs you to sign in" is posted once until a sign-in succeeds. No
+credential of Proton's passes through Isle. Rejected: a sign-in sheet of
+Isle's.
+
+**B217 · Proton is first on Control Centre's VPN page.** Built in P20k.
+Its head with the state, Fastest, the last three places used, All
+Countries as a sub-page with a search over countries and their cities,
+then NetworkManager's connections under their heading. The module's switch
+reconnects the last used, a Proton place or a connection; the island's
+glyph and Network's row name the service and place ("VPN: Proton,
+Zürich"); Spotlight offers Connect VPN, Connect VPN to {country} and
+Disconnect VPN. Settings › VPN holds Proton's card with each option
+`config list` gives, Protocol not among them. Rejected: a card of Proton's
+own in the page, whose rows are one list.
+
+**B218 · An imported VPN is added off.** Built in P20k. Add VPN
+Configuration's Import from File… opens Isle's file panel for a WireGuard
+`.conf` or, with the plugin, an OpenVPN `.ovpn`. Isle reads a WireGuard
+file itself and adds it through NetworkManager's `AddConnection2`, saved
+and not joining by itself, so it never comes up at import; an OpenVPN file
+goes through `nmcli connection import` and is then set not to join by
+itself. A refused file gets a sheet naming why, in Isle's words. Rejected:
+`nmcli connection import` for WireGuard, which brings the tunnel up at
+once and can take the internet with it.
+
+**B219 · On demand connects on networks you don't trust.** Built in P20k.
+`vpn.on-demand`, off by default: when NetworkManager's state names a
+different network, a Wi-Fi network not in `vpn.trusted-networks` connects
+`vpn.on-demand-vpn` (Proton's Fastest, a country or one of
+NetworkManager's) unless a VPN is up, and a trusted one or a wire
+disconnects what on demand connected. Only a change acts, so a VPN ended
+by hand stays ended until the next. Turning it on trusts the Wi-Fi network
+in use. Rejected: acting on every state change, which reconnects what the
+user ended.

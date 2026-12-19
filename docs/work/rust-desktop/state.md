@@ -1126,7 +1126,7 @@
   entry. Committed as `7b490021`. Then, at the user's word, 14c.6a: GTK
   4's and GTK 3's window controls drawn as Isle's traffic lights (B206),
   walked in the VM. Next: its commit, then 14c.9's host run, which is the
-  user's.
+  user's. Next: the host run, the user's (`p20k-vpn.md` Outcome).
 - 2026-12-11: P20c (Providers) planned for review in `p20c-providers.md`:
   the four kinds on `isle-providers` with v1's contract; the keyring and
   NetworkManager stay Isle's own rather than providers; the shipped five
@@ -1205,7 +1205,7 @@
   `isle-vault-list` reads that list and hands Isle titles, websites and
   user names only, and a user name fill falls back to `email`. The
   package gains `/usr/lib/isle/isle-vault-list`; the host run is the
-  user's.
+  user's. Next: the host run, the user's (`p20k-vpn.md` Outcome).
 - 2026-12-19: P20k approved as written, its build begun on
   `claude/p20k-vpn-598725`. Next: 20k.0, then 20k.1's probes (the host's
   `protonvpn` read only, with the user signed in).
@@ -1253,3 +1253,6 @@
   country, the kill switch, disconnect, a WireGuard connection from
   Settings, Spotlight). Spotlight crashed the compositor in AccessKit, an
   `isle-shell` fault older than P20k, left as a follow-up. Next: 20k.8.
+- 2026-12-19: 20k.8: P20k closed. B214–B219, ARCHITECTURE's How a VPN
+  connects, the sheet's outcome and the host run's checklist, which is the
+  user's. Next: the host run, the user's (`p20k-vpn.md` Outcome).

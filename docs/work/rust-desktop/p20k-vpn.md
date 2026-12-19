@@ -1,7 +1,7 @@
 # P20k · VPN
 
 Planned 2026-12-17. Approved as written 2026-12-19, built on
-`claude/p20k-vpn-598725`. Split from P20c's providers at the user's
+`claude/p20k-vpn-598725` and closed the same day (Outcome). Split from P20c's providers at the user's
 word: a VPN is a network Isle knows, not a provider's card.
 
 On a Mac a VPN app's tunnel is a network like Wi-Fi: its switch is in
@@ -328,6 +328,47 @@ there. The VM's imports ran inside the signed-in session.
     twice in AccessKit; `isle-shell` drops the accessibility update of the
     second pass that replays keys typed while a surface opened, which is
     older than P20k and left for its own change.
+
+## Outcome
+
+Built and walked in the VM on 2026-12-19 in phases 20k.0–20k.8; closed the
+same day. B214–B219 record the decisions, and ARCHITECTURE has How a VPN
+connects. Choice 12's tests pass headless (`isle-network`'s
+`tests/import.rs` and its Proton tests, `isle-compositor`'s
+`tests/vpn.rs`, Settings' pane tests); choice 13's bars hold (Finding 15).
+Choice 14's walk passed over a real WireGuard tunnel with a fake
+`protonvpn`, on demand headless only. The journal's panics were two of
+Spotlight's in AccessKit, older than P20k (Finding 15).
+
+Differences from the plan:
+
+- **A WireGuard file is read by Isle** and added off (Finding 13, B218).
+- **Cities are read a country at a time,** when one opens or a search is
+  typed (Finding 12).
+- **Protocol is not an option row** (Finding 3); Custom DNS shows its
+  servers.
+
+Open at the close: Proton's tunnel as NetworkManager holds it on the host
+(Finding 5) is read from Proton's source, not yet from a connect there;
+the host's session had lapsed (Finding 1). Not P20k's: Spotlight's
+AccessKit crash, Control Centre's Settings… rows leaving the panel open,
+and Settings › Wallpaper asking the portal off the worker.
+
+### The host run
+
+The user's, on the installed package, signed in to Proton VPN again first
+(`protonvpn signin`, or Sign In… in Control Centre):
+
+- [ ] Control Centre's VPN page: Proton connected to a country from All
+      Countries, the island's glyph and "VPN: Proton, {city}", then back
+      to Fastest, and disconnected from the switch.
+- [ ] The kill switch on in Settings › VPN; a connect, then the tunnel
+      dropped (`nmcli connection down` on Proton's) shows "Kill switch on"
+      with Reconnect, and Reconnect brings it back.
+- [ ] A WireGuard `.conf` imported from Settings › VPN: listed off, not
+      joining by itself, and connected from its switch.
+- [ ] `nmcli connection show` while Proton is connected: its connection's
+      name and device match Finding 5.
 
 ## Not in P20k
 

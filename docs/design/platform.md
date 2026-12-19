@@ -445,8 +445,10 @@ its state on the island, its options in Settings › VPN (`p20k-vpn.md`).
    connections are never shown as VPNs nor removed.
 4. A connect or disconnect never stalls a frame or a surface; rows the tool
    fills arrive as it answers.
-5. WireGuard `.conf` and OpenVPN `.ovpn` files are imported through
-   NetworkManager (`nmcli connection import`); a refused file says why.
+5. WireGuard `.conf` and OpenVPN `.ovpn` files are imported into
+   NetworkManager, added off and not joining by themselves; Isle reads a
+   WireGuard file itself, an OpenVPN file goes through the plugin's reader. A
+   refused file says why.
 6. On demand (off by default): when the primary connection moves to a
    Wi-Fi network not trusted, the chosen VPN connects; on a trusted one it
    disconnects. Wired counts as trusted. A VPN the user ended by hand stays

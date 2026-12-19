@@ -1194,3 +1194,6 @@
   the field is unknown") passed with A: where only the caret or the click
   is known, a prompt on the window offers to fill in place of the icon
   (Finding 21).
+  Outside P20c: the input devices libinput finds on taking the seat were
+  taken in only at the first input, so pointer settings and the keyboard
+  list waited for it; they are now taken in at start.

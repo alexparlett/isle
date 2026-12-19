@@ -643,6 +643,26 @@ pub fn setup(
             state.libinput_event(event);
         })
         .map_err(|e| e.error)?;
+    // The devices found on taking the seat wake no source, so the first input would bring
+    // them in: take them now.
+    handle.insert_idle(|state| {
+        let mut libinput = state.udev().libinput.clone();
+        if let Err(err) = libinput.dispatch() {
+            warn!(?err, "libinput would not dispatch");
+        }
+        let added: Vec<libinput::Device> = libinput
+            .by_ref()
+            .filter_map(|event| match event {
+                libinput::Event::Device(libinput::event::DeviceEvent::Added(added)) => {
+                    Some(libinput::event::EventTrait::device(&added))
+                }
+                _ => None,
+            })
+            .collect();
+        for device in added {
+            state.libinput_event(InputEvent::DeviceAdded { device });
+        }
+    });
     Ok(())
 }
 

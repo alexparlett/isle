@@ -38,7 +38,8 @@ tooling and is git-ignored; never stage it.
   journal for panics; a screenshot alone misses broken interaction.
 - The compositor's tests run built app binaries: build `isle-files`,
   `isle-thumbnail` and `isle-system-settings` first, and `isle-auth` with
-  `test-hooks` for the lock tests.
+  `test-hooks` for the lock tests. Keychain's tests run `isle-vault-list`:
+  `cargo build -p isle-vault --bins` first.
 
 ## Comments
 

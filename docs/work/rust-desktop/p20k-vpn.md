@@ -270,7 +270,11 @@ there. The VM's imports ran inside the signed-in session.
     the countries sub-page, the island's glyph and the lapsed sign-in's
     notification, Settings › VPN signed in and out, Add VPN Configuration,
     the file panel, an import left off, a refused file and on demand, and
-    Spotlight's actions. Ten recommendations, waiting on the user.
+    Spotlight's actions. Ten recommendations; the user answered lgtm the
+    same day, so every one stands: Protocol is not a row (Finding 3), an
+    imported file is added off and not joining by itself (Finding 9), and
+    on demand trusts the Wi-Fi network in use when it is turned on
+    (Finding 7).
 
 ## Not in P20k
 

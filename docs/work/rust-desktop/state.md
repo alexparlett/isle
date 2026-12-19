@@ -1230,3 +1230,5 @@
   kill switch's hold read, a fake `protonvpn` driving the fake
   NetworkManager's tunnel. Headless test `isle-network/tests/proton.rs`.
   Next: 20k.4 after the board's gate.
+- 2026-12-19: 20k.2's board passed (lgtm): every recommendation stands.
+  Next: 20k.4.

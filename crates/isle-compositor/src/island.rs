@@ -283,10 +283,8 @@ impl Isle {
                     panel: None,
                     panel_before: false,
                 });
-            let panel_changed = morph.panel.is_some() != panel_frame.is_some();
-            if panel_changed {
-                morph.panel_before = morph.panel.is_some();
-            }
+            let was_open = morph.panel.is_some();
+            let panel_changed = was_open != panel_frame.is_some();
             let content_changed = morph.panel != panel_frame;
             morph.panel = panel_frame;
             if content_changed && !panel_changed {
@@ -299,6 +297,8 @@ impl Isle {
                 morph.before =
                     (!same_form && morph.shown != Shown::Nothing).then(|| morph.shown.clone());
                 morph.from = (morph.width.value() as f32, morph.height.value() as f32);
+                // A page growing or shrinking in an open panel keeps its body, not faded in anew.
+                morph.panel_before = was_open;
                 let growing = target.0 * target.1 >= morph.from.0 * morph.from.1;
                 let spring = if growing {
                     theme.spring_morph()
@@ -857,6 +857,12 @@ impl Isle {
             .map(|o| {
                 let name = o.name();
                 let morph = self.island.morphs.get(&name);
+                let alts: Vec<String> = match morph.map(|m| &m.shown) {
+                    Some(Shown::Pill { glyphs, .. }) => {
+                        glyphs.iter().map(|(_, g)| g.alt.clone()).collect()
+                    }
+                    _ => Vec::new(),
+                };
                 let (form, text, glyphs) = match morph.map(|m| &m.shown) {
                     None | Some(Shown::Nothing) => ("nothing", String::new(), Vec::new()),
                     Some(Shown::Privacy(_)) => ("privacy", String::new(), Vec::new()),
@@ -904,6 +910,7 @@ impl Isle {
                     "form": form,
                     "text": text,
                     "glyphs": glyphs,
+                    "alts": alts,
                     "privacy": privacy,
                     "latched": latched,
                     "width": morph.map_or(0.0, |m| m.width.value()),

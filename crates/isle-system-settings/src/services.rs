@@ -41,6 +41,8 @@ pub struct Permission {
 pub enum Follow {
     Apps,
     Network,
+    /// VPN services: Proton VPN's account, places and options.
+    Vpn,
     Bluetooth,
     Audio,
     Profiles,
@@ -214,6 +216,7 @@ pub struct Passwords {
 pub struct Services {
     pub apps: State<Snapshot<Vec<App>>>,
     pub network: State<Snapshot<isle_network::State>>,
+    pub vpn: State<Snapshot<isle_network::services::Services>>,
     pub bluetooth: State<Snapshot<isle_bluetooth::Bluetooth>>,
     pub audio: State<Snapshot<isle_audio::Audio>>,
     pub profiles: State<Snapshot<isle_power::Profiles>>,
@@ -262,6 +265,7 @@ impl Services {
         Self {
             apps: State::create(Snapshot::default()),
             network: State::create(Snapshot::default()),
+            vpn: State::create(Snapshot::default()),
             bluetooth: State::create(Snapshot::default()),
             audio: State::create(Snapshot::default()),
             profiles: State::create(Snapshot::default()),
@@ -314,6 +318,7 @@ impl Services {
                 forward(rx, self.apps);
             }
             Follow::Network => system(&worker, self.network, isle_network::watch),
+            Follow::Vpn => system(&worker, self.vpn, isle_network::services::watch),
             Follow::Bluetooth => system(&worker, self.bluetooth, isle_bluetooth::watch),
             Follow::Audio => system(&worker, self.audio, isle_audio::watch),
             Follow::Profiles => system(&worker, self.profiles, isle_power::watch_profiles),

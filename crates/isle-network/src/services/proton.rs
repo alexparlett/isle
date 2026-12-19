@@ -26,6 +26,9 @@ const READ_TIMEOUT: Duration = Duration::from_secs(45);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(90);
 /// How often the server's load is read while connected (choice 5).
 const STATUS_EVERY: Duration = Duration::from_secs(60);
+/// How often the account is read while a sign-in is under way, and for how long at most.
+const SIGN_IN_POLL: Duration = Duration::from_secs(3);
+const SIGN_IN_FOR: Duration = Duration::from_secs(300);
 
 /// One call of the tool at a time: it keeps its session and server list in files.
 static CALLS: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
@@ -412,17 +415,44 @@ pub async fn watch(emit: impl Fn(Service)) -> Result<(), Error> {
     emit(service.clone());
     let mut tick = tokio::time::interval(STATUS_EVERY);
     tick.tick().await;
+    let mut sign_in_until: Option<tokio::time::Instant> = None;
+    let mut cities = std::collections::BTreeSet::<String>::new();
+    let mut sign_in_poll = tokio::time::interval(SIGN_IN_POLL);
     loop {
         tokio::select! {
+            _ = sign_in_poll.tick(), if sign_in_until.is_some() => {
+                let before = service.account.clone();
+                read_all(&program, &mut service, state == Tunnel::Up).await;
+                let past = sign_in_until.is_some_and(|t| tokio::time::Instant::now() >= t);
+                if service.account.signed_in() || past {
+                    sign_in_until = None;
+                }
+                if service.account == before && sign_in_until.is_some() {
+                    continue;
+                }
+            }
             _ = super::WANTS.1.notified() => {
                 let wants = super::take_wants();
+                if wants.signing_in {
+                    sign_in_until = Some(tokio::time::Instant::now() + SIGN_IN_FOR);
+                    sign_in_poll.reset();
+                }
                 if wants.reread {
                     state = tunnel(&conn).await;
                     read_all(&program, &mut service, state == Tunnel::Up).await;
                 }
-                for code in wants.cities {
-                    read_cities(&program, &mut service, &code).await;
+                cities.extend(wants.cities);
+            }
+            // One country a turn, so a page shows each as it comes and a signal waits no longer.
+            Some(code) = async { cities.pop_first() }, if !cities.is_empty() => {
+                let known = service
+                    .countries
+                    .iter()
+                    .any(|c| c.code == code && c.cities.is_some());
+                if known {
+                    continue;
                 }
+                read_cities(&program, &mut service, &code).await;
             }
             now = rereads.next(|| tunnel(&conn)) => {
                 if now == state {

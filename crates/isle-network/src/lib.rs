@@ -87,6 +87,8 @@ pub struct Vpn {
     pub active: Option<String>,
     /// A VPN service's own tunnel, which only the service starts: `proton`.
     pub service: Option<String>,
+    /// Its protocol as a row names it: "WireGuard", "OpenVPN".
+    pub kind: String,
 }
 
 /// A Wi-Fi network saved, in range or not, once however many connections NetworkManager
@@ -173,6 +175,8 @@ struct SavedConn {
     wake: Option<u32>,
     /// `connection.interface-name`.
     interface: String,
+    /// `vpn.service-type`: the plugin's D-Bus name.
+    plugin: Option<String>,
 }
 
 /// The setting and key that hold a profile type's wake flags, and the flag for a magic packet.
@@ -238,11 +242,32 @@ async fn saved(conn: &Connection) -> Result<Vec<SavedConn>, Error> {
                 .map(|b| String::from_utf8_lossy(&b).into_owned()),
             auto: connection.bool("autoconnect").unwrap_or(true),
             interface: connection.str("interface-name").unwrap_or_default(),
+            plugin: section("vpn").str("service-type"),
             kind,
             wake,
         });
     }
     Ok(out)
+}
+
+/// A VPN's protocol by its connection type and plugin.
+fn vpn_kind(kind: &str, plugin: Option<&str>) -> String {
+    if kind == "wireguard" {
+        return "WireGuard".into();
+    }
+    let tail = plugin.and_then(|p| p.rsplit('.').next()).unwrap_or("");
+    match tail {
+        "openvpn" => "OpenVPN",
+        "openconnect" => "OpenConnect",
+        "vpnc" => "Cisco IPsec",
+        "strongswan" | "libreswan" => "IPsec",
+        "l2tp" => "L2TP",
+        "pptp" => "PPTP",
+        "fortisslvpn" => "Fortinet SSL",
+        "sstp" => "SSTP",
+        _ => "VPN",
+    }
+    .into()
 }
 
 async fn read(conn: &Connection) -> Result<State, Error> {
@@ -356,7 +381,7 @@ async fn read(conn: &Connection) -> Result<State, Error> {
     state.vpns = saved
         .iter()
         .filter(|s| s.kind == "vpn" || s.kind == "wireguard")
-        .map(|SavedConn { path, id, interface, .. }| {
+        .map(|SavedConn { path, id, interface, kind, plugin, .. }| {
             let (active, link) = active
                 .get(path)
                 .map_or((None, Link::Disconnected), |(a, l)| (Some(a.clone()), *l));
@@ -366,6 +391,7 @@ async fn read(conn: &Connection) -> Result<State, Error> {
                 link,
                 active,
                 service: services_owner(id, interface).map(str::to_owned),
+                kind: vpn_kind(kind, plugin.as_deref()),
             }
         })
         .collect();

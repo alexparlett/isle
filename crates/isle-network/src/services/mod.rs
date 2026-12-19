@@ -145,6 +145,7 @@ pub struct Services {
 struct Wants {
     reread: bool,
     cities: BTreeSet<String>,
+    signing_in: bool,
 }
 
 static WANTS: LazyLock<(Mutex<Wants>, Notify)> = LazyLock::new(Default::default);
@@ -152,6 +153,13 @@ static WANTS: LazyLock<(Mutex<Wants>, Notify)> = LazyLock::new(Default::default)
 /// Reads every service again: after a sign-in in a terminal, say.
 pub fn reread() {
     WANTS.0.lock().unwrap().reread = true;
+    WANTS.1.notify_one();
+}
+
+/// A sign-in is under way in a terminal: the account is read again every few seconds until
+/// it is signed in, for a few minutes at most.
+pub fn signing_in() {
+    WANTS.0.lock().unwrap().signing_in = true;
     WANTS.1.notify_one();
 }
 

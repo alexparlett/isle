@@ -1232,3 +1232,8 @@
   Next: 20k.4 after the board's gate.
 - 2026-12-19: 20k.2's board passed (lgtm): every recommendation stands.
   Next: 20k.4.
+- 2026-12-19: 20k.4 built: Control Centre's VPN page (Proton's head, Fastest,
+  recent places, All Countries with search, NetworkManager's connections),
+  the glyph's detail, the lapsed sign-in's notice, Settings › Network's VPN
+  row and Spotlight's actions; headless tests and a VM check. An open
+  panel's page no longer fades in anew when its height changes. Next: 20k.5.

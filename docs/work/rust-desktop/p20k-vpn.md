@@ -276,6 +276,16 @@ there. The VM's imports ran inside the signed-in session.
     on demand trusts the Wi-Fi network in use when it is turned on
     (Finding 7).
 
+12. **Built in 20k.4, where it differs from the board.** `protonvpn cities
+    list` takes one country a call, so a country's cities are read when it
+    is opened, and every country's, one call at a time, once a search is
+    typed; a city matches as its country's list arrives. A city's row
+    leads with Phosphor's push-pin, as Isle's glyph set has no map pin.
+    Proton's card is the page's first rows, not a card of its own: the
+    panel's pages are one list. Settings follows Proton VPN with its own
+    watcher, as it does NetworkManager, so the tool may be asked by the
+    compositor and Settings at once; each process runs one call at a time.
+
 ## Not in P20k
 
 Other VPN services. Split tunnelling. Proton's sign-in drawn by Isle.

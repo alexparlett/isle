@@ -10,6 +10,7 @@ pub mod media;
 pub mod network;
 pub mod power;
 pub mod tray;
+pub mod vpn;
 
 use std::{collections::BTreeMap, error::Error, time::Duration};
 
@@ -56,8 +57,7 @@ pub struct Services {
     /// The network being joined: its name and access point.
     pub joining: Option<(String, String)>,
     pub scan: Option<tokio::task::JoinHandle<()>>,
-    /// The VPN last connected, which VPN's switch connects again.
-    pub last_vpn: Option<String>,
+    pub vpn: vpn::VpnState,
     /// Wired and Wi-Fi profiles seen, so wake for network access reaches one added later.
     pub wake_seen: std::collections::HashSet<String>,
     /// Folded groups of rows opened, by `module/row`.
@@ -91,6 +91,8 @@ impl Services {
             "audio": entry(&self.audio, applied("audio")),
             "cameras": entry(&self.cameras, applied("cameras")),
             "network": entry(&self.network, applied("network")),
+            "vpn": entry(&self.vpn.services, applied("vpn")),
+            "vpn-memory": self.vpn.memory,
             "bluetooth": entry(&self.bluetooth, applied("bluetooth")),
             "media": entry(&self.media, applied("media")),
             "disks": entry(&self.disks, applied("disks")),
@@ -228,7 +230,7 @@ impl Default for Services {
             network: Default::default(),
             joining: None,
             scan: None,
-            last_vpn: None,
+            vpn: Default::default(),
             wake_seen: Default::default(),
             expanded: Default::default(),
             tray: Default::default(),

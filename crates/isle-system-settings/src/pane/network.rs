@@ -620,10 +620,11 @@ pub struct Network {
 
 impl Component for Network {
     fn render(&self) -> impl IntoElement {
-        let services = use_follow(&[Follow::Network]);
+        let services = use_follow(&[Follow::Network, Follow::Vpn]);
         let r = Rows::new(&self.at);
         let nav = Nav::get();
         let state = services.network.read().state.clone();
+        let proton = services.vpn.read().state.proton.clone();
         if self.at.sub.as_deref() == Some("Ethernet") {
             return Ethernet {
                 at: self.at.clone(),
@@ -660,18 +661,21 @@ impl Component for Network {
                     .into_element(),
             );
         }
-        if !state.vpns.is_empty() {
-            let link = if state.vpns.iter().any(|v| v.link == Link::Connected) {
-                Link::Connected
-            } else {
-                Link::Disconnected
+        if !state.vpns.is_empty() || proton.account.signed_in() {
+            let connected = state.vpns.iter().find(|v| v.link == Link::Connected);
+            let link = connected.map_or(Link::Disconnected, |v| v.link);
+            let word = match connected {
+                Some(v) if v.service.as_deref() == Some("proton") => match &proton.server {
+                    Some(s) => format!("Proton, {}", s.place()),
+                    None => "Proton".into(),
+                },
+                Some(v) => v.name.clone(),
+                None => link_word(link).into(),
             };
             rows.push(
                 r.row("vpn", "VPN", None)
                     .leading(dot(link))
-                    .opens(Some(link_word(link).into()), move |_| {
-                        nav.go(Location::pane("vpn"))
-                    })
+                    .opens(Some(word), move |_| nav.go(Location::pane("vpn")))
                     .into_element(),
             );
         }

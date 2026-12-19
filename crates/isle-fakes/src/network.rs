@@ -456,6 +456,15 @@ impl SavedIface {
             Saved::Wired(_) => {
                 out.insert("802-3-ethernet".to_owned(), HashMap::new());
             }
+            Saved::Vpn(_) => {
+                out.insert(
+                    "vpn".to_owned(),
+                    HashMap::from([(
+                        "service-type".to_owned(),
+                        value(Value::from("org.freedesktop.NetworkManager.openvpn")),
+                    )]),
+                );
+            }
             _ => {}
         }
         out

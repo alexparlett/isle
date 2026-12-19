@@ -441,6 +441,31 @@ signing in.
     share a width and a leading edge; a fill takes it away. ⌘\ pressed
     over it was first taken as typing, which closed it before the
     shortcut: a key with ⌘, Ctrl or Option held is no longer typing.
+22. **`item list` carries no user names or websites.** Read on the host
+    2026-12-19, `pass-cli` 2.3.3 (2.8.2 offered, not installed), signed in
+    from a shell without `PROTON_PASS_LINUX_KEYRING`, so on the kernel
+    keyring; the login first forced a logout, as in Finding 11, and Isle's
+    own `dbus` will force another unless the user signs in again from an
+    Isle session. `vault list` gives `vaults[]` of `name`, `share_id`,
+    `vault_id`; `item list` gives `items[]` of `id`, `share_id`,
+    `vault_id`, `title`, `item_type`, `state`, `flags`, and its create,
+    modify and last-use times, and `folders[]`: no user name, website or
+    TOTP. So Isle's Proton Pass entries carry titles only and match an app
+    only by the user's choice (choice 6's list assumed otherwise). They
+    are in `item view --output json`, under `item.content.content.Login`:
+    `email`, `username`, `urls`, `autofill_urls`, `totp_uri`, `passkeys`
+    and the `password`. Whether `item list --show-secrets` carries them in
+    one call per vault is not read: it returns every password, which is
+    the user's to allow.
+23. **The host's timings.** `info` 1.0 s, `vault list` 0.3 s; Isle's list
+    call (`--filter-type login --filter-state active`) 3.4 s on the vault
+    of several hundred logins and 1.5 s on each small one; `item view
+    --field password` 0.5 to 0.9 s, `item view --output json` 1.4 s. An
+    `item view` per login would take minutes, so it cannot feed the list.
+24. **`--field username` fails on a login with only an email.** It exits
+    1 where `--field email` answers; `url`, `website` fail too, `urls`
+    answers. Isle fetches a user name with `--field username`, so a user
+    name fill from such a login fails.
 
 ## Outcome
 
@@ -472,8 +497,8 @@ Differences from the plan:
   the user approved then.
 - **⌘\ acts over games** (Finding 16).
 
-Open at the close: `pass-cli` on the host is signed out, so its real JSON
-is read only by the fake's shape until the host run; GTK 4's dead keys
+Open at the close: `pass-cli`'s real JSON lacks the user names and
+websites the list reads (Findings 22 to 24, read after the close); GTK 4's dead keys
 and compose under Isle (Finding 2) are not P20c's.
 
 ### The host run

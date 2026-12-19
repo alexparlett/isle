@@ -1197,3 +1197,7 @@
   Outside P20c: the input devices libinput finds on taking the seat were
   taken in only at the first input, so pointer settings and the keyboard
   list waited for it; they are now taken in at start.
+  The host's `pass-cli` 2.3.3 read at last (Findings 22 to 24): `item
+  list` has no user names or websites, so Proton Pass entries match apps
+  only by the user's choice, and a user name fill from an email-only
+  login fails. Not fixed; how to read them is the user's call.

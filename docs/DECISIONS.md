@@ -2615,3 +2615,18 @@ All and Logins; locked, the content holds Unlock… (the lock code, to
 `pass-cli` on its standard input) or, signed out, Sign In… (`pass-cli
 login` in the user's terminal). Its detail says "Edit this item in Proton
 Pass." Rejected for now: creating or editing Proton Pass items.
+
+**B213 · A helper strips Proton Pass's secrets from its list.** Built in
+P20c, after the close. `pass-cli` 2.3.3's plain `item list` has titles
+only; its websites and user names come only with `--show-secrets`, which
+brings every password, note, hidden field and passkey. So `isle-vault`
+lists Proton Pass through `/usr/lib/isle/isle-vault-list`: a process
+started for each list that runs `vault list` and `item list
+--show-secrets` per vault, reads only the title, `username` or else
+`email`, `urls` and whether there is a `totp_uri`, and answers that as
+JSON. The compositor, Keychain and Settings never hold the vault's
+secrets. A user name fill asks for `email` where the login has no
+`username`. Rejected: parsing `--show-secrets` in each process (board 4's
+B), which puts every secret in all three at each list; titles only (C);
+`item view` per login, which returns the password too and takes minutes;
+waiting for a newer `pass-cli`.

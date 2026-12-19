@@ -89,6 +89,10 @@ impl Fakes {
         );
         // SAFETY: set while holding the tests' lock, before the window's threads read it.
         unsafe { std::env::set_var("ISLE_PASS_CLI", &fake.program) };
+        // Built beforehand: `cargo build -p isle-vault --bins`.
+        let lister = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/debug/isle-vault-list");
+        // SAFETY: as above.
+        unsafe { std::env::set_var("ISLE_VAULT_LIST", lister) };
         fake
     }
 }

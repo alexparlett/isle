@@ -1201,4 +1201,8 @@
   list` has no user names or websites, so Proton Pass entries match apps
   only by the user's choice, and a user name fill from an email-only
   login fails. `item list --show-secrets` has them, with every secret
-  (Finding 25). Not fixed; how to read them is the user's call.
+  (Finding 25). Board 4's A is built (B213, Finding 26):
+  `isle-vault-list` reads that list and hands Isle titles, websites and
+  user names only, and a user name fill falls back to `email`. The
+  package gains `/usr/lib/isle/isle-vault-list`; the host run is the
+  user's.

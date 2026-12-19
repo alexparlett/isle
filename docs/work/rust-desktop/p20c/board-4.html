@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proton Pass's websites and user names</title>
+<meta name="claude:search" content="A decision board for a desktop password manager: how to read Proton Pass logins' websites and user names when the CLI's plain list omits them, weighing a stripping helper process against in-process parsing and titles only.">
+<style>
+  :root { color-scheme: light dark; --fg: #1d1d1f; --fg2: #5b5b60; --bg: #fbfbfd; --card: #ffffff; --rule: #d9d9de; --accent: #0a64d8; --risk: #c62f2f; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #ececf0; --fg2: #a1a1aa; --bg: #18181b; --card: #222226; --rule: #3a3a40; --accent: #5aa2ff; --risk: #ff6b6b; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 -apple-system, "Inter", "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 40px 24px 64px; }
+  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  h2 { font-size: 18px; margin: 36px 0 8px; }
+  p.lede { color: var(--fg2); margin: 0 0 24px; }
+  .opt { background: var(--card); border: 1px solid var(--rule); border-radius: 12px; padding: 18px 20px; margin: 16px 0; }
+  .opt.rec { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .opt h3 { margin: 0 0 4px; font-size: 16px; }
+  .tag { font-size: 12px; font-weight: 600; color: var(--accent); margin-left: 8px; }
+  figure { margin: 12px 0 8px; }
+  figure svg { width: 100%; height: auto; display: block; color: var(--fg); }
+  figcaption { font-size: 13px; color: var(--fg2); margin-top: 4px; }
+  ul { margin: 6px 0 0; padding-left: 20px; }
+  li { margin: 2px 0; }
+  .pro::marker { content: "+  "; color: var(--accent); font-weight: 700; }
+  .con::marker { content: "−  "; color: var(--risk); font-weight: 700; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; margin-top: 8px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { color: var(--fg2); font-weight: 600; font-size: 13px; }
+  code { font: 13px ui-monospace, "JetBrains Mono", monospace; }
+  .ask { border-top: 1px solid var(--rule); margin-top: 36px; padding-top: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Proton Pass's websites and user names</h1>
+  <p class="lede">P20c, Findings 22 to 25. The host's <code>pass-cli</code> 2.3.3 lists only titles: no websites, user names or TOTP. So Isle's Proton Pass logins can't match an app by its website, and the list and Keychain show no user names. Only <code>item list --show-secrets</code> carries them in one call per vault (3.9 s on the large vault), and it brings every password, note, hidden field and passkey with them. The compositor, Keychain and System Settings each read the list through <code>isle-vault</code>, at start, on unlock, when opened, and every ten minutes.</p>
+
+  <div class="opt rec">
+    <h3>A · A helper strips the secrets<span class="tag">Recommended</span></h3>
+    <figure>
+      <svg viewBox="0 0 800 130" role="img" aria-label="pass-cli hands every secret only to a short-lived helper, which hands Isle's processes titles, websites and user names only">
+        <defs>
+          <marker id="aA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+          <marker id="aAr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d84040"/></marker>
+        </defs>
+        <g fill="none" stroke="currentColor" stroke-width="1.4">
+          <rect x="10" y="40" width="130" height="50" rx="8"/>
+          <rect x="250" y="40" width="160" height="50" rx="8" stroke-dasharray="5 4"/>
+          <rect x="620" y="10" width="170" height="30" rx="6"/>
+          <rect x="620" y="50" width="170" height="30" rx="6"/>
+          <rect x="620" y="90" width="170" height="30" rx="6"/>
+        </g>
+        <line x1="140" y1="65" x2="246" y2="65" stroke="#d84040" stroke-width="2" marker-end="url(#aAr)"/>
+        <g stroke="currentColor" stroke-width="1.4" fill="none" marker-end="url(#aA)">
+          <path d="M410,65 L570,65 L570,25 L616,25"/>
+          <path d="M570,65 L616,65"/>
+          <path d="M570,65 L570,105 L616,105"/>
+        </g>
+        <g fill="currentColor" font-size="12.5" text-anchor="middle">
+          <text x="75" y="69">pass-cli</text>
+          <text x="330" y="62">isle-vault-list</text>
+          <text x="330" y="78" font-size="11" opacity=".7">lives a few seconds</text>
+          <text x="705" y="29">compositor</text>
+          <text x="705" y="69">Keychain</text>
+          <text x="705" y="109">System Settings</text>
+          <text x="193" y="56" fill="#d84040">every secret</text>
+          <text x="490" y="56" font-size="11">titles, websites, user names</text>
+        </g>
+      </svg>
+      <figcaption>Every secret reaches only the helper. Isle's long-lived processes never hold a password they weren't asked to fill.</figcaption>
+    </figure>
+    <ul>
+      <li class="pro">Proton Pass logins match apps by website and show their user names, as keyring logins do.</li>
+      <li class="pro">The compositor, Keychain and Settings never hold the vault's secrets. A crash dump or a bug in them can't leak what they never saw.</li>
+      <li class="pro">The helper reads only the fields it keeps, wipes its buffer and exits. It is the one place that touches the full JSON.</li>
+      <li class="con">One more small binary in the package, and a process spawned per list.</li>
+    </ul>
+  </div>
+
+  <div class="opt">
+    <h3>B · Each process reads only what it needs</h3>
+    <figure>
+      <svg viewBox="0 0 800 130" role="img" aria-label="pass-cli hands every secret straight to each of Isle's three processes, which keep titles, websites and user names and wipe the rest">
+        <defs><marker id="aBr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d84040"/></marker></defs>
+        <g fill="none" stroke="currentColor" stroke-width="1.4">
+          <rect x="10" y="40" width="130" height="50" rx="8"/>
+          <rect x="560" y="10" width="230" height="30" rx="6"/>
+          <rect x="560" y="50" width="230" height="30" rx="6"/>
+          <rect x="560" y="90" width="230" height="30" rx="6"/>
+        </g>
+        <g stroke="#d84040" stroke-width="2" fill="none" marker-end="url(#aBr)">
+          <path d="M140,65 L330,65 L330,25 L556,25"/>
+          <path d="M330,65 L556,65"/>
+          <path d="M330,65 L330,105 L556,105"/>
+        </g>
+        <g fill="currentColor" font-size="12.5" text-anchor="middle">
+          <text x="75" y="69">pass-cli</text>
+          <text x="675" y="29">compositor: keeps a few, wipes</text>
+          <text x="675" y="69">Keychain: keeps a few, wipes</text>
+          <text x="675" y="109">Settings: keeps a few, wipes</text>
+          <text x="235" y="56" fill="#d84040">every secret</text>
+          <text x="445" y="56" fill="#d84040" font-size="11">to each, every list</text>
+        </g>
+      </svg>
+      <figcaption>The same JSON goes into all three processes. Each keeps the fields it needs and wipes the buffer at once.</figcaption>
+    </figure>
+    <ul>
+      <li class="pro">The same matching as A, and no new binary: <code>parse_items</code> already reads this shape.</li>
+      <li class="con">The vault's every secret passes through the compositor, Keychain and Settings at each list, about every ten minutes. Each is wiped after, but a crash at that moment dumps them.</li>
+    </ul>
+  </div>
+
+  <div class="opt">
+    <h3>C · Titles only, as now</h3>
+    <ul>
+      <li class="pro">No secret is read except the one being filled.</li>
+      <li class="con">Proton Pass logins match an app only after "Use for {app}" in Keychain. Neither the list nor Keychain shows their user names. With hundreds of logins, nearly every app needs that step once.</li>
+    </ul>
+  </div>
+
+  <h2>Rejected</h2>
+  <table>
+    <tr><th>Option</th><th>Why not</th></tr>
+    <tr><td><code>item view</code> for each login</td><td>Each call returns the password too, so it's no cleaner than B, and at 0.5 to 1.4 s a call it takes minutes for one list.</td></tr>
+    <tr><td>Wait for a newer <code>pass-cli</code></td><td>2.8.2 is offered and may list more, but that's unknown, and updating is yours. A or B read the newer version's list just the same if it adds these fields.</td></tr>
+  </table>
+
+  <h2>Whichever you choose</h2>
+  <p>Finding 24: a user name fill from a login with only an email fails, because Isle asks for <code>--field username</code>. It will ask for <code>email</code> when the login has no user name. That needs the list to know which field the login holds, so under C it would try one, then the other.</p>
+
+  <div class="ask">
+    <h2>For you to answer</h2>
+    <p>Reply lgtm or name another. Recommended: <b>A · a helper strips the secrets</b>. It gives Proton Pass logins the same matching as keyring logins, and the compositor, Keychain and Settings never hold the vault's secrets.</p>
+  </div>
+</main>
+</body>
+</html>

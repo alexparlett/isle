@@ -81,7 +81,7 @@ build() {
   # (B26).
   cargo build --frozen --release \
     -p isle-compositor -p isle-session -p isle-cli -p isle-auth -p isle-record -p isle-providers -p isle-xembed
-  cargo build --frozen --release -p isle-system-settings -p isle-files -p isle-thumbnail -p isle-monitor -p isle-process-helper -p isle-cleaner -p isle-clean-helper -p isle-keychain -p isle-store
+  cargo build --frozen --release -p isle-system-settings -p isle-files -p isle-thumbnail -p isle-monitor -p isle-process-helper -p isle-cleaner -p isle-clean-helper -p isle-keychain -p isle-vault -p isle-store
 }
 
 package() {
@@ -104,6 +104,7 @@ package() {
     "$pkgdir/usr/share/dbus-1/services/io.github.alexparlett.Isle.Files.service"
   install -Dm755 "$target/isle-process-helper" "$pkgdir/usr/lib/isle/isle-process-helper"
   install -Dm755 "$target/isle-clean-helper" "$pkgdir/usr/lib/isle/isle-clean-helper"
+  install -Dm755 "$target/isle-vault-list" "$pkgdir/usr/lib/isle/isle-vault-list"
   install -Dm644 data/polkit/io.github.alexparlett.Isle.Cleaner.policy \
     "$pkgdir/usr/share/polkit-1/actions/io.github.alexparlett.Isle.Cleaner.policy"
   install -Dm644 data/polkit/io.github.alexparlett.Isle.Keychain.policy \

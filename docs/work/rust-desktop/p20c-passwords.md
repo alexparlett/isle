@@ -473,6 +473,17 @@ signing in.
     shape (an empty `username` falls through to `email`), so the flag
     alone would fill the list; the cost is every secret passing through
     the compositor's memory as plain JSON at each list.
+26. **`isle-vault-list` reads it for them (B213, board 4's A).** The list
+    comes from a helper that runs `--show-secrets` and answers only
+    titles, websites, user names and whether there is a TOTP; a user
+    name fill from an email-only login asks for `email`. The fake
+    `pass-cli` now answers as 2.3.3 does (no login content without the
+    flag, an email as `email`), and `tests/proton.rs` checks the
+    helper's answer holds no password. Keychain's tests run the built
+    helper: `cargo build -p isle-vault --bins` first. Walked in the VM:
+    the Proton Pass Discord login matched the Discord app by its website
+    with no "Use for", and Keychain showed its user name and website; no
+    panic, no helper left running.
 
 ## Outcome
 
@@ -506,7 +517,8 @@ Differences from the plan:
 
 Open at the close: `pass-cli`'s plain list lacks the user names and
 websites the list reads, and only `--show-secrets` has them (Findings 22
-to 25, read after the close); GTK 4's dead keys
+to 25, read after the close; read through a helper since, Finding 26);
+GTK 4's dead keys
 and compose under Isle (Finding 2) are not P20c's.
 
 ### The host run

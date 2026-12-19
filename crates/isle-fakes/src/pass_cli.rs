@@ -1,5 +1,7 @@
 //! A fake `pass-cli`: a script answering the calls `isle_vault::proton` makes from a state
-//! file the test changes, and logging each call's arguments.
+//! file the test changes, and logging each call's arguments. As 2.3.3 does, its `item list`
+//! gives no login content without `--show-secrets`, and a user that is an email is the
+//! login's `email`, with no `username` to view.
 
 use std::{
     os::unix::fs::PermissionsExt,
@@ -53,7 +55,11 @@ esac
 case "$1 $2" in
   "info --output") echo '{"user":"fake"}' ;;
   "vault list") cat "$dir/vaults.json" ;;
-  "item list") cat "$dir/items-$4.json" ;;
+  "item list")
+    case "$*" in
+      *--show-secrets*) cat "$dir/secrets-$4.json" ;;
+      *) cat "$dir/items-$4.json" ;;
+    esac ;;
   "item view")
     f="$dir/secret-$4-$6-$8"
     if [ -f "$f" ]; then cat "$f"; else echo "Error: Item not found" >&2; exit 1; fi ;;
@@ -79,29 +85,46 @@ impl PassCli {
         )
         .unwrap();
         for v in vaults {
-            let items: Vec<serde_json::Value> = v
+            let plain: Vec<serde_json::Value> = v
                 .items
                 .iter()
                 .map(|i| {
+                    serde_json::json!({
+                        "id": i.id, "share_id": v.share, "title": i.title, "item_type": "login",
+                        "state": "active", "flags": [],
+                    })
+                })
+                .collect();
+            let full: Vec<serde_json::Value> = v
+                .items
+                .iter()
+                .map(|i| {
+                    let (username, email) = if i.user.contains('@') { ("", i.user) } else { (i.user, "") };
                     serde_json::json!({
                         "id": i.id,
                         "share_id": v.share,
                         "content": {
                             "title": i.title,
-                            "content": { "Login": { "username": i.user, "urls": [i.url] } }
+                            "note": "",
+                            "content": { "Login": {
+                                "username": username, "email": email, "urls": [i.url],
+                                "password": i.password, "totp_uri": "", "passkeys": [],
+                            } }
                         }
                     })
                 })
                 .collect();
-            std::fs::write(
-                dir.join(format!("items-{}.json", v.share)),
-                serde_json::json!({ "items": items }).to_string(),
-            )
-            .unwrap();
+            let write = |name: String, items: Vec<serde_json::Value>| {
+                std::fs::write(dir.join(name), serde_json::json!({ "items": items, "folders": [] }).to_string())
+                    .unwrap()
+            };
+            write(format!("items-{}.json", v.share), plain);
+            write(format!("secrets-{}.json", v.share), full);
             for i in &v.items {
                 let at = |field: &str| dir.join(format!("secret-{}-{}-{field}", v.share, i.id));
                 std::fs::write(at("password"), i.password).unwrap();
-                std::fs::write(at("username"), i.user).unwrap();
+                let field = if i.user.contains('@') { "email" } else { "username" };
+                std::fs::write(at(field), i.user).unwrap();
             }
         }
         let fake = PassCli {

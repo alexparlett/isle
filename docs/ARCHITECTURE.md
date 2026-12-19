@@ -1091,7 +1091,9 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   and the list in memory. The compositor's `autofill::vault` worker owns
   it, refreshes it, and answers one `Fetch` per field after
   `isle_secrets::gate` has the grant; Keychain reads the same sources in
-  its store.
+  its store. Proton Pass's list comes from `isle-vault-list` (B213), a
+  process per list that alone reads `pass-cli`'s secrets and answers with
+  titles, websites and user names.
 - **The field** (B209, B210). `text-input-v3` is served all session;
   `autofill::field` reads each focused field's purpose and hints,
   `autofill::atspi` its extents from AT-SPI focus events, the caret it

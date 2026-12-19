@@ -1212,3 +1212,14 @@
 - 2026-12-19: 20k.0 done: `platform.md` has a VPN section under Network
   and Bluetooth agents, `shell.md` Control Centre 5 and `apps.md`
   Settings 11 follow, the providers' parity rows narrowed.
+- 2026-12-19: 20k.1's probes (the sheet's Findings 1–10). The host's
+  Proton session has lapsed: `info` still names the account, `countries
+  list` gets HTTP 401. `config list` has no Protocol. Proton's tunnel is a
+  user-owned `wireguard` connection "ProtonVPN {server}" on `proton0`,
+  its UUID in Proton's cache; the kill switch's connections are `dummy`.
+  An imported WireGuard file connects at once and joins by itself. The
+  host is on Wi-Fi now. Still to read on the host, with the user signed
+  in and their yes: a connect, `status` connected, the tunnel's real
+  D-Bus view, the kill switch holding. 20k.2's board drawn
+  (`p20k/board-1.html`, also a private Artifact, "VPN"), waiting on the
+  user's lgtm.

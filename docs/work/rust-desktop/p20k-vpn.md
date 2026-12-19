@@ -265,6 +265,13 @@ there. The VM's imports ran inside the signed-in session.
     `mac80211_hwsim`; with `hostapd` installed in the guest, on demand can
     be walked across a real Wi-Fi change.
 
+11. **The board** (`p20k/board-1.html`, also a private Artifact, "VPN")
+    drawn 2026-12-19: Control Centre's module and page in seven states,
+    the countries sub-page, the island's glyph and the lapsed sign-in's
+    notification, Settings › VPN signed in and out, Add VPN Configuration,
+    the file panel, an import left off, a refused file and on demand, and
+    Spotlight's actions. Ten recommendations, waiting on the user.
+
 ## Not in P20k
 
 Other VPN services. Split tunnelling. Proton's sign-in drawn by Isle.

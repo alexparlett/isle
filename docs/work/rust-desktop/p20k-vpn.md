@@ -194,6 +194,77 @@ connects, this sheet's outcome and the host run's checklist, which is the
 user's: Proton connected from Control Centre to a country and back to
 Fastest, the kill switch, a WireGuard file imported.
 
+## Findings
+
+Read 2026-12-19. The host's are read only; nothing connected or changed
+there. The VM's imports ran inside the signed-in session.
+
+1. **The host's session has lapsed.** `protonvpn info` prints
+   "Account: '…'" from the keyring in 0.3 s and says nothing of the
+   session; `countries list` refreshes the stale server list, gets
+   "Error: [HTTP/401, 401] Invalid access token" and exits 1 after 1.2 s.
+   So only a call to Proton's API shows a lapse: `info` says who, the
+   places' read says whether it still works (choice 6's notice is raised
+   from that 401).
+2. **Timings, signed in but lapsed:** `info` 0.32 s, `status`
+   (disconnected) 0.36 s, `config list` 0.34 s, `countries list` 1.17 s
+   to its error, every `--help` about 0.17 s (Python's start). `status`
+   while connected also refreshes the server list for the server's load
+   and city, so it costs what `countries list` does.
+3. **`config list` has no Protocol.** CLI 1.1.2 lists `netshield`
+   (`off`, `malware-only`, `malware-ads-trackers`), `kill-switch` (`off`,
+   `standard`), `port-forwarding`, `custom-dns` (on with `--dns` a comma
+   list), `vpn-accelerator`, `moderate-nat`, `ipv6` and
+   `anonymous-crash-reports`, as a two-column table. The protocol is
+   WireGuard unless Proton's settings say otherwise, and the CLI warns
+   that OpenVPN is not fully supported. Choice 9's rows are what
+   `config list` gives, so Protocol is not one.
+4. **Places:** `countries list` is a table of name and code; `cities list
+   <code>` a table of city and features (P2P, Secure Core, Tor). `connect`
+   takes `--country`, `--city`, a server name (`CH#12`), `--p2p`,
+   `--securecore`, `--tor`, `--random`; location choice needs a paid plan,
+   else a usage error says so. `servers` prints only a link.
+5. **Proton's tunnel in NetworkManager** (from `python-proton-vpn-api-core`
+   6.2.0's source, to be confirmed by a connect): a `wireguard` connection
+   with id "ProtonVPN {server}", interface `proton0`, a fresh UUID, owned
+   by the user (`permissions user:…`) and added unsaved, so it lives under
+   `/run`. Its UUID is written to
+   `~/.cache/Proton/VPN/connection/connection_persistence.json` with the
+   backend, protocol and server IP. A disconnect by hand deletes the
+   connection; a drop leaves it inactive, which Proton reads as an error.
+   OpenVPN tunnels are `vpn` connections with the same id and device.
+6. **The kill switch's connections are `dummy`:** "pvpn-killswitch" and
+   "pvpn-killswitch-ipv6" on `pvpnksintrf0` (owned by the user), or the
+   `-perm` and `pvpnksintrf1` system ones for a permanent switch, which
+   CLI 1.1.2 cannot set. They are never listed as VPNs; one active with
+   no tunnel up means traffic is blocked.
+7. **The host is on Wi-Fi now** ("Gigaclear_9A54" on `wlan0`), not wired
+   as this sheet read on 12-11. On demand (choice 11) would act at home
+   unless that network is trusted.
+8. **Import in the VM** (NetworkManager 1.58.1, `networkmanager-openvpn`
+   1.12.5): `nmcli connection import type wireguard file x.conf` and
+   `type openvpn file x.ovpn` each took 50–90 ms. Outside a session
+   (ssh) both are refused with "Insufficient privileges" (exit 4); inside
+   the signed-in session they pass without a prompt, NetworkManager's
+   wheel rule granting `settings.modify.system` to a local wheel user
+   (the host's user is in wheel; others are asked by Isle's polkit agent).
+   Refusals name their cause in one line, exit 1: "invalid secret
+   'PrivateKey' at badkey.conf:2", "The name of the WireGuard config must
+   be a valid interface name followed by \".conf\"" (a file name over 15
+   characters), "unrecognized line at junk.conf:1", and for a `.conf`
+   given as OpenVPN "The file to import wasn't a valid OpenVPN client
+   configuration".
+9. **An imported WireGuard connection connects at once and joins by
+   itself:** `autoconnect` yes, activated on import. With an unreachable
+   peer and `AllowedIPs = 0.0.0.0/0` the guest lost the internet until it
+   was taken down. OpenVPN imports are not activated but are also
+   `autoconnect` yes. An `.ovpn`'s inline CA is written to the importing
+   user's `~/.local/share/networkmanagement/certificates/nm-openvpn/`; a
+   CA file it names but that is missing is not checked at import.
+10. **The guest has no Wi-Fi device,** but its kernel has
+    `mac80211_hwsim`; with `hostapd` installed in the guest, on demand can
+    be walked across a real Wi-Fi change.
+
 ## Not in P20k
 
 Other VPN services. Split tunnelling. Proton's sign-in drawn by Isle.

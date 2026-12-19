@@ -422,6 +422,16 @@ signing in.
     the field's line at the list's trailing end (B210). The walk also
     found the list's header and rows laid out without flex content, which
     pushed ⋯ and the source past the list's edge.
+20. **A, walked, was still far from the field.** In zenity the icon sat
+    past the field's end; in Electron, beyond the field at the list's end.
+    zenity's extents are the field's true size, offset by (46, 54) in its
+    surface, so they are now placed at the caret, nine points in from the
+    field's edge as GTK draws it, and the icon sits inside the field (B210).
+    Electron reports only the click, and zenity with accessibility off
+    only the caret: there the icon is now just past the pointer or the
+    caret inside the field and leaves when typing starts, even as GTK
+    resends the caret after each key. The plate is opaque, since the soft
+    one vanished on a white field.
 
 ## Outcome
 

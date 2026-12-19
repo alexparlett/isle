@@ -22,6 +22,8 @@ use tracing::{info, warn};
 use super::{atspi::Focused, vault};
 use crate::state::State;
 
+/// How far in from its leading edge GTK draws an empty field's caret.
+const CARET_INSET: i32 = 9;
 /// How recent a focus event or a press must be to place the field that took focus.
 const PLACE_WITHIN: Duration = Duration::from_millis(1500);
 /// A password field focused this soon after an email field's fill offers that entry first.
@@ -101,6 +103,8 @@ pub struct Open {
     pub place: Option<Place>,
     /// The field's caret as last committed, in its surface's coordinates.
     pub caret: Option<Rectangle<i32, Logical>>,
+    /// Typing took away an icon placed without the field's bounds.
+    pub typed: bool,
     pub entries: Vec<EntryId>,
     pub just_used: Option<EntryId>,
     pub list_open: bool,
@@ -206,6 +210,7 @@ impl State {
             kind,
             place,
             caret: None,
+            typed: false,
             list_open,
             entries,
             just_used,
@@ -237,7 +242,7 @@ impl State {
             && f.h > 0
         {
             let field = Rectangle::new((f.x, f.y).into(), (f.w, f.h).into());
-            if self.autofill_extents_agree(f.pid, window, field, None, now) {
+            if let Some(field) = self.autofill_extents(f.pid, window, field, None, now) {
                 return Some(Place::Field(field));
             }
         }
@@ -283,9 +288,9 @@ impl State {
             && focused.w > 0
         {
             let (window, caret) = (open.window.clone(), open.caret);
-            if !self.autofill_extents_agree(focused.pid, &window, field, caret, focused.at) {
+            let Some(field) = self.autofill_extents(focused.pid, &window, field, caret, focused.at) else {
                 return;
-            }
+            };
             if let Some(open) = self.isle.autofill.open.as_mut() {
                 open.place = Some(Place::Field(field));
             }
@@ -304,57 +309,86 @@ impl State {
             return;
         }
         open.caret = Some(caret);
-        match open.place {
+        if open.typed {
+            return;
+        }
+        let place = match open.place {
             Some(Place::Caret(_)) => return,
             Some(Place::Field(field)) if holds(field, caret) => return,
-            Some(Place::Field(_)) => {
-                if let Some(pid) = open.pid {
-                    self.isle.autofill.misplaced.insert(pid as u32);
-                }
+            Some(Place::Field(field)) => {
+                let (pid, window) = (open.pid.unwrap_or_default() as u32, open.window.clone());
+                self.autofill_extents(pid, &window, field, Some(caret), Instant::now())
+                    .map_or(Place::Caret(caret), Place::Field)
             }
-            None | Some(Place::Click(_)) => {}
-        }
+            None | Some(Place::Click(_)) => {
+                let (pid, window, since) = (open.pid, open.window.clone(), open.since);
+                let now = Instant::now();
+                self.isle
+                    .autofill
+                    .focused
+                    .filter(|f| {
+                        let apart = f.at.max(since).duration_since(f.at.min(since));
+                        Some(f.pid as i32) == pid && f.w > 0 && apart < PLACE_WITHIN
+                    })
+                    .and_then(|f| {
+                        let field = Rectangle::new((f.x, f.y).into(), (f.w, f.h).into());
+                        self.autofill_extents(f.pid, &window, field, Some(caret), now)
+                    })
+                    .map_or(Place::Caret(caret), Place::Field)
+            }
+        };
         if let Some(open) = self.isle.autofill.open.as_mut() {
-            open.place = Some(Place::Caret(caret));
+            open.place = Some(place);
         }
         self.autofill_draw();
     }
 
-    /// Whether the extents hold the field's caret and the click that focused it, where
-    /// known. libadwaita's dialogs report extents that leave out their own offset, so a
-    /// process caught once is not trusted again.
-    fn autofill_extents_agree(
+    /// AT-SPI's extents as the field in its surface's coordinates. Extents that miss the
+    /// field's caret or the click that focused it are not trusted again from that process, as
+    /// libadwaita's dialogs offset theirs; their size still holds, so with a caret the field
+    /// is that size at the caret.
+    fn autofill_extents(
         &mut self,
         pid: u32,
         window: &Window,
         field: Rectangle<i32, Logical>,
         caret: Option<Rectangle<i32, Logical>>,
         now: Instant,
+    ) -> Option<Rectangle<i32, Logical>> {
+        if !self.isle.autofill.misplaced.contains(&pid) && self.autofill_fits(window, field, caret, now) {
+            return Some(field);
+        }
+        self.isle.autofill.misplaced.insert(pid);
+        let c = caret?;
+        let at = Point::from((c.loc.x - CARET_INSET, c.loc.y + (c.size.h - field.size.h) / 2));
+        let at = Rectangle::new(at, field.size);
+        let surface = Rectangle::new(window.geometry().loc, window.geometry().size);
+        (surface.contains_rect(at) && self.autofill_fits(window, at, caret, now)).then_some(at)
+    }
+
+    /// Whether `field`, in its surface's coordinates, holds its caret and the recent click on
+    /// its window, where known.
+    fn autofill_fits(
+        &self,
+        window: &Window,
+        field: Rectangle<i32, Logical>,
+        caret: Option<Rectangle<i32, Logical>>,
+        now: Instant,
     ) -> bool {
-        if self.isle.autofill.misplaced.contains(&pid) {
-            return false;
-        }
         if caret.is_some_and(|c| !holds(field, c)) {
-            self.isle.autofill.misplaced.insert(pid);
             return false;
         }
-        let Some((at, when)) = self.isle.autofill.last_press else {
-            return true;
-        };
-        let Some(frame) = self.isle.space.element_geometry(window) else {
+        let (Some((at, when)), Some(frame), Some(origin)) = (
+            self.isle.autofill.last_press,
+            self.isle.space.element_geometry(window),
+            self.autofill_surface_origin(window),
+        ) else {
             return true;
         };
         if now.saturating_duration_since(when) >= PLACE_WITHIN || !frame.to_f64().contains(at) {
             return true;
         }
-        let Some(origin) = self.autofill_surface_origin(window) else {
-            return true;
-        };
-        let agree = Rectangle::new(origin + field.loc, field.size).to_f64().contains(at);
-        if !agree {
-            self.isle.autofill.misplaced.insert(pid);
-        }
-        agree
+        Rectangle::new(origin + field.loc, field.size).to_f64().contains(at)
     }
 
     /// A press anywhere, kept to place a field the press focuses.
@@ -415,6 +449,10 @@ impl State {
             }
             Place::Click(_) | Place::Caret(_) => {
                 let y = y as f32 + if matches!(place, Place::Caret(_)) { gap } else { 0.0 };
+                let (caret_x, caret_h) = match place {
+                    Place::Caret(c) => ((origin.x + c.loc.x + c.size.w) as f32, c.size.h as f32),
+                    _ => (0.0, 0.0),
+                };
                 // Kept inside the window, so a small dialog's icon is on it.
                 let (mut x, mut width) = (x as f32 - t.space_s, LIST_WIDTH);
                 if let Some(frame) = self.isle.space.element_geometry(&open.window) {
@@ -422,12 +460,12 @@ impl State {
                     width = width.min(right - left);
                     x = x.min(right - width).max(left);
                 }
-                // The icon on the field's line, at the list's trailing end (B210).
-                let line = match place {
-                    Place::Caret(c) => (origin.y + c.loc.y) as f32 + c.size.h as f32 / 2.0,
-                    _ => y - t.size_row,
+                // On the field's line, just past the pointer or the caret (B210).
+                let icon = match place {
+                    Place::Click(p) => (p.x as f32 + t.space_l, p.y as f32),
+                    _ => (caret_x + t.space_s, y - gap - caret_h / 2.0),
                 };
-                let icon = (x + width - t.space_xs - shell::ICON, line - shell::ICON / 2.0);
+                let icon = (icon.0.min(x + width - shell::ICON), icon.1 - shell::ICON / 2.0);
                 (icon, (x, y), width)
             }
         };
@@ -636,11 +674,21 @@ impl State {
         let Some(open) = self.isle.autofill.open.as_mut() else {
             return false;
         };
+        let ours = matches!(keysym, k::KEY_Up | k::KEY_Down | k::KEY_Return | k::KEY_KP_Enter | k::KEY_Escape);
+        // Without the field's bounds the icon is over its text, so typing takes it away; ⌘\
+        // still fills.
+        if !ours && matches!(open.place, Some(Place::Click(_) | Place::Caret(_))) {
+            open.place = None;
+            open.typed = true;
+            open.list_open = false;
+            open.menu = false;
+            self.autofill_draw();
+            return false;
+        }
         if !open.list_open {
             return false;
         }
         let rows = open.entries.len();
-        let ours = matches!(keysym, k::KEY_Up | k::KEY_Down | k::KEY_Return | k::KEY_KP_Enter | k::KEY_Escape);
         match keysym {
             k::KEY_Up if rows > 0 => open.selected = open.selected.saturating_sub(1),
             k::KEY_Down if rows > 0 => open.selected = (open.selected + 1).min(rows - 1),
@@ -665,13 +713,13 @@ impl State {
     }
 }
 
-/// The entries for an app known by `names`: those remembered for it, then its sites'.
 /// Whether `field` holds the middle of `caret`, both in the same surface's coordinates.
 fn holds(field: Rectangle<i32, Logical>, caret: Rectangle<i32, Logical>) -> bool {
     let middle = caret.loc + Point::from((caret.size.w / 2, caret.size.h / 2));
     Rectangle::new(field.loc - Point::from((2, 2)), field.size + Size::from((4, 4))).contains(middle)
 }
 
+/// The entries for an app known by `names`: those remembered for it, then its sites'.
 pub fn entries_for(list: &isle_vault::list::List, names: &[String]) -> Vec<EntryId> {
     let remembered = remembered_for(names);
     let mut entries: Vec<EntryId> = Vec::new();

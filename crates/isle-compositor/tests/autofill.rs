@@ -151,6 +151,8 @@ async fn escape_and_a_typed_key_close_the_list_and_a_resend_does_not_reopen_it()
     client.wait_for("key 30 released").await;
     assert_eq!(autofill(&isle).await["open"]["list_open"], false, "a typed key closes it");
     assert!(client.printed("key 30 pressed"), "and reaches the field");
+    let state = autofill(&isle).await;
+    assert!(state["open"]["placed"].is_null() && state["shown"] == false, "at a click the icon goes: {state}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -225,6 +227,15 @@ async fn a_field_reached_without_a_click_hangs_its_list_under_the_caret() {
     let icon = state["open"]["icon"].as_array().unwrap();
     let middle = icon[1].as_f64().unwrap() + 12.0;
     assert!((middle - (w.y + 59) as f64).abs() < 1.0, "the icon is on the caret's line: {state}");
+
+    // Typing takes the icon away, and the caret the field sends after the key leaves it away.
+    isle.chord(&[A]).await;
+    client.wait_for("key 30 released").await;
+    client.send("text-field-switch password");
+    client.wait_for("text-input switched").await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let state = autofill(&isle).await;
+    assert!(state["open"]["placed"].is_null() && state["shown"] == false, "{state}");
     drop(other);
 }
 

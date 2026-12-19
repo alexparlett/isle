@@ -1194,6 +1194,9 @@ impl Client {
                 if let Some((field, kept)) = self.text_field.as_mut() {
                     *kept = purpose;
                     field.set_content_type(hint, purpose);
+                    if self.text_caret {
+                        field.set_cursor_rectangle(40, 50, 2, 18);
+                    }
                     field.commit();
                     say(index, "text-input switched".into());
                 }

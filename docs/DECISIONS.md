@@ -2577,17 +2577,17 @@ AT-SPI extents (GTK, Qt); in Electron, which gives neither extents nor a
 caret without a costly flag (Findings 7–9), by the click that focused it,
 and a field reached by Tab shows no icon. Extents that miss the click that
 focused their field, or its caret, are not trusted again from that
-process, as libadwaita's dialogs leave out an offset. Where there are no
-extents the list hangs under the caret `text-input-v3` commits, through a
-hook in the Smithay fork, and under the click only where there is no caret
-either; both forms are kept inside the window, the icon on the field's
-line (the caret's, or the click's height) at the list's trailing end, as
-board 2 settled: on the list's corner it floated below a narrow field. A
-field that loses focus to the gate's prompt keeps its place when focus
-returns, and a fill fetched before then lands in it then, the list
-closed. A fill commits through `text-input-v3`, never the clipboard. An
-entry matches an app by its websites' registrable domain against Isle's table of apps, or by the
-user's choice, remembered in the `autofill` state domain by id and shown
+process: libadwaita's dialogs offset theirs, but their size holds, so the
+field is that size at the caret `text-input-v3` commits, through a hook in
+the Smithay fork. With no extents the list hangs under the caret, or with
+no caret either (Electron) under the click; the icon sits on an opaque
+plate just past the caret or the pointer, inside the field, and leaves
+once typing starts, as it would cover the text. Both forms are kept
+inside the window. A field that loses focus to the gate's prompt keeps its place
+when focus returns, and a fill fetched before then lands in it then, the
+list closed. A fill commits through `text-input-v3`, never the clipboard.
+An entry matches an app by its websites' registrable domain against
+Isle's table of apps, or by the user's choice, remembered in the `autofill` state domain by id and shown
 in Keychain as "Used for {app}". Rejected: a bar over the window; turning
 on Electron's accessibility.
 

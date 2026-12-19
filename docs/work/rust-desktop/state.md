@@ -1188,3 +1188,5 @@
 - 2026-12-19: board 2 (`p20c/board-2.html`, also a private Artifact,
   "AutoFill at the caret") passed with A: in the caret and click forms the
   icon sits on the field's line at the list's trailing end (Finding 19).
+  Walked, it was still far from the field: libadwaita's extents are now
+  placed at the caret and Electron's icon goes by the pointer (Finding 20).

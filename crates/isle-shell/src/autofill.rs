@@ -195,11 +195,24 @@ impl App for AutoFillApp {
                 .height(Size::px(ICON))
                 .corner_radius(t.radius_small)
                 .center()
-                .background(colour(if open {
-                    t.colour_fill_strong
-                } else {
-                    t.colour_fill
-                }))
+                // Opaque, so it reads over a light field as over a dark one.
+                .background(colour(t.material_solid))
+                .border(
+                    Border::new()
+                        .fill(colour(t.colour_hairline_strong))
+                        .width(1.0)
+                        .alignment(BorderAlignment::Inner),
+                )
+                .maybe(open, |el| {
+                    el.child(
+                        rect()
+                            .position(Position::new_absolute().left(0.).top(0.))
+                            .width(Size::fill())
+                            .height(Size::fill())
+                            .corner_radius(t.radius_small)
+                            .background(colour(t.colour_fill_strong)),
+                    )
+                })
                 .a11y_alt("AutoFill")
                 .child(isle_ui::Hit)
                 .on_mouse_down(move |e: Event<MouseEventData>| {

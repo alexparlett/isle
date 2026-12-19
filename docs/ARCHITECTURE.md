@@ -1097,7 +1097,11 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   `autofill::atspi` its extents from AT-SPI focus events, the caret it
   commits where there are none (the fork's `cursor_rectangle_changed`),
   and the click that focused it where there is neither; extents that miss
-  the caret or the click are not trusted again from that process. The icon and its list are the
+  the caret or the click are not trusted again from that process. With
+  extents it draws the icon in the field; with only a caret or a click, a
+  prompt at the window's top, where ⌘\ opens its list instead of
+  Spotlight. A key pressed with ⌘, Ctrl or Option is a shortcut, not
+  typing. The icon or prompt and the list are the
   `autofill` shell surface (`isle_shell::autofill`), placed over the
   field's window and never focused; a choice commits through the
   field's `text-input-v3`. A field closed by a focus change is kept as

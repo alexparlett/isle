@@ -1,6 +1,7 @@
 //! AutoFill on a sign-in field: the key icon inside the field's trailing edge with its count,
-//! and the list of entries under it (`platform.md`, Passwords and AutoFill 7). Neither takes
-//! keyboard focus; the compositor places the surface and reads its clicks first (B202).
+//! or a prompt on the window where the field's place is unknown, and the list of entries
+//! (`platform.md`, Passwords and AutoFill 7). None takes keyboard focus; the compositor places
+//! the surface and reads its clicks first (B202).
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -16,6 +17,8 @@ use crate::surface::{Action, Actions, Layer, Scope, SurfaceDef};
 pub const ICON: f32 = 24.0;
 /// The ⋯ menu's width.
 pub const MENU_WIDTH: f32 = 200.0;
+/// The prompt's height.
+pub const PROMPT_HEIGHT: f32 = 44.0;
 
 /// One entry in the list.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -45,6 +48,8 @@ pub struct Fill {
     pub app: String,
     /// The icon's top-leading corner in the surface.
     pub icon: Option<(f32, f32)>,
+    /// The prompt's top-leading corner in the surface and its width, in place of the icon.
+    pub prompt: Option<((f32, f32), f32)>,
     /// Entries matching the app; none draws the icon without a count.
     pub count: usize,
     /// The list, while open.
@@ -53,8 +58,10 @@ pub struct Fill {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AutoFillAction {
-    /// The icon: the list closes or opens again.
+    /// The icon or the prompt's Fill: the list closes or opens again.
     Icon,
+    /// The prompt's ✕.
+    Dismiss,
     Choose(usize),
     Hover(usize),
     /// ⋯: its menu opens or closes.
@@ -243,6 +250,10 @@ impl App for AutoFillApp {
             icon = Some(plate);
         }
 
+        if let Some((at, width)) = fill.prompt {
+            root = root.child(prompt_view(&theme, &actions, &fill.app, fill.count, at, width));
+        }
+
         // The icon over the list, the menu over both.
         if let Some(list) = &fill.list {
             root = root.child(list_view(&theme, &actions, &fill.app, list));
@@ -257,6 +268,66 @@ impl App for AutoFillApp {
         }
         root
     }
+}
+
+fn prompt_view(theme: &Theme, actions: &Actions, app: &str, count: usize, (x, y): (f32, f32), width: f32) -> Rect {
+    let t = &theme.tokens;
+    let (fill, dismiss) = (actions.clone(), actions.clone());
+    let what = match count {
+        1 => format!("1 password for {app}"),
+        n => format!("{n} passwords for {app}"),
+    };
+    rect()
+        .position(Position::new_absolute().left(x).top(y))
+        .width(Size::px(width))
+        .height(Size::px(PROMPT_HEIGHT))
+        .horizontal()
+        .content(Content::flex())
+        .cross_align(Alignment::Center)
+        .padding((0., t.space_xs, 0., t.space_s))
+        .corner_radius(t.radius_card)
+        .background(colour(t.material_solid))
+        .border(
+            Border::new()
+                .fill(colour(t.colour_hairline))
+                .width(1.0)
+                .alignment(BorderAlignment::Inner),
+        )
+        .map(Some(shadows(&t.shadow_menu)), with_shadow)
+        .child(isle_ui::Hit)
+        .a11y_alt(what.clone())
+        .child(Glyph::new("key", t.size_glyph_small, colour(t.colour_accent)).fill(true))
+        .child(rect().width(Size::px(t.space_s)))
+        .child(rect().width(Size::flex(1.)).child(text::line(theme, text::Style::Body, colour(t.colour_text), what)))
+        .child(
+            rect()
+                .height(Size::px(t.size_control_small))
+                .padding((0., t.space_s))
+                .corner_radius(t.radius_small)
+                .center()
+                .background(colour(t.colour_accent))
+                .a11y_alt("Fill")
+                .on_mouse_down(move |e: Event<MouseEventData>| {
+                    if e.button == Some(MouseButton::Left) {
+                        send(&fill, AutoFillAction::Icon)
+                    }
+                })
+                .child(text::line(theme, text::Style::Footnote, colour(t.colour_on_accent), "Fill  ⌘\\")),
+        )
+        .child(rect().width(Size::px(t.space_xs)))
+        .child(
+            rect()
+                .width(Size::px(t.size_control_small))
+                .height(Size::px(t.size_control_small))
+                .center()
+                .a11y_alt("Close")
+                .on_mouse_down(move |e: Event<MouseEventData>| {
+                    if e.button == Some(MouseButton::Left) {
+                        send(&dismiss, AutoFillAction::Dismiss)
+                    }
+                })
+                .child(Glyph::new("x", t.size_glyph_small, colour(t.colour_text_2))),
+        )
 }
 
 fn list_view(theme: &Theme, actions: &Actions, app: &str, list: &List) -> Rect {
@@ -282,7 +353,7 @@ fn list_view(theme: &Theme, actions: &Actions, app: &str, list: &List) -> Rect {
         .child(
             rect()
                 .width(Size::px(t.size_control))
-                .height(Size::px(t.size_control - 6.0))
+                .height(Size::px(t.size_control_small))
                 .corner_radius(t.radius_small)
                 .center()
                 .maybe(list.menu, |el| el.background(colour(t.colour_fill_strong)))

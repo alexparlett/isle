@@ -604,10 +604,14 @@ impl State {
                 return;
             }
             KeyState::Pressed if self.isle.autofill.open.is_some() && {
+                // A chord is a shortcut, not typing.
+                let mods = self.held_mods();
+                !(mods.cmd || mods.ctrl || mods.option)
+            } && {
                 let (role, sym) =
                     self.isle.keyboards.with_engine(false, &[], |_, ctx| (ctx.keys.role(code), ctx.keys.sym(code)));
                 matches!(role, isle_keys::keyinfo::Role::Key)
-                    && sym.is_some_and(|s| self.autofill_key(s.raw()))
+                    && sym.is_some_and(|s| !s.is_modifier_key() && self.autofill_key(s.raw()))
             } =>
             {
                 self.isle.swallowed.insert(key);

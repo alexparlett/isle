@@ -1190,3 +1190,7 @@
   icon sits on the field's line at the list's trailing end (Finding 19).
   Walked, it was still far from the field: libadwaita's extents are now
   placed at the caret and Electron's icon goes by the pointer (Finding 20).
+  Board 3 (`p20c/board-3.html`, also a private Artifact, "AutoFill where
+  the field is unknown") passed with A: where only the caret or the click
+  is known, a prompt on the window offers to fill in place of the icon
+  (Finding 21).

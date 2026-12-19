@@ -1,0 +1,184 @@
+<title>AutoFill where the field is unknown</title>
+<meta name="claude:search" content="A design board for a desktop password AutoFill prompt shown when the app does not report where its sign-in field is: a prompt on the window, a banner, or the list alone.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=Inter:opsz,wght@14..32,400..700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../p1/harness/harness.css">
+<link rel="stylesheet" href="../p1/system/components.css">
+<style>
+  .hb-qs { max-width: 90ch; }
+  .hb-qs h2 { font-size: 15px; margin: 16px 0 6px; }
+  .hb-qs p, .hb-qs li { color: var(--hb-fg-2); line-height: 1.5; }
+  .hb-qs b { color: var(--hb-fg); }
+  .hb-qs ol { padding-left: 20px; margin: 0; }
+  .hb-qs li + li { margin-top: 6px; }
+</style>
+<script src="../p1/system/phosphor.js"></script>
+<script src="../p1/harness/harness.js"></script>
+<script src="../p1/surfaces/scene.js"></script>
+<script>
+(function () {
+  // P20c's third board: what AutoFill shows where it can't tell where the field is.
+  const S = Scene, { h } = Isle, { W, CX, el, sp, box, row, col, grow, ic, appIcon } = S;
+  const add = (n, ...k) => (n.append(...k.flat(9).filter((x) => x != null && x !== false)), n);
+  const px = (n) => n + "px";
+  const glassAbs = (x, y, w, hh, style, ...kids) => box("s-glass", x, y, w, hh, Object.assign({ borderRadius: "var(--radius-panel)", color: "var(--colour-text)" }, style || {}), ...kids);
+
+  const harbour = (n) => appIcon(n || 32, "#3fc1b0", "#1d7f86", "chat-circle");
+  const site = (letter, a, b, n) => h("span", { style: { width: px(n || 28), height: px(n || 28), borderRadius: px(Math.round((n || 28) * 0.24)), background: "linear-gradient(180deg," + a + "," + b + ")", color: "#fff", display: "grid", placeItems: "center", fontWeight: 600, fontSize: px(Math.round((n || 28) * 0.46)), flex: "none" } }, letter);
+  const passIc = (n) => appIcon(n || 28, "#a77cf2", "#6d3fd0", "shield");
+  const ringIc = (n) => appIcon(n || 28, "#8a8d93", "#55585e", "key");
+  const sideItem = (g, t, sel, tile, trail) => el("s-side-item" + (sel ? " sel" : ""), {}, tile ? h("span", { class: "s-pane-ic", style: { background: tile } }, ic(g, 13, true)) : ic(g, 16, false, { color: "var(--colour-accent-text)" }), sp("", t, { flex: 1 }), trail || null);
+  const sideHead = (t) => el("s-side-head", {}, t);
+  const search = (w, t) => el("s-field search", { width: px(w || 180) }, ic("magnifying-glass", 14), sp("ph", t || "Search"));
+
+  // ---- The entries ---------------------------------------------------------------
+  const E = {
+    harbourWork: { title: "Harbour", user: "alex@studio.example", src: "Proton Pass", icon: () => site("H", "#3fc1b0", "#1d7f86") },
+    harbourOld: { title: "Harbour (old)", user: "alex.p", src: "Login keyring", icon: () => site("H", "#3fc1b0", "#1d7f86") },
+  };
+
+  // ---- The sign-in window -------------------------------------------------------
+  // A fictional chat app's sign-in at actual size; its fields are 400 points wide.
+  const WX = 1440, WY = 300, WW = 560, WH = 560;
+  const FX = WX + 80, FW = 400, FH = 36, EY = WY + 250, PY = WY + 318;
+  const CROP = [WX - 340, WY - 120, 1240, 860];
+
+  function signIn(s, o) {
+    o = o || {};
+    const win = box("s-window", WX, WY, WW, WH);
+    win.append(el("", { position: "absolute", left: "var(--space-l)", top: "20px" }, S.lights()),
+      col({ position: "absolute", left: 0, right: 0, top: "72px", alignItems: "center", gap: "var(--space-s)" }, harbour(64), sp("s-title-2", "Sign in to Harbour"), sp("s-callout s-2", "Use your Harbour account.")),
+      sp("s-callout", "Email", { position: "absolute", left: px(80), top: px(EY - WY - 22) }),
+      sp("s-callout", "Password", { position: "absolute", left: px(80), top: px(PY - WY - 22) }),
+      sp("s-btn primary large", "Sign In", { position: "absolute", left: px(80), top: px(PY - WY + 64), width: px(FW) }),
+      sp("s-callout", "Forgot your password?", { position: "absolute", left: 0, right: 0, top: px(PY - WY + 124), textAlign: "center", color: "var(--colour-accent-text)" }));
+    s.append(win);
+    field(s, FX, EY, o.email || "", o.focus === "email", o.emailIcon);
+    field(s, FX, PY, o.password || "", o.focus === "password", o.passwordIcon, true);
+    return win;
+  }
+
+  // A text field; `icon` is the AutoFill icon inside its trailing edge: { count } or {} for no match.
+  function field(s, x, y, text, focus, icon, secret) {
+    const f = box("s-field" + (focus ? " is-focus" : ""), x, y, FW, FH, { height: px(FH), paddingRight: icon ? "40px" : "8px" });
+    add(f, text ? sp("", secret ? "•".repeat(text.length) : text) : null,
+      focus ? h("span", { style: { width: "1.5px", height: "18px", background: "var(--colour-text)", marginLeft: text ? "-4px" : 0 } }) : null);
+    s.append(f);
+    if (icon) s.append(fillIcon(x + FW - 34, y + (FH - 26) / 2, icon));
+  }
+
+  // The AutoFill icon: a key on a soft plate, the count of matching entries on its corner.
+  function fillIcon(x, y, o) {
+    const b = box("", x, y, 28, 26, { borderRadius: "7px", background: o.open ? "var(--colour-fill-strong)" : "var(--colour-fill)", display: "grid", placeItems: "center", zIndex: 6 },
+      ic("key", 15, true, { color: "var(--colour-accent-text)" }));
+    if (o.count) b.append(h("span", { style: { position: "absolute", right: "-6px", top: "-6px", minWidth: "16px", height: "16px", padding: "0 4px", boxSizing: "border-box", borderRadius: "8px", background: "var(--colour-accent)", color: "var(--colour-on-accent)", fontSize: "11px", fontWeight: 600, lineHeight: "16px", textAlign: "center", fontVariantNumeric: "tabular-nums" } }, String(o.count)));
+    return b;
+  }
+
+  // The list under a field: "Fill with…", the entries, a ⋯ menu; or the no-match form.
+  function fillList(s, x, y, o) {
+    const L = glassAbs(x, y, o.w || FW, null, { padding: "var(--space-xs)", background: "var(--material-solid)", backdropFilter: "none", boxShadow: "var(--shadow-menu)", zIndex: 5 });
+    add(L, row({ height: "var(--size-row)", padding: o.corner ? "0 30px 0 var(--space-s)" : "0 var(--space-xs) 0 var(--space-s)" }, sp("s-sub s-2", o.none ? "AutoFill" : "Fill with…", { fontWeight: 600 }), grow(),
+      el("", { width: "24px", height: "22px", borderRadius: "6px", display: "grid", placeItems: "center", background: o.more ? "var(--colour-fill-strong)" : "transparent" }, ic("dots-three", 16))));
+    if (o.none) {
+      add(L, row({ height: "var(--size-row-large)", padding: "0 var(--space-s)", gap: "var(--space-s)" }, sp("s-2", "No passwords for " + o.app)),
+        h("hr", { style: { border: 0, borderTop: "1px solid var(--colour-hairline)", margin: "2px var(--space-s)" } }),
+        row({ height: "var(--size-row)", padding: "0 var(--space-s)" }, sp("", "Passwords…")));
+    } else {
+      o.entries.forEach((e, i) => add(L, row({ height: "44px", padding: "0 var(--space-s)", gap: "var(--space-s)", borderRadius: "var(--radius-row)", background: i === (o.sel ?? 0) ? "var(--colour-accent)" : "transparent", color: i === (o.sel ?? 0) ? "var(--colour-on-accent)" : "var(--colour-text)" },
+        e.icon(), col({ gap: "0", flex: 1, minWidth: 0 }, sp("", e.title, { fontWeight: 500 }), sp("s-sub", e.user, { color: i === (o.sel ?? 0) ? "var(--colour-on-accent)" : "var(--colour-text-2)" })),
+        e.tag ? sp("s-sub", e.tag, { padding: "1px 6px", borderRadius: "6px", background: i === (o.sel ?? 0) ? "rgba(255,255,255,0.22)" : "var(--colour-fill-strong)" }) : null,
+        sp("s-sub", e.src, { color: i === (o.sel ?? 0) ? "var(--colour-on-accent)" : "var(--colour-text-3)" }))));
+    }
+    s.append(L);
+    if (o.more) { const m = S.menu(x + (o.w || FW) - 196, y + 32, ["Passwords…", "—", "Don't Offer in " + o.app]); m.style.zIndex = 7; s.append(m); }
+    return L;
+  }
+
+  // The pointer, drawn where the click that focused a field landed.
+  function pointer(s, x, y) {
+    const p = box("", x, y, 18, 24, { zIndex: 8 });
+    p.innerHTML = '<svg width="18" height="24" viewBox="0 0 18 24" aria-hidden="true"><path d="M1.5 1.5 L1.5 19.5 L6 15.2 L9 22 L12.2 20.6 L9.3 14 L15.5 14 Z" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+    s.append(p);
+  }
+
+
+  const both = [E.harbourWork, E.harbourOld];
+
+  // ---- An Electron sign-in, white, as the walk's ---------------------------------
+  const AX = 1380, AY = 330, AW = 540, AH = 420, TB = 38;
+  const FX2 = AX + 120, FW2 = 240, FH2 = 26, EY2 = AY + TB + 104, PY2 = AY + TB + 150;
+  const CLICK = { x: FX2 + 62, y: PY2 + 13 };
+  const ACROP = [AX - 300, AY - 80, AW + 600, AH + 260];
+  function app(s, o) {
+    o = o || {};
+    const body = el("", { position: "absolute", left: 0, right: 0, top: px(TB), bottom: 0, background: "#fff", color: "#000", fontFamily: "Arial, sans-serif" },
+      sp("", "Sign in", { position: "absolute", left: "38px", top: "56px", fontSize: "21px", fontWeight: 700 }),
+      sp("", "Email", { position: "absolute", left: "38px", top: px(EY2 - AY - TB + 3), fontSize: "18px" }),
+      sp("", "Password", { position: "absolute", left: "38px", top: px(PY2 - AY - TB + 3), fontSize: "18px" }));
+    S.titlebarWindow(s, AX, AY, AW, AH, { title: "Discord sign-in", body });
+    s.append(box("", FX2 - 34, EY2, FW2, FH2, { border: "1px solid #767676", background: "#fff", boxSizing: "border-box" }));
+    const pw = box("", FX2, PY2, FW2, FH2, { border: "2px solid #e8a33d", borderRadius: "2px", background: "#fff", boxSizing: "border-box", display: "flex", alignItems: "center", paddingLeft: "3px", color: "#000" });
+    pw.append(o.typed ? sp("", "•••", { fontSize: "16px" }) : h("span", { style: { width: "1px", height: "16px", background: "#000" } }));
+    s.append(pw);
+    if (o.pointer) pointer(s, CLICK.x - 2, CLICK.y - 2);
+  }
+  const entries = [{ title: "Discord", user: "walk.keyring", src: "Login keyring", icon: () => site("D", "#5865f2", "#3c45a5") }, { title: "Discord", user: "walkuser", src: "Proton Pass", icon: () => site("D", "#5865f2", "#3c45a5") }];
+  const scene = (id, name, note, draw, crop) => ({ id, name, note, crop: crop || ACROP, render(s) { draw(s); } });
+
+  // P1: a prompt hanging from the window's title bar, centred.
+  const PW = 300, PX = AX + (AW - PW) / 2, PYP = AY + TB + 8;
+  function prompt(s, open) {
+    const p = glassAbs(PX, PYP, PW, 44, { background: "var(--material-solid)", backdropFilter: "none", boxShadow: "var(--shadow-menu)", display: "flex", alignItems: "center", gap: "var(--space-s)", padding: "0 var(--space-xs) 0 var(--space-s)", zIndex: 6 },
+      ic("key", 16, true, { color: "var(--colour-accent-text)" }), sp("", "2 passwords for Discord", { flex: 1 }),
+      sp("s-btn small" + (open ? "" : " primary"), "Fill  ⌘\\"), el("", { width: "22px", height: "22px", display: "grid", placeItems: "center" }, ic("x", 12, false, { color: "var(--colour-text-2)" })));
+    s.append(p);
+    if (open) fillList(s, AX + (AW - 320) / 2, PYP + 50, { entries, app: "Discord", w: 320 });
+  }
+  // P2: a banner from Passwords.
+  function note(s) {
+    const BX = W - 16 - 360, BY = 48;
+    const c = box("s-glass", BX, BY, 360, null, { borderRadius: "var(--radius-panel)", padding: "var(--space-m)", display: "flex", gap: "var(--space-m)", color: "var(--colour-text)" });
+    add(c, appIcon(32, "#8a8d93", "#55585e", "key"), col({ gap: "0", flex: 1, minWidth: 0 },
+      row({ height: "16px" }, sp("s-sub s-2", "Passwords", { fontWeight: 600 }), grow(), sp("s-sub s-2", "now")),
+      sp("s-headline", "2 passwords for Discord"), sp("", "Press ⌘\\ to fill the field.")));
+    s.append(c);
+  }
+
+  Isle.board({
+    title: "AutoFill where the field is unknown",
+    subtitle: "P20c: where Isle can't tell where the sign-in field is, it shows no icon: Electron gives only the click, and an app with accessibility off only its caret. What it shows instead is the question; where the field is known the icon stays in it, as now. Sizes are actual.",
+    tokens: "../../../../data/tokens/tokens.kdl",
+    wallpaper: "frost",
+    selects: [
+      { id: "accent", label: "Accent", value: "blue", options: { blue: "Blue", purple: "Purple", pink: "Pink", red: "Red", orange: "Orange", yellow: "Yellow", green: "Green", graphite: "Graphite" },
+        apply(screen, a) { screen.style.setProperty("--colour-accent", "var(--accent-" + a + "-fill)"); screen.style.setProperty("--colour-on-accent", "var(--accent-" + a + "-on)"); screen.style.setProperty("--colour-accent-text", "var(--accent-" + a + "-text)"); } },
+    ],
+    surfaces: [
+      { id: "now", name: "As built", sheet: "p20c-passwords.md", states: [
+        scene("click", "1 · Clicked", "The icon past the pointer, the list under the click: neither lines up with the field.", (s) => { app(s, { pointer: true }); fillList(s, CLICK.x - 12, CLICK.y + 28, { entries, app: "Discord", w: 320 }); s.append(fillIcon(CLICK.x + 16, CLICK.y - 13, { count: 2, open: true })); }),
+      ] },
+      { id: "prompt", name: "A · A prompt on the window", sheet: "p20c-passwords.md", states: [
+        scene("shown", "1 · The field takes focus", "A prompt hangs from the window's title bar, centred, as a sheet does: how many passwords there are for the app, Fill with its shortcut, and ✕. It takes no focus; typing goes on into the field.", (s) => { app(s); prompt(s, false); }),
+        scene("open", "2 · Fill", "Fill, or ⌘\\, opens the list under the prompt; Return or a click fills the field that had focus. The list may cover the form while it is open, since Isle can't tell where the form is.", (s) => { app(s); prompt(s, true); }),
+        scene("typed", "3 · Typing", "A typed key, ✕, or focus leaving the field takes the prompt away. With no match for the app there is no prompt; ⌘\\ still opens Spotlight's Passwords.", (s) => { app(s, { typed: true }); }),
+      ] },
+      { id: "banner", name: "B · A banner", sheet: "p20c-passwords.md", states: [
+        scene("shown", "1 · The field takes focus", "A banner from Passwords, where notifications arrive, says how many passwords there are and that ⌘\\ fills; clicking it opens ⌘\\'s Spotlight. It is far from the window, and banners come and go for everything else too.", (s) => { app(s); note(s); }, [AX - 300, 0, W - AX + 300, AY + AH + 120]),
+      ] },
+      { id: "list", name: "C · The list alone", sheet: "p20c-passwords.md", states: [
+        scene("shown", "1 · The field takes focus", "With matches the list opens under the click with no icon; a typed key or Escape closes it for good. With no match nothing shows.", (s) => { app(s, { pointer: true }); fillList(s, CLICK.x - 12, CLICK.y + 28, { entries, app: "Discord", w: 320 }); }),
+      ] },
+    ],
+  });
+})();
+</script>
+<section class="hb hb-qs" aria-label="AutoFill where the field is unknown">
+  <h2>What this settles</h2>
+  <p>Where accessibility gives the field's bounds (GTK, Qt, and libadwaita's corrected by its caret) the icon stays inside the field. A click or a caret alone is not the field: Electron, and any app with accessibility off, get the prompt instead.</p>
+  <h2>For you to answer</h2>
+  <p>Reply lgtm or name another. Recommended:</p>
+  <ol>
+    <li><b>A · A prompt on the window</b>, hanging from the title bar like a sheet, with the count, Fill ⌘\ and ✕; Fill opens the list under it. It sits with the window the field is in, says what ⌘\ does, and never covers the field.</li>
+    <li><b>With no match, no prompt.</b> A prompt that can only say "none" is noise; ⌘\ still reaches Spotlight's Passwords.</li>
+  </ol>
+</section>

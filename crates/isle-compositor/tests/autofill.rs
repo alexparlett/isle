@@ -1,8 +1,7 @@
-//! AutoFill on a test client's fields, against a fake keyring and polkit: the icon and list
-//! placed at the click that focused the field or under its caret, the gate asked once, the
-//! fill committed into the field, the email-then-password offer, the list's keys and a
-//! skipped app. Needs
-//! `--features test-hooks`.
+//! AutoFill on a test client's fields, against a fake keyring and polkit: where only the click
+//! or the caret is known, a prompt on the window whose Fill or ⌘\ opens the list; the gate
+//! asked once, the fill committed into the field, the email-then-password offer, the list's
+//! keys and a skipped app. Needs `--features test-hooks`.
 #![cfg(feature = "test-hooks")]
 
 mod common;
@@ -18,6 +17,8 @@ const ESC: u32 = 1;
 const RETURN: u32 = 28;
 const DOWN: u32 = 108;
 const A: u32 = 30;
+const SUPER: u32 = 125;
+const BACKSLASH: u32 = 43;
 const APP: &str = "com.discordapp.Discord";
 
 async fn autofill(isle: &Isle) -> serde_json::Value {
@@ -66,6 +67,18 @@ async fn until(isle: &Isle, check: impl Fn(&serde_json::Value) -> bool) {
     }
 }
 
+/// The prompt's Fill and ✕, from its top-leading corner: it is the list's 320 points wide,
+/// ✕ the last 20 before the trailing padding, Fill the button before a 4-point gap.
+fn prompt_fill(state: &serde_json::Value) -> (f64, f64) {
+    let p = state["open"]["prompt"].as_array().expect("a prompt");
+    (p[0].as_f64().unwrap() + 320.0 - 4.0 - 20.0 - 4.0 - 16.0, p[1].as_f64().unwrap() + 22.0)
+}
+
+fn prompt_close(state: &serde_json::Value) -> (f64, f64) {
+    let p = state["open"]["prompt"].as_array().expect("a prompt");
+    (p[0].as_f64().unwrap() + 320.0 - 4.0 - 10.0, p[1].as_f64().unwrap() + 22.0)
+}
+
 async fn click(isle: &Isle, at: (f64, f64)) {
     let test = isle.test().await;
     test.pointer_to(at.0, at.1).await.unwrap();
@@ -102,11 +115,22 @@ async fn a_password_field_offers_the_apps_logins_and_a_choice_fills_it() {
     assert_eq!(state["open"]["kind"], "Password");
     assert_eq!(state["open"]["entries"], serde_json::json!(["Discord", "Discord (old)"]));
     assert!(state["open"]["placed"]["click"].is_array(), "placed at the click: {state}");
-    assert_eq!(state["open"]["list_open"], true);
+    assert_eq!(state["open"]["list_open"], false, "the prompt waits for Fill: {state}");
+    assert!(state["open"]["icon"].is_null(), "no icon at a click: {state}");
+    let w = isle.wait_for_window(APP).await;
+    let p = state["open"]["prompt"].as_array().expect("a prompt");
+    let (px, py) = (p[0].as_f64().unwrap(), p[1].as_f64().unwrap());
+    assert!((px + 160.0 - (w.x as f64 + w.width as f64 / 2.0)).abs() <= 1.0, "centred on the window: {state}");
+    assert!((py - (w.y as f64 - 8.0 - 44.0)).abs() <= 1.0, "above a window with its own bar: {state}");
     assert_eq!(state["shown"], true);
     assert_eq!(secrets.fetched(), 0, "nothing is fetched to offer");
 
-    // Return fills with the first; the gate is asked once.
+    // ⌘\ is the prompt's Fill; Return fills with the first and the gate is asked once.
+    isle.chord(&[SUPER, BACKSLASH]).await;
+    until(&isle, |s| s["open"]["list_open"] == true).await;
+    let list = autofill(&isle).await["open"]["list"].as_array().unwrap().clone();
+    assert!(list[1].as_f64().unwrap() >= py + 44.0, "the list under the prompt");
+    assert_eq!(list[0].as_f64().unwrap(), px, "on the prompt's leading edge");
     isle.chord(&[RETURN]).await;
     client.wait_for("text-input commit fake-secret-discord").await;
     assert!(!client.printed("key 28 pressed"), "Return was the list's");
@@ -114,14 +138,16 @@ async fn a_password_field_offers_the_apps_logins_and_a_choice_fills_it() {
     let checks = polkit.checks();
     assert_eq!(checks.len(), 1);
     assert_eq!(checks[0].action, "io.github.alexparlett.Isle.Keychain.reveal");
-    let state = autofill(&isle).await;
-    assert_eq!(state["open"]["list_open"], false, "the icon stays, the list closes");
-    assert_eq!(state["shown"], true);
+    until(&isle, |s| s["shown"] == false && s["open"]["placed"].is_null()).await;
 
-    // The icon opens the list again; ↓ and a click on the second row fills it, ungated now.
-    let icon = state["open"]["icon"].as_array().unwrap().clone();
-    let icon = (icon[0].as_f64().unwrap() + 12.0, icon[1].as_f64().unwrap() + 12.0);
-    click(&isle, icon).await;
+    // Focused again by a click, the prompt is back; its Fill opens the list, and ↓ and
+    // Return fill with the second, ungated now.
+    let other = isle.wait_for_window("isle.test.Other").await;
+    assert!(isle.windows_proxy().await.focus(other.id).await.unwrap());
+    client.wait_for("text-input leave").await;
+    click(&isle, ((w.x + 40) as f64, (w.y + 40) as f64)).await;
+    until(&isle, |s| s["shown"] == true && s["open"]["prompt"].is_array()).await;
+    click(&isle, prompt_fill(&autofill(&isle).await)).await;
     until(&isle, |s| s["open"]["list_open"] == true).await;
     isle.chord(&[DOWN]).await;
     until(&isle, |s| s["open"]["selected"] == 1).await;
@@ -134,6 +160,8 @@ async fn a_password_field_offers_the_apps_logins_and_a_choice_fills_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn escape_and_a_typed_key_close_the_list_and_a_resend_does_not_reopen_it() {
     let (isle, client, _secrets, _polkit) = setup("autofill-keys", APP, "password").await;
+    until(&isle, |s| s["shown"] == true).await;
+    isle.chord(&[SUPER, BACKSLASH]).await;
     until(&isle, |s| s["open"]["list_open"] == true).await;
     isle.chord(&[ESC]).await;
     until(&isle, |s| s["open"]["list_open"] == false).await;
@@ -143,8 +171,7 @@ async fn escape_and_a_typed_key_close_the_list_and_a_resend_does_not_reopen_it()
     client.wait_for("text-input switched").await;
     assert_eq!(autofill(&isle).await["open"]["list_open"], false);
 
-    let icon = autofill(&isle).await["open"]["icon"].as_array().unwrap().clone();
-    click(&isle, (icon[0].as_f64().unwrap() + 12.0, icon[1].as_f64().unwrap() + 12.0)).await;
+    click(&isle, prompt_fill(&autofill(&isle).await)).await;
     until(&isle, |s| s["open"]["list_open"] == true).await;
     client.clear();
     isle.chord(&[A]).await;
@@ -152,13 +179,36 @@ async fn escape_and_a_typed_key_close_the_list_and_a_resend_does_not_reopen_it()
     assert_eq!(autofill(&isle).await["open"]["list_open"], false, "a typed key closes it");
     assert!(client.printed("key 30 pressed"), "and reaches the field");
     let state = autofill(&isle).await;
-    assert!(state["open"]["placed"].is_null() && state["shown"] == false, "at a click the icon goes: {state}");
+    assert!(state["open"]["placed"].is_null() && state["shown"] == false, "at a click the prompt goes: {state}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_prompts_close_takes_it_away_for_the_field() {
+    let (isle, client, _secrets, _polkit) = setup("autofill-dismiss", APP, "password").await;
+    until(&isle, |s| s["shown"] == true).await;
+    click(&isle, prompt_close(&autofill(&isle).await)).await;
+    until(&isle, |s| s["shown"] == false && s["open"]["placed"].is_null()).await;
+    client.send("text-field-switch password");
+    client.wait_for("text-input switched").await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(autofill(&isle).await["shown"], false, "a resend leaves it away");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_match_shows_no_prompt() {
+    let (isle, _client, _secrets, _polkit) = setup("autofill-none", "org.example.Nothing", "password").await;
+    until(&isle, |s| s["open"]["kind"] == "Password").await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let state = autofill(&isle).await;
+    assert_eq!(state["shown"], false, "{state}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_email_fill_offers_its_entry_first_on_the_password() {
     let (isle, client, secrets, polkit) = setup("autofill-email", APP, "email").await;
-    until(&isle, |s| s["open"]["kind"] == "Email").await;
+    until(&isle, |s| s["open"]["kind"] == "Email" && s["shown"] == true).await;
+    isle.chord(&[SUPER, BACKSLASH]).await;
+    until(&isle, |s| s["open"]["list_open"] == true).await;
     isle.chord(&[DOWN]).await;
     isle.chord(&[RETURN]).await;
     client.wait_for("text-input commit alex.p").await;
@@ -186,15 +236,15 @@ async fn a_browser_and_a_plain_field_get_nothing() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn focus_leaving_the_field_takes_the_icon_and_list_and_returning_brings_the_icon_back() {
-    let (mut isle, client, _secrets, _polkit) = setup("autofill-leave", APP, "password").await;
+async fn focus_leaving_the_field_takes_the_prompt_and_returning_brings_it_back() {
+    let (isle, client, _secrets, _polkit) = setup("autofill-leave", APP, "password").await;
     until(&isle, |s| s["shown"] == true).await;
     let other = isle.wait_for_window("isle.test.Other").await;
     assert!(isle.windows_proxy().await.focus(other.id).await.unwrap());
     client.wait_for("text-input leave").await;
     until(&isle, |s| s["shown"] == false && s["open"].is_null()).await;
 
-    // Back with no click, as from the gate's prompt: the icon where it was, the list closed.
+    // Back with no click, as from the gate's prompt: the prompt again, the list closed.
     let field = isle.wait_for_window(APP).await;
     tokio::time::sleep(std::time::Duration::from_millis(1600)).await;
     assert!(isle.windows_proxy().await.focus(field.id).await.unwrap());
@@ -203,7 +253,7 @@ async fn focus_leaving_the_field_takes_the_icon_and_list_and_returning_brings_th
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_field_reached_without_a_click_hangs_its_list_under_the_caret() {
+async fn a_field_reached_without_a_click_gets_the_prompt_and_typing_takes_it() {
     let mut isle = Isle::start("autofill-caret").await;
     let _secrets = SecretService::start(&isle.bus_address(), keyring()).await.unwrap();
     let client = isle.client(APP, "3366ff");
@@ -218,17 +268,11 @@ async fn a_field_reached_without_a_click_hangs_its_list_under_the_caret() {
     until(&isle, |s| s["shown"] == true).await;
     let state = autofill(&isle).await;
     assert_eq!(state["open"]["placed"]["caret"], serde_json::json!([30, 50, 2, 18]), "{state}");
-    assert_eq!(state["open"]["list_open"], true);
-    let list = state["open"]["list"].as_array().unwrap();
-    let (x, y) = (list[0].as_f64().unwrap(), list[1].as_f64().unwrap());
-    let below = y - (w.y + 68) as f64;
-    assert!((0.0..=8.0).contains(&below), "the list hangs under the caret: {state}");
-    assert!(x >= w.x as f64 && x <= (w.x + 30) as f64, "{state}");
-    let icon = state["open"]["icon"].as_array().unwrap();
-    let middle = icon[1].as_f64().unwrap() + 12.0;
-    assert!((middle - (w.y + 59) as f64).abs() < 1.0, "the icon is on the caret's line: {state}");
+    assert_eq!(state["open"]["list_open"], false);
+    assert!(state["open"]["icon"].is_null() && state["open"]["prompt"].is_array(), "{state}");
+    assert!((state["open"]["prompt"][1].as_f64().unwrap() - (w.y as f64 - 52.0)).abs() <= 1.0, "{state}");
 
-    // Typing takes the icon away, and the caret the field sends after the key leaves it away.
+    // Typing takes the prompt away, and the caret the field sends after the key leaves it away.
     isle.chord(&[A]).await;
     client.wait_for("key 30 released").await;
     client.send("text-field-switch password");
@@ -268,6 +312,8 @@ async fn a_fill_behind_the_gates_prompt_lands_when_the_field_takes_focus_back() 
     client.clear();
     click(&isle, ((w.x + 40) as f64, (w.y + 40) as f64)).await;
     client.wait_for("text-input enter").await;
+    until(&isle, |s| s["shown"] == true).await;
+    isle.chord(&[SUPER, BACKSLASH]).await;
     until(&isle, |s| s["open"]["list_open"] == true).await;
 
     isle.chord(&[RETURN]).await;
@@ -281,7 +327,7 @@ async fn a_fill_behind_the_gates_prompt_lands_when_the_field_takes_focus_back() 
         isle.chord(&[key]).await;
     }
     client.wait_for("text-input commit fake-secret-discord").await;
-    until(&isle, |s| s["shown"] == true && s["open"]["list_open"] == false).await;
+    until(&isle, |s| s["shown"] == false && s["open"]["placed"].is_null()).await;
 }
 
 /// Choice 18's bars on a release build:
@@ -291,6 +337,8 @@ async fn a_fill_behind_the_gates_prompt_lands_when_the_field_takes_focus_back() 
 async fn bars() {
     use std::time::{Duration, Instant};
     let (mut isle, client, _secrets, _polkit) = setup("autofill-bars", APP, "password").await;
+    until(&isle, |s| s["shown"] == true).await;
+    isle.chord(&[SUPER, BACKSLASH]).await;
     until(&isle, |s| s["open"]["list_open"] == true).await;
     let field = isle.wait_for_window(APP).await;
     let other = isle.wait_for_window("isle.test.Other").await;
@@ -331,9 +379,10 @@ async fn bars() {
         }
         shown.push(sent.elapsed().as_secs_f64() * 1000.0);
     }
-    println!("focus to the icon's frame, ms: {shown:.1?}");
+    println!("focus to the prompt's frame, ms: {shown:.1?}");
 
     // A keyring fill: Return to the field's commit.
+    isle.chord(&[SUPER, BACKSLASH]).await;
     until(&isle, |s| s["open"]["list_open"] == true).await;
     client.clear();
     let sent = Instant::now();

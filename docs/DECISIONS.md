@@ -2579,17 +2579,21 @@ and a field reached by Tab shows no icon. Extents that miss the click that
 focused their field, or its caret, are not trusted again from that
 process: libadwaita's dialogs offset theirs, but their size holds, so the
 field is that size at the caret `text-input-v3` commits, through a hook in
-the Smithay fork. With no extents the list hangs under the caret, or with
-no caret either (Electron) under the click; the icon sits on an opaque
-plate just past the caret or the pointer, inside the field, and leaves
-once typing starts, as it would cover the text. Both forms are kept
-inside the window. A field that loses focus to the gate's prompt keeps its place
+the Smithay fork. A caret or a click alone is not the field's place, so
+with no extents (an app with accessibility off, Electron) there is no
+icon: a prompt, centred on the window, hangs under Isle's title bar or
+above a window that draws its own, with the count for the app, Fill with
+⌘\ and ✕. It takes no focus; Fill or ⌘\ opens the list under it, at its
+width, and a fill, typing, ✕ or focus leaving take it away. With no match
+there is no prompt. A field that loses focus to the gate's prompt keeps its place
 when focus returns, and a fill fetched before then lands in it then, the
 list closed. A fill commits through `text-input-v3`, never the clipboard.
 An entry matches an app by its websites' registrable domain against
 Isle's table of apps, or by the user's choice, remembered in the `autofill` state domain by id and shown
 in Keychain as "Used for {app}". Rejected: a bar over the window; turning
-on Electron's accessibility.
+on Electron's accessibility; the icon at the caret or the click, which
+lined up with nothing; a banner for the prompt, far from the window
+(board 3).
 
 **B211 · ⌘\ types into the front window with the layout's keys.** Built in
 P20c. ⌘\ opens Spotlight's `*` scope with the front app's matches first;

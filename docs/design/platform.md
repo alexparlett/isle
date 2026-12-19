@@ -873,12 +873,12 @@ alike (`p20c-passwords.md`).
    field (B210). The field's bounds come from AT-SPI's extents, unless that
    app's extents once missed its field's caret or the click that focused
    it, when they keep their size and are placed at the caret. With no
-   extents the list hangs under the caret, and with no caret either
-   (Electron) under the click that focused the field; the icon sits just
-   past the caret or the pointer until typing starts.
-   A field with none of these, reached by Tab in an Electron app, gets no
-   icon; ⌘\ fills it. Neither takes focus nor counts as a click outside
-   (B202).
+   extents (accessibility off, Electron) there is no icon: a prompt,
+   centred on the window under Isle's title bar or above a window that
+   draws its own, says how many passwords there are for the app, with
+   Fill ⌘\ and ✕; Fill or ⌘\ opens the list under it, and a fill, typing,
+   ✕ or focus leaving take it away. With no match there is no prompt. A field reached by Tab in an Electron app gets neither; ⌘\
+   fills it. None takes focus nor counts as a click outside (B202).
 8. A fill is committed through `text-input-v3`, never the clipboard, into
    the field it was chosen for.
 9. An entry matches an app by its websites' registrable domains, from

@@ -71,7 +71,8 @@ impl State {
                 "list_open": o.list_open,
                 "selected": o.selected,
                 "menu": o.menu,
-                "icon": o.drawn.map(|(i, _)| [i.0, i.1]),
+                "icon": o.drawn.filter(|_| matches!(o.place, Some(field::Place::Field(_)))).map(|(i, _)| [i.0, i.1]),
+                "prompt": o.drawn.filter(|_| matches!(o.place, Some(field::Place::Click(_) | field::Place::Caret(_)))).map(|(p, _)| [p.0, p.1]),
                 "list": o.drawn.map(|(_, l)| [l.0, l.1]),
             })
         });

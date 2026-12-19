@@ -1,6 +1,6 @@
-//! The icon and list on a focused sign-in field: which field it is, where it is, what it
-//! offers, and the fill committed through `text-input-v3` (`platform.md`, Passwords and
-//! AutoFill 7–9).
+//! The icon or prompt and the list on a focused sign-in field: which field it is, where it
+//! is, what it offers, and the fill committed through `text-input-v3` (`platform.md`,
+//! Passwords and AutoFill 7–9).
 
 use std::time::{Duration, Instant};
 
@@ -103,7 +103,7 @@ pub struct Open {
     pub place: Option<Place>,
     /// The field's caret as last committed, in its surface's coordinates.
     pub caret: Option<Rectangle<i32, Logical>>,
-    /// Typing took away an icon placed without the field's bounds.
+    /// A fill, typing or its ✕ took the prompt away.
     pub typed: bool,
     pub entries: Vec<EntryId>,
     pub just_used: Option<EntryId>,
@@ -111,7 +111,8 @@ pub struct Open {
     pub selected: usize,
     pub menu: bool,
     pub since: Instant,
-    /// The icon's and the list's top-leading corners as last drawn, in the global space.
+    /// The icon's or prompt's and the list's top-leading corners as last drawn, in the global
+    /// space.
     pub drawn: Option<((f32, f32), (f32, f32))>,
 }
 
@@ -181,7 +182,8 @@ impl State {
             _ => None,
         };
         let mut place = self.autofill_place_for(pid, &window, now);
-        let mut list_open = !entries.is_empty();
+        // Under a prompt the list waits for Fill.
+        let mut list_open = !entries.is_empty() && matches!(place, Some(Place::Field(_)));
         // Focus back from a prompt or another window: the field where it was, its list closed.
         if place.is_none()
             && let Some(left) = &self.isle.autofill.left
@@ -267,7 +269,7 @@ impl State {
         if entries == open.entries {
             return;
         }
-        if open.entries.is_empty() && !entries.is_empty() {
+        if open.entries.is_empty() && !entries.is_empty() && matches!(open.place, Some(Place::Field(_))) {
             open.list_open = true;
         }
         open.entries = entries;
@@ -293,6 +295,7 @@ impl State {
             };
             if let Some(open) = self.isle.autofill.open.as_mut() {
                 open.place = Some(Place::Field(field));
+                open.list_open = !open.entries.is_empty();
             }
             self.autofill_draw();
         }
@@ -338,6 +341,7 @@ impl State {
             }
         };
         if let Some(open) = self.isle.autofill.open.as_mut() {
+            open.list_open = matches!(place, Place::Field(_)) && !open.entries.is_empty();
             open.place = Some(place);
         }
         self.autofill_draw();
@@ -414,7 +418,7 @@ impl State {
         Some(self.isle.space.element_location(window)? - window.geometry().loc)
     }
 
-    /// Lays out and shows the icon and the list for the open field.
+    /// Lays out and shows the icon or the prompt and the list for the open field.
     pub fn autofill_draw(&mut self) {
         let Some(open) = &self.isle.autofill.open else {
             return;
@@ -429,15 +433,9 @@ impl State {
         let Some(origin) = self.autofill_surface_origin(&open.window) else {
             return;
         };
-        // Where the list hangs from: the field's leading bottom corner, a row under the
-        // click, or under the caret.
-        let (x, y) = match place {
-            Place::Field(r) => (origin + r.loc + Point::from((0, r.size.h))).to_f64(),
-            Place::Click(p) => p + Point::from((0.0, t.size_row as f64)),
-            Place::Caret(c) => (origin + c.loc + Point::from((0, c.size.h))).to_f64(),
-        }
-        .into();
-        let (icon, list_at, width) = match place {
+        // The icon in the field and the list under it; where the field's place is unknown, a
+        // prompt centred on the window with the list under it (B210).
+        let (corner, size, prompt, list_at, width) = match place {
             Place::Field(r) => {
                 let field = Rectangle::new(origin + r.loc, r.size).to_f64();
                 let icon = (
@@ -445,28 +443,38 @@ impl State {
                     field.loc.y as f32 + (field.size.h as f32 - shell::ICON) / 2.0,
                 );
                 let width = (field.size.w as f32).max(LIST_WIDTH.min(field.size.w as f32 * 1.5));
-                (icon, (x as f32, y as f32 + gap), width)
+                let list = (field.loc.x as f32, (field.loc.y + field.size.h) as f32 + gap);
+                (icon, (shell::ICON, shell::ICON), false, list, width)
             }
             Place::Click(_) | Place::Caret(_) => {
-                let y = y as f32 + if matches!(place, Place::Caret(_)) { gap } else { 0.0 };
-                let (caret_x, caret_h) = match place {
-                    Place::Caret(c) => ((origin.x + c.loc.x + c.size.w) as f32, c.size.h as f32),
-                    _ => (0.0, 0.0),
-                };
-                // Kept inside the window, so a small dialog's icon is on it.
-                let (mut x, mut width) = (x as f32 - t.space_s, LIST_WIDTH);
-                if let Some(frame) = self.isle.space.element_geometry(&open.window) {
-                    let (left, right) = (frame.loc.x as f32, (frame.loc.x + frame.size.w) as f32);
-                    width = width.min(right - left);
-                    x = x.min(right - width).max(left);
+                if open.entries.is_empty() {
+                    self.isle.shell.close("autofill");
+                    return;
                 }
-                // On the field's line, just past the pointer or the caret (B210).
-                let icon = match place {
-                    Place::Click(p) => (p.x as f32 + t.space_l, p.y as f32),
-                    _ => (caret_x + t.space_s, y - gap - caret_h / 2.0),
+                let content = Rectangle::new(origin + open.window.geometry().loc, open.window.geometry().size);
+                let (left, w) = (content.loc.x as f32, content.size.w as f32);
+                let middle = left + w / 2.0;
+                // The prompt and the list share a width and a leading edge.
+                let width = LIST_WIDTH.min(w);
+                // Under Isle's title bar; above a window that draws its own, clear of its
+                // content, unless that is off the screen.
+                let top = content.loc.y as f32;
+                let above = top - t.space_s - shell::PROMPT_HEIGHT;
+                let screen_top = self
+                    .isle
+                    .space
+                    .output_under(content.loc.to_f64())
+                    .next()
+                    .and_then(|o| self.isle.space.output_geometry(o))
+                    .map_or(f32::MIN, |g| g.loc.y as f32);
+                let y = if self.isle.wants_bar(open.window_id) || above < screen_top {
+                    top + t.space_xs
+                } else {
+                    above
                 };
-                let icon = (icon.0.min(x + width - shell::ICON), icon.1 - shell::ICON / 2.0);
-                (icon, (x, y), width)
+                let at = ((middle - width / 2.0).max(left), y);
+                let list = (at.0, at.1 + shell::PROMPT_HEIGHT + gap);
+                (at, (width, shell::PROMPT_HEIGHT), true, list, width)
             }
         };
         let rows: Vec<shell::Row> = open
@@ -489,10 +497,10 @@ impl State {
         });
         // The box holding the icon, the list and the menu, with room for their shadows.
         let m = shell::margin(&theme);
-        let mut left = icon.0.min(list_at.0);
-        let mut top = icon.1.min(list_at.1);
-        let mut right = icon.0 + shell::ICON + 6.0;
-        let mut bottom = icon.1 + shell::ICON;
+        let mut left = corner.0.min(list_at.0);
+        let mut top = corner.1.min(list_at.1);
+        let mut right = corner.0 + size.0 + 6.0;
+        let mut bottom = corner.1 + size.1;
         if let Some(l) = &list {
             right = right.max(l.at.0 + l.width);
             bottom = bottom.max(l.at.1 + shell::list_height(&theme, l));
@@ -507,7 +515,7 @@ impl State {
         let Some(output) = self
             .isle
             .space
-            .output_under(Point::from((icon.0 as f64, icon.1 as f64)))
+            .output_under(Point::from((corner.0 as f64, corner.1 as f64)))
             .next()
             .or_else(|| self.isle.space.outputs().next())
             .cloned()
@@ -519,12 +527,13 @@ impl State {
         };
         let rel = |(x, y): (f32, f32)| (x - left, y - top);
         if let Some(open) = self.isle.autofill.open.as_mut() {
-            open.drawn = Some((icon, list_at));
+            open.drawn = Some((corner, list_at));
         }
         let open = self.isle.autofill.open.as_ref().unwrap();
         let model = shell::Fill {
             app: open.app_name.clone(),
-            icon: Some(rel(icon)),
+            icon: (!prompt).then(|| rel(corner)),
+            prompt: prompt.then(|| (rel(corner), size.0)),
             count: rows.len(),
             list: list.map(|mut l| {
                 l.at = rel(l.at);
@@ -564,6 +573,12 @@ impl State {
                 open.selected = i;
             }
             AutoFillAction::More => open.menu = !open.menu,
+            AutoFillAction::Dismiss => {
+                open.place = None;
+                open.typed = true;
+                open.list_open = false;
+                open.menu = false;
+            }
             AutoFillAction::Choose(i) => {
                 open.selected = i;
                 self.autofill_fill();
@@ -662,6 +677,14 @@ impl State {
         ti.with_active_text_input(|t, _| t.commit_string(Some(String::from(secret.as_str()))));
         ti.done(false);
         info!(source = id.source.name(), ?kind, "autofill filled");
+        // A filled field needs no prompt.
+        if let Some(open) = self.isle.autofill.open.as_mut()
+            && matches!(open.place, Some(Place::Click(_) | Place::Caret(_)))
+        {
+            open.place = None;
+            open.typed = true;
+            self.autofill_draw();
+        }
         if kind == Kind::Email {
             self.isle.autofill.just_used = Some((window_id, id, Instant::now()));
         }
@@ -675,8 +698,7 @@ impl State {
             return false;
         };
         let ours = matches!(keysym, k::KEY_Up | k::KEY_Down | k::KEY_Return | k::KEY_KP_Enter | k::KEY_Escape);
-        // Without the field's bounds the icon is over its text, so typing takes it away; ⌘\
-        // still fills.
+        // Typing takes the prompt away; ⌘\ still fills through Spotlight.
         if !ours && matches!(open.place, Some(Place::Click(_) | Place::Caret(_))) {
             open.place = None;
             open.typed = true;

@@ -149,10 +149,20 @@ impl State {
         rows
     }
 
-    /// ⌘\: the Passwords scope over the window in front, its app's matches first.
+    /// ⌘\: the Passwords scope over the window in front, its app's matches first; over a
+    /// prompt, the prompt's list.
     pub fn autofill_shortcut(&mut self) {
         if self.isle.spotlight.open() {
             return self.close_spotlight();
+        }
+        // Over a prompt, ⌘\ is its Fill.
+        if let Some(open) = self.isle.autofill.open.as_mut()
+            && matches!(open.place, Some(super::field::Place::Click(_) | super::field::Place::Caret(_)))
+            && !open.entries.is_empty()
+        {
+            open.list_open = !open.list_open;
+            open.menu = false;
+            return self.autofill_draw();
         }
         self.isle.autofill.fill_for = self.focused_window().and_then(|window| {
             let record = self.isle.wm.get(window)?;

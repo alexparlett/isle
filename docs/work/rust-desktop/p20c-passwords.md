@@ -432,6 +432,15 @@ signing in.
     caret inside the field and leaves when typing starts, even as GTK
     resends the caret after each key. The plate is opaque, since the soft
     one vanished on a white field.
+21. **A caret or a click is not the field.** The icon by the pointer or
+    the caret still lined up with nothing, so board 3
+    (`p20c/board-3.html`, also a private Artifact, "AutoFill where the
+    field is unknown") passed with A: there a prompt on the window offers
+    to fill instead. Walked, it covered a self-drawn dialog's heading, so
+    it hangs above a window without Isle's title bar; it and its list
+    share a width and a leading edge; a fill takes it away. ⌘\ pressed
+    over it was first taken as typing, which closed it before the
+    shortcut: a key with ⌘, Ctrl or Option held is no longer typing.
 
 ## Outcome
 

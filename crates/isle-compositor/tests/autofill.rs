@@ -222,6 +222,9 @@ async fn a_field_reached_without_a_click_hangs_its_list_under_the_caret() {
     let below = y - (w.y + 68) as f64;
     assert!((0.0..=8.0).contains(&below), "the list hangs under the caret: {state}");
     assert!(x >= w.x as f64 && x <= (w.x + 30) as f64, "{state}");
+    let icon = state["open"]["icon"].as_array().unwrap();
+    let middle = icon[1].as_f64().unwrap() + 12.0;
+    assert!((middle - (w.y + 59) as f64).abs() < 1.0, "the icon is on the caret's line: {state}");
     drop(other);
 }
 

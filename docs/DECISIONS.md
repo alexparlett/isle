@@ -2580,11 +2580,13 @@ focused their field, or its caret, are not trusted again from that
 process, as libadwaita's dialogs leave out an offset. Where there are no
 extents the list hangs under the caret `text-input-v3` commits, through a
 hook in the Smithay fork, and under the click only where there is no caret
-either; both forms are kept inside the window. A field that loses focus
-to the gate's prompt keeps its place when focus returns, and a fill
-fetched before then lands in it then, the list closed. A fill commits
-through `text-input-v3`, never the clipboard. An entry matches an app by its
-websites' registrable domain against Isle's table of apps, or by the
+either; both forms are kept inside the window, the icon on the field's
+line (the caret's, or the click's height) at the list's trailing end, as
+board 2 settled: on the list's corner it floated below a narrow field. A
+field that loses focus to the gate's prompt keeps its place when focus
+returns, and a fill fetched before then lands in it then, the list
+closed. A fill commits through `text-input-v3`, never the clipboard. An
+entry matches an app by its websites' registrable domain against Isle's table of apps, or by the
 user's choice, remembered in the `autofill` state domain by id and shown
 in Keychain as "Used for {app}". Rejected: a bar over the window; turning
 on Electron's accessibility.

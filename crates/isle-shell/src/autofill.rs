@@ -230,7 +230,7 @@ impl App for AutoFillApp {
             icon = Some(plate);
         }
 
-        // The icon over the list, whose corner it sits on at a click; the menu over both.
+        // The icon over the list, the menu over both.
         if let Some(list) = &fill.list {
             root = root.child(list_view(&theme, &actions, &fill.app, list));
         }
@@ -253,6 +253,7 @@ fn list_view(theme: &Theme, actions: &Actions, app: &str, list: &List) -> Rect {
     let title = if list.rows.is_empty() { "AutoFill" } else { "Fill with…" };
     let head = rect()
         .horizontal()
+        .content(Content::flex())
         .cross_align(Alignment::Center)
         .width(Size::fill())
         .height(Size::px(header(theme)))
@@ -369,6 +370,7 @@ fn list_view(theme: &Theme, actions: &Actions, app: &str, list: &List) -> Rect {
         body = body.child(
             rect()
                 .horizontal()
+                .content(Content::flex())
                 .cross_align(Alignment::Center)
                 .width(Size::fill())
                 .height(Size::px(t.size_row_large))

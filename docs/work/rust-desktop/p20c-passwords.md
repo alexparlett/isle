@@ -415,6 +415,13 @@ signing in.
     the icon on the field above when no click caught them; the caret now
     does, and they are distrusted as Finding 15's are (B210). Qt's extents
     hold its caret and keep their form while typing.
+19. **On the list's corner, the icon floated.** Gate 1 drew the caret and
+    click forms open, under a field as wide as the list; in zenity's small
+    dialog with the list closed, the icon sat past the field and below it.
+    Board 2 (`p20c/board-2.html`) passed on 2026-12-19 with A: the icon on
+    the field's line at the list's trailing end (B210). The walk also
+    found the list's header and rows laid out without flex content, which
+    pushed ⋯ and the source past the list's edge.
 
 ## Outcome
 

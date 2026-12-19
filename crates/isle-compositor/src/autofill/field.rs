@@ -422,7 +422,12 @@ impl State {
                     width = width.min(right - left);
                     x = x.min(right - width).max(left);
                 }
-                let icon = (x + width - shell::ICON * 0.75, y - shell::ICON * 0.75);
+                // The icon on the field's line, at the list's trailing end (B210).
+                let line = match place {
+                    Place::Caret(c) => (origin.y + c.loc.y) as f32 + c.size.h as f32 / 2.0,
+                    _ => y - t.size_row,
+                };
+                let icon = (x + width - t.space_xs - shell::ICON, line - shell::ICON / 2.0);
                 (icon, (x, y), width)
             }
         };

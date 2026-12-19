@@ -872,11 +872,10 @@ alike (`p20c-passwords.md`).
    with the count of entries matching the app, and opens the list under the
    field (B210). The field's bounds come from AT-SPI's extents, unless that
    app's extents once missed its field's caret or the click that focused
-   it; with none, the list hangs under the caret with the icon at its
-   corner, and with no caret either (Electron) under the click that
-   focused the field. A field with
-   none of these, reached by Tab in an Electron app, gets no icon; ⌘\
-   fills it. Neither takes focus nor counts as a click outside (B202).
+   it; with none, the list hangs under the caret, and with no caret either
+   (Electron) under the click that focused the field, the icon level with
+   the field at the list's trailing end. A field with none of these,
+   reached by Tab in an Electron app, gets no icon; ⌘\ fills it. Neither takes focus nor counts as a click outside (B202).
 8. A fill is committed through `text-input-v3`, never the clipboard, into
    the field it was chosen for.
 9. An entry matches an app by its websites' registrable domains, from

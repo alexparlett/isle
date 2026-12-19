@@ -1185,3 +1185,6 @@
   fork's `cursor_rectangle_changed` (alexparlett/smithay#10), and the caret
   now also catches libadwaita's misplaced extents (the sheet's Finding 18,
   B210).
+- 2026-12-19: board 2 (`p20c/board-2.html`, also a private Artifact,
+  "AutoFill at the caret") passed with A: in the caret and click forms the
+  icon sits on the field's line at the list's trailing end (Finding 19).

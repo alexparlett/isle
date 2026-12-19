@@ -1,0 +1,175 @@
+<title>AutoFill at the caret</title>
+<meta name="claude:search" content="A design board for where a desktop password AutoFill icon sits when an app reports only its text caret, not its field: three placements, closed and open, in a small dialog.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=Inter:opsz,wght@14..32,400..700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../p1/harness/harness.css">
+<link rel="stylesheet" href="../p1/system/components.css">
+<style>
+  .hb-qs { max-width: 90ch; }
+  .hb-qs h2 { font-size: 15px; margin: 16px 0 6px; }
+  .hb-qs p, .hb-qs li { color: var(--hb-fg-2); line-height: 1.5; }
+  .hb-qs b { color: var(--hb-fg); }
+  .hb-qs ol { padding-left: 20px; margin: 0; }
+  .hb-qs li + li { margin-top: 6px; }
+</style>
+<script src="../p1/system/phosphor.js"></script>
+<script src="../p1/harness/harness.js"></script>
+<script src="../p1/surfaces/scene.js"></script>
+<script>
+(function () {
+  // P20c's second board: where the AutoFill icon sits when only the caret or the click is known.
+  const S = Scene, { h } = Isle, { W, CX, el, sp, box, row, col, grow, ic, appIcon } = S;
+  const add = (n, ...k) => (n.append(...k.flat(9).filter((x) => x != null && x !== false)), n);
+  const px = (n) => n + "px";
+  const glassAbs = (x, y, w, hh, style, ...kids) => box("s-glass", x, y, w, hh, Object.assign({ borderRadius: "var(--radius-panel)", color: "var(--colour-text)" }, style || {}), ...kids);
+
+  const harbour = (n) => appIcon(n || 32, "#3fc1b0", "#1d7f86", "chat-circle");
+  const site = (letter, a, b, n) => h("span", { style: { width: px(n || 28), height: px(n || 28), borderRadius: px(Math.round((n || 28) * 0.24)), background: "linear-gradient(180deg," + a + "," + b + ")", color: "#fff", display: "grid", placeItems: "center", fontWeight: 600, fontSize: px(Math.round((n || 28) * 0.46)), flex: "none" } }, letter);
+  const passIc = (n) => appIcon(n || 28, "#a77cf2", "#6d3fd0", "shield");
+  const ringIc = (n) => appIcon(n || 28, "#8a8d93", "#55585e", "key");
+  const sideItem = (g, t, sel, tile, trail) => el("s-side-item" + (sel ? " sel" : ""), {}, tile ? h("span", { class: "s-pane-ic", style: { background: tile } }, ic(g, 13, true)) : ic(g, 16, false, { color: "var(--colour-accent-text)" }), sp("", t, { flex: 1 }), trail || null);
+  const sideHead = (t) => el("s-side-head", {}, t);
+  const search = (w, t) => el("s-field search", { width: px(w || 180) }, ic("magnifying-glass", 14), sp("ph", t || "Search"));
+
+  // ---- The entries ---------------------------------------------------------------
+  const E = {
+    harbourWork: { title: "Harbour", user: "alex@studio.example", src: "Proton Pass", icon: () => site("H", "#3fc1b0", "#1d7f86") },
+    harbourOld: { title: "Harbour (old)", user: "alex.p", src: "Login keyring", icon: () => site("H", "#3fc1b0", "#1d7f86") },
+  };
+
+  // ---- The sign-in window -------------------------------------------------------
+  // A fictional chat app's sign-in at actual size; its fields are 400 points wide.
+  const WX = 1440, WY = 300, WW = 560, WH = 560;
+  const FX = WX + 80, FW = 400, FH = 36, EY = WY + 250, PY = WY + 318;
+  const CROP = [WX - 340, WY - 120, 1240, 860];
+
+  function signIn(s, o) {
+    o = o || {};
+    const win = box("s-window", WX, WY, WW, WH);
+    win.append(el("", { position: "absolute", left: "var(--space-l)", top: "20px" }, S.lights()),
+      col({ position: "absolute", left: 0, right: 0, top: "72px", alignItems: "center", gap: "var(--space-s)" }, harbour(64), sp("s-title-2", "Sign in to Harbour"), sp("s-callout s-2", "Use your Harbour account.")),
+      sp("s-callout", "Email", { position: "absolute", left: px(80), top: px(EY - WY - 22) }),
+      sp("s-callout", "Password", { position: "absolute", left: px(80), top: px(PY - WY - 22) }),
+      sp("s-btn primary large", "Sign In", { position: "absolute", left: px(80), top: px(PY - WY + 64), width: px(FW) }),
+      sp("s-callout", "Forgot your password?", { position: "absolute", left: 0, right: 0, top: px(PY - WY + 124), textAlign: "center", color: "var(--colour-accent-text)" }));
+    s.append(win);
+    field(s, FX, EY, o.email || "", o.focus === "email", o.emailIcon);
+    field(s, FX, PY, o.password || "", o.focus === "password", o.passwordIcon, true);
+    return win;
+  }
+
+  // A text field; `icon` is the AutoFill icon inside its trailing edge: { count } or {} for no match.
+  function field(s, x, y, text, focus, icon, secret) {
+    const f = box("s-field" + (focus ? " is-focus" : ""), x, y, FW, FH, { height: px(FH), paddingRight: icon ? "40px" : "8px" });
+    add(f, text ? sp("", secret ? "•".repeat(text.length) : text) : null,
+      focus ? h("span", { style: { width: "1.5px", height: "18px", background: "var(--colour-text)", marginLeft: text ? "-4px" : 0 } }) : null);
+    s.append(f);
+    if (icon) s.append(fillIcon(x + FW - 34, y + (FH - 26) / 2, icon));
+  }
+
+  // The AutoFill icon: a key on a soft plate, the count of matching entries on its corner.
+  function fillIcon(x, y, o) {
+    const b = box("", x, y, 28, 26, { borderRadius: "7px", background: o.open ? "var(--colour-fill-strong)" : "var(--colour-fill)", display: "grid", placeItems: "center", zIndex: 6 },
+      ic("key", 15, true, { color: "var(--colour-accent-text)" }));
+    if (o.count) b.append(h("span", { style: { position: "absolute", right: "-6px", top: "-6px", minWidth: "16px", height: "16px", padding: "0 4px", boxSizing: "border-box", borderRadius: "8px", background: "var(--colour-accent)", color: "var(--colour-on-accent)", fontSize: "11px", fontWeight: 600, lineHeight: "16px", textAlign: "center", fontVariantNumeric: "tabular-nums" } }, String(o.count)));
+    return b;
+  }
+
+  // The list under a field: "Fill with…", the entries, a ⋯ menu; or the no-match form.
+  function fillList(s, x, y, o) {
+    const L = glassAbs(x, y, o.w || FW, null, { padding: "var(--space-xs)", background: "var(--material-solid)", backdropFilter: "none", boxShadow: "var(--shadow-menu)", zIndex: 5 });
+    add(L, row({ height: "var(--size-row)", padding: o.corner ? "0 30px 0 var(--space-s)" : "0 var(--space-xs) 0 var(--space-s)" }, sp("s-sub s-2", o.none ? "AutoFill" : "Fill with…", { fontWeight: 600 }), grow(),
+      el("", { width: "24px", height: "22px", borderRadius: "6px", display: "grid", placeItems: "center", background: o.more ? "var(--colour-fill-strong)" : "transparent" }, ic("dots-three", 16))));
+    if (o.none) {
+      add(L, row({ height: "var(--size-row-large)", padding: "0 var(--space-s)", gap: "var(--space-s)" }, sp("s-2", "No passwords for " + o.app)),
+        h("hr", { style: { border: 0, borderTop: "1px solid var(--colour-hairline)", margin: "2px var(--space-s)" } }),
+        row({ height: "var(--size-row)", padding: "0 var(--space-s)" }, sp("", "Passwords…")));
+    } else {
+      o.entries.forEach((e, i) => add(L, row({ height: "44px", padding: "0 var(--space-s)", gap: "var(--space-s)", borderRadius: "var(--radius-row)", background: i === (o.sel ?? 0) ? "var(--colour-accent)" : "transparent", color: i === (o.sel ?? 0) ? "var(--colour-on-accent)" : "var(--colour-text)" },
+        e.icon(), col({ gap: "0", flex: 1, minWidth: 0 }, sp("", e.title, { fontWeight: 500 }), sp("s-sub", e.user, { color: i === (o.sel ?? 0) ? "var(--colour-on-accent)" : "var(--colour-text-2)" })),
+        e.tag ? sp("s-sub", e.tag, { padding: "1px 6px", borderRadius: "6px", background: i === (o.sel ?? 0) ? "rgba(255,255,255,0.22)" : "var(--colour-fill-strong)" }) : null,
+        sp("s-sub", e.src, { color: i === (o.sel ?? 0) ? "var(--colour-on-accent)" : "var(--colour-text-3)" }))));
+    }
+    s.append(L);
+    if (o.more) { const m = S.menu(x + (o.w || FW) - 196, y + 32, ["Passwords…", "—", "Don't Offer in " + o.app]); m.style.zIndex = 7; s.append(m); }
+    return L;
+  }
+
+  // The pointer, drawn where the click that focused a field landed.
+  function pointer(s, x, y) {
+    const p = box("", x, y, 18, 24, { zIndex: 8 });
+    p.innerHTML = '<svg width="18" height="24" viewBox="0 0 18 24" aria-hidden="true"><path d="M1.5 1.5 L1.5 19.5 L6 15.2 L9 22 L12.2 20.6 L9.3 14 L15.5 14 Z" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+    s.append(p);
+  }
+
+
+  const both = [E.harbourWork, E.harbourOld];
+  const scene = (id, name, note, draw, crop) => ({ id, name, note, crop: crop || DCROP, render(s) { draw(s); } });
+
+  // ---- A small dialog, as zenity's: its fields are 170 points wide ------------------
+  const DX = 1500, DY = 380, DW = 340, DH = 270;
+  const QX = DX + 118, QW = 170, QH = 34, UY = DY + 90, KY = DY + 132;
+  const CARET = { x: QX + 10, y: KY + 8, h: 18 };
+  const LW = 320, LIST_Y = KY + QH + 4;
+  const DCROP = [DX - 260, DY - 90, DW + 520, DH + 300];
+
+  function dialog(s) {
+    const win = box("s-window", DX, DY, DW, DH);
+    win.append(row({ position: "absolute", left: "36px", top: "40px", gap: "var(--space-s)" }, ic("lock-simple", 26, true, { color: "#e8b730" }), sp("", "Type your username and password")),
+      sp("s-callout", "Username:", { position: "absolute", left: "34px", top: px(UY - DY + 8) }),
+      sp("s-callout", "Password:", { position: "absolute", left: "35px", top: px(KY - DY + 8) }),
+      sp("s-btn large", "Cancel", { position: "absolute", left: "24px", top: px(DH - 66), width: "140px" }),
+      sp("s-btn large", "OK", { position: "absolute", left: "176px", top: px(DH - 66), width: "140px" }));
+    s.append(win);
+    s.append(box("s-field", QX, UY, QW, QH, { height: px(QH) }));
+    const f = box("s-field is-focus", QX, KY, QW, QH, { height: px(QH) });
+    f.append(h("span", { style: { width: "1.5px", height: "18px", background: "var(--colour-text)" } }));
+    s.append(f);
+  }
+  // The list's leading edge under the caret, kept inside the window as built.
+  const lx = () => Math.max(DX, Math.min(CARET.x - 12, DX + DW - LW));
+  const lw = () => Math.min(LW, DW);
+  const list = (s, open, matches, y, corner) => open && fillList(s, lx(), y ?? LIST_Y, matches ? { entries: both, app: "Zenity", w: lw(), corner } : { none: true, app: "Zenity", w: lw(), corner });
+  const now = (open, matches) => (s) => { dialog(s); list(s, open, matches, null, true); s.append(fillIcon(lx() + lw() - 22, LIST_Y - 13, { count: matches ? 2 : 0, open })); };
+  const level = (open, matches) => (s) => { dialog(s); list(s, open, matches); s.append(fillIcon(DX + DW - 28 - 12, CARET.y + CARET.h / 2 - 13, { count: matches ? 2 : 0, open })); };
+  const under = (open, matches) => (s) => { dialog(s); s.append(fillIcon(CARET.x - 6, KY + QH + 4, { count: matches ? 2 : 0, open })); list(s, open, matches, KY + QH + 34); };
+  const quiet = (open, matches) => (s) => { dialog(s); if (open) list(s, true, matches); };
+
+  Isle.board({
+    title: "AutoFill at the caret",
+    subtitle: "P20c: where the AutoFill icon sits when an app reports its caret but not its field, as zenity's dialogs do with accessibility off or their extents distrusted. The list is built as passed (gate 1, Where it goes 3); only the icon's place is in question. The same choice applies to Electron's click form. Sizes are actual.",
+    tokens: "../../../../data/tokens/tokens.kdl",
+    wallpaper: "frost",
+    selects: [
+      { id: "accent", label: "Accent", value: "blue", options: { blue: "Blue", purple: "Purple", pink: "Pink", red: "Red", orange: "Orange", yellow: "Yellow", green: "Green", graphite: "Graphite" },
+        apply(screen, a) { screen.style.setProperty("--colour-accent", "var(--accent-" + a + "-fill)"); screen.style.setProperty("--colour-on-accent", "var(--accent-" + a + "-on)"); screen.style.setProperty("--colour-accent-text", "var(--accent-" + a + "-text)"); } },
+    ],
+    surfaces: [
+      { id: "now", name: "As built", sheet: "p20c-passwords.md", states: [
+        scene("closed", "1 · Closed, no match", "The icon sits on the closed list's top trailing corner. With a field narrower than the list and the list kept inside the window, that is past the field and below it: it floats.", now(false, false)),
+        scene("open", "2 · Open", "Open, the list explains the icon's place.", now(true, true)),
+      ] },
+      { id: "level", name: "A · On the field's line", sheet: "p20c-passwords.md", states: [
+        scene("closed", "1 · Closed, no match", "The caret gives the field's line. The icon sits on that line, centred on the caret's height, at the list's trailing edge inside the window: level with the field, as a button beside it.", level(false, false)),
+        scene("open", "2 · Open", "The list hangs under the caret as built; the icon stays level with the field above the list's trailing end.", level(true, true)),
+      ] },
+      { id: "under", name: "B · Under the caret", sheet: "p20c-passwords.md", states: [
+        scene("closed", "1 · Closed, no match", "The icon hangs just under the field at the caret's leading edge, where typing is.", under(false, false)),
+        scene("open", "2 · Open", "The list opens under the icon.", under(true, true)),
+      ] },
+      { id: "quiet", name: "C · No icon", sheet: "p20c-passwords.md", states: [
+        scene("closed", "1 · Closed, no match", "Without the field's bounds there is no icon. With no match nothing shows; ⌘\\ still fills.", quiet(false, false)),
+        scene("open", "2 · With matches", "With matches the list opens under the caret as built; Escape or a typed key closes it for good.", quiet(true, true)),
+      ] },
+    ],
+  });
+})();
+</script>
+<section class="hb hb-qs" aria-label="AutoFill at the caret">
+  <h2>What went wrong</h2>
+  <p>Gate 1 drew the caret and click forms with the list open and a field as wide as the list. In a small dialog with the list closed, the icon on the list's corner floats past the field and below it.</p>
+  <h2>For you to answer</h2>
+  <p>Reply lgtm or name another. Recommended:</p>
+  <ol>
+    <li><b>A · The icon on the field's line</b>, level with the field at the list's trailing edge, for the caret form and Electron's click form (where the click's height stands in for the line). It reads as a button beside the field, as pinentry's eye does, and the list is unchanged.</li>
+  </ol>
+</section>

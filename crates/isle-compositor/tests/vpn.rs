@@ -341,6 +341,12 @@ async fn a_lapsed_sign_in_is_said_once_and_signed_out_offers_sign_in() {
     assert_eq!(head(&isle).await["button"], "Sign In…");
     // NetworkManager's connections still show and work.
     assert!(isle.rows().await.iter().any(|r| r["label"] == "office"));
+
+    // Signed in elsewhere, in Settings say: the page reads the account again as it opens.
+    fake.set(Session::SignedIn);
+    isle.panel(serde_json::json!({ "page": null })).await;
+    isle.panel(serde_json::json!({ "page": "vpn" })).await;
+    wait_until(|| async { row(&isle.rows().await, "fastest").is_some() }).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

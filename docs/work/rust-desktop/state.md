@@ -1237,3 +1237,9 @@
   the glyph's detail, the lapsed sign-in's notice, Settings › Network's VPN
   row and Spotlight's actions; headless tests and a VM check. An open
   panel's page no longer fades in anew when its height changes. Next: 20k.5.
+- 2026-12-19: 20k.5 built: Settings › VPN's Proton card (Sign In… in a
+  terminal, Sign Out… asked first), Proton's options as `config list` gives
+  them, NetworkManager's connections without Proton's tunnel, and Add VPN
+  Configuration's Import from File…: WireGuard read by Isle and added off,
+  OpenVPN through `nmcli` and set off, a refusal said in a sheet. Headless
+  tests and a VM walk. Next: 20k.6.

@@ -87,6 +87,8 @@ struct Model {
     wake: HashMap<usize, u32>,
     /// Active connections' states by saved index, where not activated (2).
     activation: HashMap<usize, u32>,
+    /// What each `AddConnection2` carried, with its flags, by saved index.
+    added: Vec<(usize, u32, HashMap<String, HashMap<String, OwnedValue>>)>,
 }
 
 /// The setting and key a saved connection keeps its wake flags in.
@@ -359,6 +361,47 @@ impl Settings {
             .filter(|i| !m.deleted.contains(i))
             .map(saved_path)
             .collect()
+    }
+
+    /// Saves a connection as a `wireguard` or other one on its interface; NetworkManager's
+    /// checks are not made.
+    async fn add_connection2(
+        &self,
+        settings: HashMap<String, HashMap<String, OwnedValue>>,
+        flags: u32,
+        _args: HashMap<String, OwnedValue>,
+        #[zbus(object_server)] server: &zbus::ObjectServer,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) -> (OwnedObjectPath, HashMap<String, OwnedValue>) {
+        let text = |key: &str| {
+            settings
+                .get("connection")
+                .and_then(|c| c.get(key))
+                .and_then(|v| String::try_from(v.try_clone().ok()?).ok())
+                .unwrap_or_default()
+        };
+        let auto = settings
+            .get("connection")
+            .and_then(|c| c.get("autoconnect"))
+            .and_then(|v| bool::try_from(v).ok())
+            .unwrap_or(true);
+        let i = {
+            let mut m = self.0.lock().unwrap();
+            m.saved.push(Saved::Other(Other {
+                id: text("id"),
+                kind: text("type"),
+                interface: text("interface-name"),
+            }));
+            let i = m.saved.len() - 1;
+            if !auto {
+                m.manual.push(i);
+            }
+            m.added.push((i, flags, settings));
+            i
+        };
+        let _ = server.at(saved_path(i), SavedIface(self.0.clone(), i)).await;
+        let _ = Self::new_connection(&emitter, saved_path(i).as_ref()).await;
+        (saved_path(i), HashMap::new())
     }
 
     #[zbus(signal)]
@@ -804,6 +847,7 @@ impl NetworkManager {
             secrets_asked: 0,
             wake: HashMap::new(),
             activation: HashMap::new(),
+            added: Vec::new(),
         }));
         let m = model.lock().unwrap();
         let mut builder = zbus::connection::Builder::address(address)?
@@ -890,6 +934,11 @@ impl NetworkManager {
     /// Sets saved connection `i`'s wake flags as if saved so, without an update.
     pub fn set_wake(&self, i: usize, flags: u32) {
         self.model.lock().unwrap().wake.insert(i, flags);
+    }
+
+    /// Connections added through `AddConnection2`: each's index, flags and settings.
+    pub fn added(&self) -> Vec<(usize, u32, HashMap<String, HashMap<String, OwnedValue>>)> {
+        self.model.lock().unwrap().added.clone()
     }
 
     /// Updates saved so far, of any connection.

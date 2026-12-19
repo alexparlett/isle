@@ -427,6 +427,17 @@ impl State {
                 let page = page.filter(|p| p != "tray");
                 if page != panel.page {
                     self.isle.services.vpn.search.clear();
+                    // A sign-in made elsewhere, in Settings say, shows when the page opens.
+                    let proton = &self.isle.services.vpn.services.state.proton.account;
+                    if page.as_deref() == Some("vpn")
+                        && matches!(
+                            proton,
+                            isle_network::services::Account::SignedOut
+                                | isle_network::services::Account::Lapsed(_)
+                        )
+                    {
+                        isle_network::services::reread();
+                    }
                 }
                 let left_page = match (&page, &panel.page) {
                     (None, Some(old)) => old.split('/').next().map(str::to_owned),

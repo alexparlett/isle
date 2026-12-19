@@ -2,6 +2,7 @@
 //! VPN and WireGuard connections; and the secret agent that asks for their passwords.
 
 pub mod agent;
+pub mod import;
 pub mod services;
 
 use std::{collections::HashMap, path::Path};
@@ -546,15 +547,19 @@ async fn update(
         .body()
         .deserialize()?;
     // An update replaces the whole connection; its secrets come back with it or are lost.
-    for setting in ["802-11-wireless-security", "802-1x"] {
+    for setting in ["802-11-wireless-security", "802-1x", "vpn", "wireguard"] {
         if !settings.contains_key(setting) {
             continue;
         }
-        let secrets: Sections = conn
+        let asked = conn
             .call_method(Some(NM), saved, Some(SAVED), "GetSecrets", &(setting,))
-            .await?
-            .body()
-            .deserialize()?;
+            .await;
+        // A VPN's secrets an agent keeps are not NetworkManager's to give, nor lost by this.
+        let secrets: Sections = match asked {
+            Ok(reply) => reply.body().deserialize()?,
+            Err(_) if matches!(setting, "vpn" | "wireguard") => continue,
+            Err(e) => return Err(e.into()),
+        };
         for (section, values) in secrets {
             settings.entry(section).or_default().extend(values);
         }

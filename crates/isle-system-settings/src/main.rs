@@ -48,6 +48,20 @@ impl App for Settings {
             let mut queue = services.acts;
             let acts = std::mem::take(&mut *queue.write());
             for act in acts {
+                if let services::Act::Import(file) = act {
+                    let job = worker.spawn(async move { isle_network::import::import(&file).await });
+                    let mut imported = services.imported;
+                    spawn(async move {
+                        match job.await {
+                            Ok(Ok(name)) => imported.set(Some(services::Imported::Added(name))),
+                            Ok(Err(refused)) => {
+                                imported.set(Some(services::Imported::Refused(refused)))
+                            }
+                            Err(err) => tracing::warn!("import failed: {err}"),
+                        }
+                    });
+                    continue;
+                }
                 let job = worker.spawn(services::run(bus.clone(), act.clone()));
                 let mut change = services.display_change;
                 spawn(async move {

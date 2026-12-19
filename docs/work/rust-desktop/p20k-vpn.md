@@ -286,6 +286,18 @@ there. The VM's imports ran inside the signed-in session.
     watcher, as it does NetworkManager, so the tool may be asked by the
     compositor and Settings at once; each process runs one call at a time.
 
+13. **Built in 20k.5, where it differs from the board.** Isle reads a
+    WireGuard file itself and adds the connection through NetworkManager's
+    `AddConnection2`, saved and not joining by itself, so it never comes
+    up at import as `nmcli connection import` would bring it (Finding 9);
+    a refusal is Isle's own sentence, naming the line at fault. An OpenVPN
+    file goes through `nmcli`, the plugin's reader, and is then set not to
+    join by itself. Custom DNS shows its servers and is not a switch: the
+    tool sets them with `--dns`. Proton's card leads with the shield
+    glyph, as Isle has no Proton mark. Control Centre's page reads the
+    account again when it opens while signed out, so a sign-in made from
+    Settings shows there.
+
 ## Not in P20k
 
 Other VPN services. Split tunnelling. Proton's sign-in drawn by Isle.

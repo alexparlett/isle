@@ -131,7 +131,15 @@ pub static PANES: &[Pane] = &[
         ],
         ..pane("network", "Network", "globe", Hue::Blue, 1, "See how this computer is connected, and each connection's details.")
     },
-    pane("vpn", "VPN", "isle-vpn", Hue::Blue, 1, "Turn your VPN connections on and off."),
+    Pane {
+        keywords: &["proton", "wireguard", "openvpn", "tunnel", "import"],
+        rows: &[
+            RowDef::new("proton", "Proton VPN").keywords(&["sign in", "sign out"]),
+            RowDef::new("kill-switch", "Kill switch"),
+            RowDef::new("netshield", "NetShield").keywords(&["ad blocker", "trackers"]),
+        ],
+        ..pane("vpn", "VPN", "isle-vpn", Hue::Blue, 1, "Proton VPN, your VPN connections, and importing one.")
+    },
     Pane {
         keywords: &["power", "performance", "power profile", "sleep", "keep awake", "caffeinate"],
         rows: &[

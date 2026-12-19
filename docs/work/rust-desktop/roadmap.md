@@ -413,7 +413,7 @@ a page read from the file without running it, Get into `~/Applications`,
 Update over an older version with the old file to the Trash; an installed
 image runs from Files. Intent: apps.md Files 18 and 20, Store 4.
 
-**P20k · VPN.** Planned 2026-12-17, for review: `p20k-vpn.md`. Proton VPN
+**P20k · VPN.** Planned 2026-12-17, approved as written 2026-12-19: `p20k-vpn.md`. Proton VPN
 as a VPN service of `isle-network` through its CLI, its tunnel's state from
 NetworkManager; Control Centre's page with countries, the island, Settings ›
 VPN with Proton's options; WireGuard and OpenVPN files imported;

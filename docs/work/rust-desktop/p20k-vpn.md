@@ -1,6 +1,7 @@
 # P20k · VPN
 
-Planned 2026-12-17, for review. Split from P20c's providers at the user's
+Planned 2026-12-17. Approved as written 2026-12-19, built on
+`claude/p20k-vpn-598725`. Split from P20c's providers at the user's
 word: a VPN is a network Isle knows, not a provider's card.
 
 On a Mac a VPN app's tunnel is a network like Wi-Fi: its switch is in

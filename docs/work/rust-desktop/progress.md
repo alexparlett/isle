@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-12-19 (P20k begun)
+
+- VPN is under way. The design notes now describe it: Proton VPN as a
+  network Isle knows, its switch and countries in Control Centre, its
+  state on the island, its account and options in Settings › VPN, and
+  WireGuard and OpenVPN files imported there. Next is reading how
+  `protonvpn` answers on your machine.
+
 ## 2026-12-17 (P20c begun)
 
 - Passwords and AutoFill is under way. The design notes now describe it:

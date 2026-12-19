@@ -1206,3 +1206,9 @@
   user names only, and a user name fill falls back to `email`. The
   package gains `/usr/lib/isle/isle-vault-list`; the host run is the
   user's.
+- 2026-12-19: P20k approved as written, its build begun on
+  `claude/p20k-vpn-598725`. Next: 20k.0, then 20k.1's probes (the host's
+  `protonvpn` read only, with the user signed in).
+- 2026-12-19: 20k.0 done: `platform.md` has a VPN section under Network
+  and Bluetooth agents, `shell.md` Control Centre 5 and `apps.md`
+  Settings 11 follow, the providers' parity rows narrowed.

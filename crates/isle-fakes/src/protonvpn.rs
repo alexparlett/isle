@@ -24,6 +24,7 @@ pub struct ProtonVpn {
 const SCRIPT: &str = r#"#!/bin/sh
 dir="$(dirname "$0")"
 echo "$*" >> "$dir/calls"
+sleep "$(cat "$dir/delay" 2>/dev/null || echo 0)"
 account="$(cat "$dir/account")"
 session="$(cat "$dir/session")"
 nm() {
@@ -133,6 +134,11 @@ impl ProtonVpn {
         };
         std::fs::write(self.dir.join("account"), account).unwrap();
         std::fs::write(self.dir.join("session"), word).unwrap();
+    }
+
+    /// Every call answers `seconds` late.
+    pub fn slow(&self, seconds: f32) {
+        std::fs::write(self.dir.join("delay"), seconds.to_string()).unwrap();
     }
 
     /// A connect fails with `error` on its stderr; empty to connect again.

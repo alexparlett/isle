@@ -1248,3 +1248,8 @@
   network and disconnects what it connected on a trusted one or a wire;
   Settings › VPN's On demand group and Trusted networks. Headless across
   network changes; the Settings side walked in the VM. Next: 20k.7.
+- 2026-12-19: 20k.7: the bars hold headless against a slow fake CLI; the VM
+  walk passed with real input over a real WireGuard tunnel (Fastest, a
+  country, the kill switch, disconnect, a WireGuard connection from
+  Settings, Spotlight). Spotlight crashed the compositor in AccessKit, an
+  `isle-shell` fault older than P20k, left as a follow-up. Next: 20k.8.

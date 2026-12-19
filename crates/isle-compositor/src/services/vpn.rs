@@ -283,9 +283,7 @@ impl Isle {
             ),
             _ => match tunnel {
                 Tunnel::Blocked => (
-                    Some(
-                        "The connection dropped. The kill switch is blocking the internet.".into(),
-                    ),
+                    Some("Dropped. The internet is blocked.".into()),
                     Some("Reconnect"),
                 ),
                 Tunnel::Connecting => (

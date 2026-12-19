@@ -15,6 +15,11 @@ const SPACE: u32 = 57;
 const RETURN: u32 = 28;
 
 async fn start(name: &str, session: Session) -> (Isle, ProtonVpn) {
+    start_slow(name, session, 0.).await
+}
+
+/// Isle with the fake, whose every call answers `delay` seconds late from the first.
+async fn start_slow(name: &str, session: Session, delay: f32) -> (Isle, ProtonVpn) {
     let dir = std::env::temp_dir().join(format!("isle-vpn-fake-{name}-{}", std::process::id()));
     let fake = ProtonVpn::write(
         &dir,
@@ -24,6 +29,7 @@ async fn start(name: &str, session: Session) -> (Isle, ProtonVpn) {
             ("NL", "Netherlands", &["Amsterdam"]),
         ],
     );
+    fake.slow(delay);
     let program = fake.program.to_string_lossy().into_owned();
     let isle = Isle::start_env(
         name,
@@ -232,6 +238,7 @@ async fn proton_connects_from_its_places_and_reconnects_the_last_used() {
     assert_eq!(isle.module("vpn").await["on"], true);
     let card = head(&isle).await;
     assert_eq!(card["button"], "Reconnect");
+    assert_eq!(card["detail"], "Dropped. The internet is blocked.");
     assert!(isle.glyphs().await.contains(&"vpn".to_owned()));
     isle.panel(serde_json::json!({ "choose": ["vpn", "proton"] }))
         .await;
@@ -458,4 +465,47 @@ async fn on_demand_connects_on_an_untrusted_network_and_disconnects_on_a_trusted
     wait_until(|| async { fake.calls().iter().any(|c| c == "connect --country NL") }).await;
     nm.plug_cable().await.unwrap();
     wait_until(|| async { disconnects() == 3 }).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_slow_cli_holds_no_frame_and_networkmanager_rows_come_at_once() {
+    let (isle, fake) = start_slow("vpn-bars", Session::SignedIn, 1.).await;
+    let quiet = isle.log().len();
+    let nm = network(&isle).await;
+    isle.open_panel(Some("vpn")).await;
+
+    // NetworkManager's rows draw while Proton has not yet answered.
+    let opened = std::time::Instant::now();
+    wait_until(|| async { isle.rows().await.iter().any(|r| r["label"] == "office") }).await;
+    assert!(opened.elapsed() < std::time::Duration::from_millis(1500));
+    assert!(
+        row(&isle.rows().await, "fastest").is_none(),
+        "Proton answered early"
+    );
+    // Proton's reads run one after another, each a second late here.
+    for _ in 0..3 {
+        if row(&isle.rows().await, "fastest").is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    }
+    wait_until(|| async { row(&isle.rows().await, "fastest").is_some() }).await;
+
+    // A connect waiting on the CLI leaves the island drawing.
+    isle.panel(serde_json::json!({ "choose": ["vpn", "fastest"] }))
+        .await;
+    wait_until(|| async { fake.calls().iter().any(|c| c == "connect") }).await;
+    let asked = std::time::Instant::now();
+    isle.island_output().await;
+    assert!(asked.elapsed() < std::time::Duration::from_millis(500));
+
+    // The glyph follows NetworkManager's tunnel on the next frame, not the CLI's answer.
+    nm.tunnel("ProtonVPN CH#12", true).await.unwrap();
+    let up = std::time::Instant::now();
+    wait_until(|| async { isle.glyphs().await.iter().any(|g| g == "vpn") }).await;
+    assert!(up.elapsed() < std::time::Duration::from_millis(500));
+
+    // No main-loop work the worker sent waited on the CLI.
+    let stalls = isle.job_stalls_since(quiet);
+    assert!(stalls.is_empty(), "{stalls:?}");
 }

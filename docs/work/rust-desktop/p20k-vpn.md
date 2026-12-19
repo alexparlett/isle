@@ -309,6 +309,26 @@ there. The VM's imports ran inside the signed-in session.
     mark the one in use. The guest is wired and its ssh rides that wire,
     so the walk across a Wi-Fi change is headless only (Finding 10).
 
+15. **The bars and the walk, 20k.7.** Choice 13's bars hold headless
+    against a fake whose every call answers a second late:
+    NetworkManager's rows draw at once and Proton's when its reads finish,
+    a connect waiting on the CLI leaves the island answering, the glyph
+    follows NetworkManager's tunnel within a frame, and no worker job
+    stalls the main loop. The VM walk used a fake `protonvpn` that brings
+    up a real NetworkManager WireGuard connection, `ProtonVPN <server>` on
+    `proton0`, and a dummy `pvpn-killswitch` when the kill switch is on;
+    the tunnel has no peer to shake hands with. Walked with real input:
+    Fastest and Switzerland from Control Centre, the glyph and the head's
+    detail, the tunnel dropped under the kill switch ("Kill switch on",
+    Reconnect), disconnect, `travel` connected and ended from Settings,
+    and Spotlight's Connect VPN to Sweden and Disconnect VPN. The kill
+    switch's detail is "Dropped. The internet is blocked.", which fits the
+    row. On demand across a Wi-Fi change stays headless (Finding 14).
+    Typing into Spotlight as its results changed crashed the compositor
+    twice in AccessKit; `isle-shell` drops the accessibility update of the
+    second pass that replays keys typed while a surface opened, which is
+    older than P20k and left for its own change.
+
 ## Not in P20k
 
 Other VPN services. Split tunnelling. Proton's sign-in drawn by Isle.

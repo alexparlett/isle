@@ -2,6 +2,7 @@
 //! VPN and WireGuard connections; and the secret agent that asks for their passwords.
 
 pub mod agent;
+pub mod services;
 
 use std::{collections::HashMap, path::Path};
 
@@ -84,6 +85,8 @@ pub struct Vpn {
     pub link: Link,
     /// Its active connection, while it has one.
     pub active: Option<String>,
+    /// A VPN service's own tunnel, which only the service starts: `proton`.
+    pub service: Option<String>,
 }
 
 /// A Wi-Fi network saved, in range or not, once however many connections NetworkManager
@@ -126,6 +129,8 @@ pub struct State {
     /// Every Wi-Fi network saved, by name.
     pub known: Vec<Known>,
     pub wake: Wake,
+    /// Proton's kill switch holds: its blocking connection is active.
+    pub kill_switch: bool,
 }
 
 /// How a device is connected, as a network's details show it.
@@ -166,6 +171,8 @@ struct SavedConn {
     auto: bool,
     /// A wired or Wi-Fi profile's wake flags.
     wake: Option<u32>,
+    /// `connection.interface-name`.
+    interface: String,
 }
 
 /// The setting and key that hold a profile type's wake flags, and the flag for a magic packet.
@@ -230,6 +237,7 @@ async fn saved(conn: &Connection) -> Result<Vec<SavedConn>, Error> {
                 .bytes("ssid")
                 .map(|b| String::from_utf8_lossy(&b).into_owned()),
             auto: connection.bool("autoconnect").unwrap_or(true),
+            interface: connection.str("interface-name").unwrap_or_default(),
             kind,
             wake,
         });
@@ -348,7 +356,7 @@ async fn read(conn: &Connection) -> Result<State, Error> {
     state.vpns = saved
         .iter()
         .filter(|s| s.kind == "vpn" || s.kind == "wireguard")
-        .map(|SavedConn { path, id, .. }| {
+        .map(|SavedConn { path, id, interface, .. }| {
             let (active, link) = active
                 .get(path)
                 .map_or((None, Link::Disconnected), |(a, l)| (Some(a.clone()), *l));
@@ -357,9 +365,15 @@ async fn read(conn: &Connection) -> Result<State, Error> {
                 name: id.clone(),
                 link,
                 active,
+                service: services_owner(id, interface).map(str::to_owned),
             }
         })
         .collect();
+    state.kill_switch = saved.iter().any(|s| {
+        s.kind == "dummy"
+            && s.id.starts_with(services::proton::KILL_SWITCH_PREFIX)
+            && active.get(&s.path).is_some_and(|(_, l)| *l == Link::Connected)
+    });
     state.wake.profiles = saved
         .iter()
         .filter_map(|s| {
@@ -371,6 +385,13 @@ async fn read(conn: &Connection) -> Result<State, Error> {
         })
         .collect();
     Ok(state)
+}
+
+/// The VPN service a connection is the tunnel of, by its name or device.
+fn services_owner(id: &str, interface: &str) -> Option<&'static str> {
+    (id.starts_with(services::proton::TUNNEL_PREFIX)
+        || interface == services::proton::TUNNEL_DEVICE)
+        .then_some("proton")
 }
 
 /// Follows NetworkManager.

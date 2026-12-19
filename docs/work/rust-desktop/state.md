@@ -1223,3 +1223,10 @@
   D-Bus view, the kill switch holding. 20k.2's board drawn
   (`p20k/board-1.html`, also a private Artifact, "VPN"), waiting on the
   user's lgtm.
+- 2026-12-19: 20k.3 built: `isle-network`'s `services` (Proton VPN through
+  `protonvpn` on the worker, one call at a time; places, options, the
+  server every minute while its tunnel is up, cities on demand), Proton's
+  tunnel marked as the service's in NetworkManager's VPN list and the
+  kill switch's hold read, a fake `protonvpn` driving the fake
+  NetworkManager's tunnel. Headless test `isle-network/tests/proton.rs`.
+  Next: 20k.4 after the board's gate.

@@ -272,6 +272,7 @@ fn wifi_state() -> isle_network::State {
             },
         ],
         wake: Default::default(),
+        kill_switch: false,
     }
 }
 

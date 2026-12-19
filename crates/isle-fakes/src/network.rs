@@ -24,14 +24,24 @@ pub struct Ap {
     pub secured: bool,
 }
 
-/// A saved connection: Wi-Fi by its SSID, a Wi-Fi profile in full, a VPN, or a wired
-/// profile by its name.
+/// A saved connection: Wi-Fi by its SSID, a Wi-Fi profile in full, a VPN, a wired
+/// profile by its name, or a connection a program made of a type and on a device.
 #[derive(Clone, Debug)]
 pub enum Saved {
     Wifi(String),
     Profile(Profile),
     Vpn(String),
     Wired(String),
+    Other(Other),
+}
+
+/// A connection by its type and device: Proton's `wireguard` tunnel on `proton0`, or its kill
+/// switch's `dummy`.
+#[derive(Clone, Debug)]
+pub struct Other {
+    pub id: String,
+    pub kind: String,
+    pub interface: String,
 }
 
 /// A saved Wi-Fi profile with where it keeps its password.
@@ -75,6 +85,8 @@ struct Model {
     /// Wired and Wi-Fi profiles' `wake-on-lan` or `wake-on-wlan`, by index; absent is the
     /// default, `0x1`.
     wake: HashMap<usize, u32>,
+    /// Active connections' states by saved index, where not activated (2).
+    activation: HashMap<usize, u32>,
 }
 
 /// The setting and key a saved connection keeps its wake flags in.
@@ -82,7 +94,7 @@ fn wake_key(saved: &Saved) -> Option<(&'static str, &'static str)> {
     match saved {
         Saved::Wired(_) => Some(("802-3-ethernet", "wake-on-lan")),
         Saved::Wifi(_) | Saved::Profile(_) => Some(("802-11-wireless", "wake-on-wlan")),
-        Saved::Vpn(_) => None,
+        Saved::Vpn(_) | Saved::Other(_) => None,
     }
 }
 
@@ -225,13 +237,13 @@ impl Manager {
                 m.active.push(i);
                 drop(m);
             }
-            Some(Saved::Vpn(_) | Saved::Profile(_) | Saved::Wired(_)) => {
+            Some(Saved::Vpn(_) | Saved::Profile(_) | Saved::Wired(_) | Saved::Other(_)) => {
                 self.0.lock().unwrap().active.push(i)
             }
             None => return Err(zbus::fdo::Error::InvalidArgs("no such".into())),
         }
         server
-            .at(active_path(i), Active(i))
+            .at(active_path(i), Active(self.0.clone(), i))
             .await
             .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
         let _ = Self::state_changed(&emitter, 70).await;
@@ -312,7 +324,7 @@ impl Manager {
         let _ = server
             .at(saved_path(i), SavedIface(self.0.clone(), i))
             .await;
-        let _ = server.at(active_path(i), Active(i)).await;
+        let _ = server.at(active_path(i), Active(self.0.clone(), i)).await;
         let _ = Self::state_changed(&emitter, 70).await;
         Ok((saved_path(i), active_path(i), HashMap::new()))
     }
@@ -406,6 +418,17 @@ impl SavedIface {
             Saved::Vpn(name) => ("vpn", name.clone()),
             Saved::Wired(name) => ("802-3-ethernet", name.clone()),
             Saved::Profile(p) => return profile_settings(p),
+            Saved::Other(o) => {
+                let value = |v: Value<'_>| OwnedValue::try_from(v).unwrap();
+                return HashMap::from([(
+                    "connection".to_owned(),
+                    HashMap::from([
+                        ("type".to_owned(), value(Value::from(o.kind.clone()))),
+                        ("id".to_owned(), value(Value::from(o.id.clone()))),
+                        ("interface-name".to_owned(), value(Value::from(o.interface.clone()))),
+                    ]),
+                )]);
+            }
         };
         let manual = self.0.lock().unwrap().manual.contains(&self.1);
         let mut out = HashMap::from([(
@@ -645,17 +668,90 @@ impl AccessPoint {
     }
 }
 
-struct Active(usize);
+struct Active(Shared, usize);
+
+impl Active {
+    fn saved(&self) -> Option<Saved> {
+        self.0.lock().unwrap().saved.get(self.1).cloned()
+    }
+}
 
 #[zbus::interface(name = "org.freedesktop.NetworkManager.Connection.Active")]
 impl Active {
     #[zbus(property)]
     fn state(&self) -> u32 {
-        2
+        self.0.lock().unwrap().activation.get(&self.1).copied().unwrap_or(2)
     }
     #[zbus(property)]
     fn connection(&self) -> OwnedObjectPath {
-        saved_path(self.0)
+        saved_path(self.1)
+    }
+    #[zbus(property)]
+    fn id(&self) -> String {
+        match self.saved() {
+            Some(Saved::Wifi(n) | Saved::Vpn(n) | Saved::Wired(n)) => n,
+            Some(Saved::Profile(p)) => p.id,
+            Some(Saved::Other(o)) => o.id,
+            None => String::new(),
+        }
+    }
+    #[zbus(property, name = "Type")]
+    fn kind(&self) -> String {
+        match self.saved() {
+            Some(Saved::Wifi(_) | Saved::Profile(_)) => "802-11-wireless".into(),
+            Some(Saved::Vpn(_)) => "vpn".into(),
+            Some(Saved::Wired(_)) => "802-3-ethernet".into(),
+            Some(Saved::Other(o)) => o.kind,
+            None => String::new(),
+        }
+    }
+}
+
+/// What a fake VPN tool calls to bring its tunnel up or down, as its own NetworkManager
+/// client would: `dbus-send --system … io.isle.Fake.NetworkManager.Tunnel string:id boolean:up`.
+struct Fake(Shared);
+
+#[zbus::interface(name = "io.isle.Fake.NetworkManager")]
+impl Fake {
+    async fn tunnel(
+        &self,
+        id: String,
+        up: bool,
+        #[zbus(object_server)] server: &zbus::ObjectServer,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) {
+        tunnel(&self.0, server, &id, up).await;
+        let _ = Manager::state_changed(&emitter, 70).await;
+    }
+}
+
+/// Proton's way: up adds a `wireguard` connection on `proton0` and activates it; down
+/// deletes every such connection, as a disconnect by hand does.
+async fn tunnel(model: &Shared, server: &zbus::ObjectServer, id: &str, up: bool) {
+    let added = {
+        let mut m = model.lock().unwrap();
+        let tunnels: Vec<usize> = (0..m.saved.len())
+            .filter(|i| !m.deleted.contains(i))
+            .filter(|i| matches!(&m.saved[*i], Saved::Other(o) if o.interface == "proton0"))
+            .collect();
+        for i in &tunnels {
+            m.active.retain(|a| a != i);
+            m.deleted.push(*i);
+        }
+        up.then(|| {
+            m.saved.push(Saved::Other(Other {
+                id: id.to_owned(),
+                kind: "wireguard".into(),
+                interface: "proton0".into(),
+            }));
+            let i = m.saved.len() - 1;
+            m.active.push(i);
+            i
+        })
+    };
+    if let Some(i) = added {
+        let _ = server.at(saved_path(i), SavedIface(model.clone(), i)).await;
+        let _ = server.at(active_path(i), Active(model.clone(), i)).await;
     }
 }
 
@@ -698,6 +794,7 @@ impl NetworkManager {
             refuse_secrets: false,
             secrets_asked: 0,
             wake: HashMap::new(),
+            activation: HashMap::new(),
         }));
         let m = model.lock().unwrap();
         let mut builder = zbus::connection::Builder::address(address)?
@@ -707,6 +804,7 @@ impl NetworkManager {
             .serve_at(WIFI, Device(model.clone(), true))?
             .serve_at(WIFI, Wireless(model.clone()))?
             .serve_at(format!("{NM}/AgentManager"), AgentManager(model.clone()))?
+            .serve_at(NM, Fake(model.clone()))?
             .serve_at(format!("{NM}/IP4Config/1"), Ip4Config)?;
         for i in 0..m.aps.len() {
             builder = builder.serve_at(ap_path(i), AccessPoint(model.clone(), i))?;
@@ -715,7 +813,7 @@ impl NetworkManager {
             builder = builder.serve_at(saved_path(i), SavedIface(model.clone(), i))?;
         }
         for i in &m.active {
-            builder = builder.serve_at(active_path(*i), Active(*i))?;
+            builder = builder.serve_at(active_path(*i), Active(model.clone(), *i))?;
         }
         drop(m);
         let conn = builder
@@ -835,6 +933,66 @@ impl NetworkManager {
         m.active
             .iter()
             .any(|a| matches!(m.saved.get(*a), Some(Saved::Vpn(_))))
+    }
+
+    /// Proton's tunnel up as "ProtonVPN {server}", or gone, as its tool leaves it.
+    pub async fn tunnel(&self, server: &str, up: bool) -> zbus::Result<()> {
+        tunnel(&self.model, self.conn.object_server(), &format!("ProtonVPN {server}"), up).await;
+        self.changed().await
+    }
+
+    /// Proton's tunnel dropped: kept, no longer active, as NetworkManager leaves it.
+    pub async fn drop_tunnel(&self) -> zbus::Result<()> {
+        {
+            let mut m = self.model.lock().unwrap();
+            let saved = m.saved.clone();
+            m.active
+                .retain(|a| !matches!(saved.get(*a), Some(Saved::Other(o)) if o.interface == "proton0"));
+        }
+        self.changed().await
+    }
+
+    /// Active connection `i` reports `state`: 1 activating, 2 activated.
+    pub async fn set_activation(&self, i: usize, state: u32) -> zbus::Result<()> {
+        self.model.lock().unwrap().activation.insert(i, state);
+        self.changed().await
+    }
+
+    /// The index of the live connection named `id`.
+    pub fn index_of(&self, id: &str) -> Option<usize> {
+        let m = self.model.lock().unwrap();
+        (0..m.saved.len()).rev().find(|i| {
+            !m.deleted.contains(i)
+                && matches!(&m.saved[*i], Saved::Other(o) if o.id == id)
+        })
+    }
+
+    /// Proton's kill switch: its `dummy` connection saved and active, or gone.
+    pub async fn kill_switch(&self, on: bool) -> zbus::Result<()> {
+        if on {
+            let i = self
+                .add(Saved::Other(Other {
+                    id: "pvpn-killswitch".into(),
+                    kind: "dummy".into(),
+                    interface: "pvpnksintrf0".into(),
+                }))
+                .await?;
+            self.model.lock().unwrap().active.push(i);
+            self.conn
+                .object_server()
+                .at(active_path(i), Active(self.model.clone(), i))
+                .await?;
+        } else {
+            let mut m = self.model.lock().unwrap();
+            let gone: Vec<usize> = (0..m.saved.len())
+                .filter(|i| matches!(&m.saved[*i], Saved::Other(o) if o.kind == "dummy"))
+                .collect();
+            for i in gone {
+                m.active.retain(|a| *a != i);
+                m.deleted.push(i);
+            }
+        }
+        self.changed().await
     }
 
     pub async fn plug_cable(&self) -> zbus::Result<()> {

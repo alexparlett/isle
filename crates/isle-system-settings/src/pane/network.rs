@@ -8,7 +8,7 @@ use super::Nav;
 use crate::{
     nav::Location,
     services::{Act, Follow, use_follow},
-    ui::{self, MoreMenu, Rows},
+    ui::{self, ListEditor, MoreMenu, Rows},
 };
 
 fn link_word(link: Link) -> &'static str {
@@ -872,6 +872,147 @@ impl Component for AddConfiguration {
     }
 }
 
+/// On demand: its switch, the VPN it connects and the Wi-Fi networks it trusts.
+#[derive(PartialEq)]
+struct OnDemand {
+    at: Location,
+}
+
+impl Component for OnDemand {
+    fn render(&self) -> impl IntoElement {
+        use isle_settings::Value;
+        let services = crate::services::Services::get();
+        let r = Rows::new(&self.at);
+        let desktop = r.desktop;
+        let mut adding = use_state(|| false);
+        let mut picked = use_state(|| 0usize);
+        let on = r.bool("vpn.on-demand");
+        let trusted = r.list("vpn.trusted-networks");
+        let state = services.network.read().state.clone();
+        let here = state
+            .wifi
+            .as_ref()
+            .filter(|w| w.link == Link::Connected)
+            .and_then(|w| w.current.as_ref())
+            .map(|c| c.ssid.clone());
+        let switch = {
+            let (trusted, here) = (trusted.clone(), here.clone());
+            r.row("on-demand", "Connect on networks you don't trust", Some("vpn.on-demand"))
+                .description(
+                    "Connects when you join a Wi-Fi network not listed below, and disconnects \
+                     on one that is. Wired networks are trusted.",
+                )
+                .control(Switch::new(on, "Connect on networks you don't trust", move |on: bool| {
+                    // The network in use is trusted as on demand starts, so it acts only on
+                    // the next one joined.
+                    if on && let Some(here) = &here && !trusted.contains(here) {
+                        let mut list = trusted.clone();
+                        list.insert(0, here.clone());
+                        desktop.set("vpn.trusted-networks", Value::List(list));
+                    }
+                    desktop.set("vpn.on-demand", Value::Bool(on));
+                }))
+        };
+        let mut rows = vec![switch.into_element()];
+        if on {
+            let proton = services.vpn.read().state.proton.clone();
+            let mut choices: Vec<(String, String)> = Vec::new();
+            if !matches!(proton.account, isle_network::services::Account::Absent) {
+                choices.push(("proton:fastest".into(), "Proton VPN · Fastest".into()));
+            }
+            for v in state.vpns.iter().filter(|v| v.service.is_none()) {
+                choices.push((format!("connection:{}", v.name), v.name.clone()));
+            }
+            let current = r.str("vpn.on-demand-vpn").unwrap_or_default();
+            if !choices.iter().any(|(v, _)| *v == current) {
+                choices.push((current.clone(), current.clone()));
+            }
+            let selected = choices.iter().position(|(v, _)| *v == current).unwrap_or(0);
+            let labels = choices.iter().map(|(_, l)| l.clone()).collect();
+            rows.push(
+                r.row("on-demand-vpn", "Connect to", Some("vpn.on-demand-vpn"))
+                    .control(form::PopUp::new(labels, selected, "Connect to", move |i: usize| {
+                        desktop.set("vpn.on-demand-vpn", Value::Str(choices[i].0.clone()))
+                    }))
+                    .into_element(),
+            );
+        }
+        let mut group = rect()
+            .width(Size::fill())
+            .spacing(20.)
+            .child(form::group(Some("On demand".into()), rows));
+        if on {
+            let removing = trusted.clone();
+            group = group.child(ListEditor {
+                title: Some("Trusted networks".into()),
+                items: trusted.iter().map(|n| (n.clone(), None)).collect(),
+                empty: "No networks".into(),
+                on_add: EventHandler::new(move |_| {
+                    picked.set(0);
+                    adding.set(true);
+                }),
+                on_remove: EventHandler::new(move |i: usize| {
+                    let mut list = removing.clone();
+                    if i < list.len() {
+                        list.remove(i);
+                        desktop.set("vpn.trusted-networks", Value::List(list));
+                    }
+                }),
+                on_move: None,
+                on_open: None,
+            });
+        }
+        if *adding.read() {
+            // Known Wi-Fi networks not yet trusted, the one in use first.
+            let mut offered: Vec<String> = here.into_iter().collect();
+            for k in &state.known {
+                if !offered.contains(&k.ssid) {
+                    offered.push(k.ssid.clone());
+                }
+            }
+            offered.retain(|n| !trusted.contains(n));
+            let body = if offered.is_empty() {
+                vec![ui::alert_text("Trust a network", "Every Wi-Fi network this computer knows is trusted.")]
+            } else {
+                vec![
+                    ui::alert_text("Trust a network", "On demand leaves this network alone."),
+                    form::group(
+                        None,
+                        vec![
+                            form::Row::new("Network")
+                                .control(form::PopUp::new(
+                                    offered.clone(),
+                                    (*picked.read()).min(offered.len() - 1),
+                                    "Network",
+                                    move |i: usize| picked.set(i),
+                                ))
+                                .into_element(),
+                        ],
+                    )
+                    .into_element(),
+                ]
+            };
+            let mut buttons = vec![("Cancel".to_owned(), EventHandler::new(move |_| adding.set(false)))];
+            if !offered.is_empty() {
+                let trusted = trusted.clone();
+                buttons.push((
+                    "Trust".to_owned(),
+                    EventHandler::new(move |_| {
+                        let mut list = trusted.clone();
+                        if let Some(n) = offered.get(*picked.peek()) {
+                            list.push(n.clone());
+                        }
+                        desktop.set("vpn.trusted-networks", Value::List(list));
+                        adding.set(false);
+                    }),
+                ));
+            }
+            group = group.child(ui::sheet(360., body, buttons));
+        }
+        group.into_element()
+    }
+}
+
 #[derive(PartialEq)]
 pub struct Vpn {
     pub at: Location,
@@ -1022,6 +1163,9 @@ impl Component for Vpn {
             body = body.child(ui::missing("No VPNs"));
         }
         body = body.child(AddConfiguration { on_import: import });
+        if shown_proton || !vpns.is_empty() {
+            body = body.child(OnDemand { at: self.at.clone() });
+        }
         if *signing_out.read() {
             body = body.child(ui::sheet(
                 360.,

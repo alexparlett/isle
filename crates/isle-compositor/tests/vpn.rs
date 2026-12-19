@@ -378,3 +378,84 @@ async fn typing_in_the_countries_search_keeps_the_field() {
         wait_until(|| async { search().await == text }).await;
     }
 }
+
+async fn set(isle: &Isle, key: &str, value: zbus::zvariant::Value<'_>) {
+    let settings = isle_ipc::settings::SettingsProxy::new(&isle.bus)
+        .await
+        .unwrap();
+    settings.set(key, &value).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn on_demand_connects_on_an_untrusted_network_and_disconnects_on_a_trusted_one() {
+    use isle_fakes::network::Ap;
+    let (isle, fake) = start("vpn-demand", Session::SignedIn).await;
+    let ap = |ssid: &str| Ap {
+        ssid: ssid.into(),
+        strength: 70,
+        secured: true,
+    };
+    let nm = NetworkManager::start(
+        &isle.system_address(),
+        vec![ap("Home"), ap("Café")],
+        vec![Saved::Wifi("Home".into()), Saved::Wifi("Café".into())],
+    )
+    .await
+    .unwrap();
+    wait_until(|| async { isle.services().await["network"]["available"] == true }).await;
+    wait_until(|| async { fake.calls().iter().any(|c| c.starts_with("countries")) }).await;
+    let connects = || {
+        fake.calls()
+            .iter()
+            .filter(|c| c.starts_with("connect"))
+            .count()
+    };
+    isle.open_panel(Some("vpn")).await;
+
+    // Turned on at Home, which is trusted: nothing connects.
+    set(
+        &isle,
+        "vpn.trusted-networks",
+        vec!["Home".to_owned()].into(),
+    )
+    .await;
+    set(&isle, "vpn.on-demand", true.into()).await;
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert_eq!(connects(), 0);
+
+    // The café's network is not trusted: Proton connects to Fastest.
+    nm.join_wifi(Some("Café")).await.unwrap();
+    wait_until(|| async { connects() == 1 }).await;
+    assert_eq!(
+        fake.calls()
+            .iter()
+            .rfind(|c| c.starts_with("connect"))
+            .unwrap(),
+        "connect"
+    );
+    wait_until(|| async { state(&isle).await.starts_with("Proton") }).await;
+
+    // Disconnected by hand: it stays so while the network is the same.
+    isle.panel(serde_json::json!({ "toggle": "vpn" })).await;
+    wait_until(|| async { fake.calls().iter().any(|c| c == "disconnect") }).await;
+    nm.changed().await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert_eq!(connects(), 1);
+
+    // Back home: what on demand connected is disconnected; on the café again, it connects.
+    nm.join_wifi(Some("Café")).await.unwrap();
+    nm.join_wifi(Some("Home")).await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    nm.join_wifi(Some("Café")).await.unwrap();
+    wait_until(|| async { connects() == 2 }).await;
+    let disconnects = || fake.calls().iter().filter(|c| *c == "disconnect").count();
+    nm.join_wifi(Some("Home")).await.unwrap();
+    wait_until(|| async { disconnects() == 2 }).await;
+
+    // A wire counts as trusted; the chosen VPN can be a country.
+    set(&isle, "vpn.on-demand-vpn", "proton:nl".into()).await;
+    nm.join_wifi(Some("Café")).await.unwrap();
+    wait_until(|| async { fake.calls().iter().any(|c| c == "connect --country NL") }).await;
+    nm.plug_cable().await.unwrap();
+    wait_until(|| async { disconnects() == 3 }).await;
+}

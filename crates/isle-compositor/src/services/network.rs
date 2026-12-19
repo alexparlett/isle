@@ -40,6 +40,7 @@ impl State {
         }
         self.isle.services_changed();
         self.wake_follow();
+        self.vpn_on_demand();
     }
 
     /// Wake for network access reaches profiles seen at start or added later while it is on;

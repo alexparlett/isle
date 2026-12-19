@@ -1279,3 +1279,25 @@ fn vpn_signed_out_offers_sign_in_and_hides_the_options() {
     click(&mut test, "Sign In…");
     assert!(handles.acts().contains(&Act::ProtonSignIn));
 }
+
+#[test]
+fn on_demand_trusts_the_network_in_use_as_it_turns_on() {
+    use isle_network::services::Account;
+    let (mut test, handles) = open("isle-settings://vpn", |_, services| {
+        let (mut network, mut vpn) = (services.network, services.vpn);
+        network.set(Snapshot { available: true, state: vpn_network() });
+        vpn.set(Snapshot { available: true, state: vpn_state(Account::SignedIn("alex".into())) });
+    });
+    assert!(shows(&test, "On demand"));
+    assert!(!shows(&test, "Trusted networks"));
+    click_described(&mut test, "Connect on networks you don't trust", "Connects when");
+    let writes = handles.writes();
+    assert!(
+        writes.contains(&Write::Set("vpn.trusted-networks".into(), Value::List(vec!["Home".into()]))),
+        "{writes:?}"
+    );
+    assert!(writes.contains(&Write::Set("vpn.on-demand".into(), Value::Bool(true))), "{writes:?}");
+    assert!(shows(&test, "Trusted networks"), "{:?}", labels(&test));
+    assert!(shows(&test, "Proton VPN · Fastest"));
+    assert!(shows(&test, "Home"));
+}

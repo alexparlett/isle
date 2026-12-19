@@ -1058,6 +1058,21 @@ impl NetworkManager {
         self.changed().await
     }
 
+    pub async fn unplug_cable(&self) -> zbus::Result<()> {
+        self.model.lock().unwrap().wired_state = 20;
+        self.changed().await
+    }
+
+    /// Wi-Fi joined to the network in range named `ssid`, or to none.
+    pub async fn join_wifi(&self, ssid: Option<&str>) -> zbus::Result<()> {
+        {
+            let mut m = self.model.lock().unwrap();
+            m.current = ssid.and_then(|ssid| m.aps.iter().position(|a| a.ssid == ssid));
+            m.wifi_state = if m.current.is_some() { 100 } else { 30 };
+        }
+        self.changed().await
+    }
+
     pub async fn vanish(self) {
         let _ = self.conn.close().await;
     }

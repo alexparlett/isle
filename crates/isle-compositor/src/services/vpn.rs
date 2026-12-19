@@ -62,6 +62,23 @@ pub struct VpnState {
     pub search: String,
     /// The lapse was said; not again until a sign-in succeeds.
     lapse_noted: bool,
+    pub demand: Demand,
+}
+
+/// The network the computer is on, as on demand tells them apart.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Joined {
+    Wire,
+    WiFi(String),
+}
+
+/// On demand's memory: the network last seen and what it connected there.
+#[derive(Default)]
+pub struct Demand {
+    /// `None` until the first network state is seen; then the network, or none.
+    seen: Option<Option<Joined>>,
+    /// What on demand connected, to disconnect on a trusted network.
+    started: Option<Last>,
 }
 
 /// How Proton's tunnel stands.
@@ -722,6 +739,105 @@ impl State {
             },
         );
         self.isle.refresh_island();
+    }
+
+    /// On demand, as the network changes: an untrusted Wi-Fi network connects the chosen VPN
+    /// unless one is up; a trusted one or a wire disconnects what on demand connected. Only a
+    /// change acts, so a VPN ended by hand stays ended until the next.
+    pub fn vpn_on_demand(&mut self) {
+        let net = &self.isle.services.network;
+        if !net.available {
+            return;
+        }
+        let wired = net
+            .state
+            .wired
+            .as_ref()
+            .is_some_and(|w| w.link == Link::Connected);
+        let wifi = net
+            .state
+            .wifi
+            .as_ref()
+            .filter(|w| w.link == Link::Connected)
+            .and_then(|w| w.current.as_ref())
+            .map(|c| Joined::WiFi(c.ssid.clone()));
+        let now = if wired { Some(Joined::Wire) } else { wifi };
+        let demand = &mut self.isle.services.vpn.demand;
+        if demand.seen.as_ref() == Some(&now) {
+            return;
+        }
+        demand.seen = Some(now.clone());
+        let settings = self.isle.settings.vpn.clone();
+        let Some(now) = now else { return };
+        if !settings.on_demand {
+            return;
+        }
+        let trusted = match &now {
+            Joined::Wire => true,
+            Joined::WiFi(ssid) => settings.trusted_networks.contains(ssid),
+        };
+        if trusted {
+            match self.isle.services.vpn.demand.started.take() {
+                Some(Last::Proton(_)) if self.isle.proton_tunnel() != Tunnel::Down => {
+                    self.proton_disconnect()
+                }
+                Some(Last::Connection(name)) => {
+                    let vpn = self
+                        .isle
+                        .own_vpns()
+                        .find(|v| v.name == name && v.active.is_some())
+                        .cloned();
+                    if let Some(vpn) = vpn {
+                        self.own_vpn_toggle(vpn);
+                    }
+                }
+                _ => {}
+            }
+            return;
+        }
+        let up = self.isle.proton_tunnel() != Tunnel::Down
+            || self
+                .isle
+                .own_vpns()
+                .any(|v| matches!(v.link, Link::Connected | Link::Connecting));
+        if up {
+            return;
+        }
+        let chosen = settings.on_demand_vpn.as_str();
+        if let Some(name) = chosen.strip_prefix("connection:") {
+            let vpn = self.isle.own_vpns().find(|v| v.name == name).cloned();
+            if let Some(vpn) = vpn {
+                self.isle.services.vpn.demand.started = Some(Last::Connection(vpn.name.clone()));
+                self.own_vpn_toggle(vpn);
+            }
+        } else if self.isle.proton_account().signed_in() {
+            let place = match chosen.strip_prefix("proton:") {
+                Some(code) if code != "fastest" => {
+                    let code = code.to_uppercase();
+                    let name = self
+                        .isle
+                        .services
+                        .vpn
+                        .services
+                        .state
+                        .proton
+                        .countries
+                        .iter()
+                        .find(|c| c.code == code)
+                        .map_or_else(|| code.clone(), |c| c.name.clone());
+                    Place::Country { code, name }
+                }
+                _ => Place::Fastest,
+            };
+            self.isle.services.vpn.demand.started = Some(Last::Proton(place.clone()));
+            self.proton_connect(place);
+        }
+    }
+
+    /// On demand turned on or changed: the network is judged again as if just joined.
+    pub fn vpn_on_demand_changed(&mut self) {
+        self.isle.services.vpn.demand.seen = None;
+        self.vpn_on_demand();
     }
 
     fn proton_disconnect(&mut self) {

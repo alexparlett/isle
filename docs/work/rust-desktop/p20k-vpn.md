@@ -298,6 +298,17 @@ there. The VM's imports ran inside the signed-in session.
     account again when it opens while signed out, so a sign-in made from
     Settings shows there.
 
+14. **Built in 20k.6.** On demand is the `vpn` section: `on-demand`, `on-
+    demand-vpn` (`proton:fastest`, `proton:<code>` or `connection:<name>`)
+    and `trusted-networks`. Isle judges the network when NetworkManager's
+    state names a different one, and again when a `vpn` setting changes; a
+    wire counts as trusted and wins over Wi-Fi, and being offline does
+    nothing. On a trusted network it disconnects only what it connected.
+    Turning it on trusts the Wi-Fi network in use. Trusted networks are
+    added from the Wi-Fi networks this computer knows; the list does not
+    mark the one in use. The guest is wired and its ssh rides that wire,
+    so the walk across a Wi-Fi change is headless only (Finding 10).
+
 ## Not in P20k
 
 Other VPN services. Split tunnelling. Proton's sign-in drawn by Isle.

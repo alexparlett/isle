@@ -1243,3 +1243,8 @@
   Configuration's Import from File…: WireGuard read by Isle and added off,
   OpenVPN through `nmcli` and set off, a refusal said in a sheet. Headless
   tests and a VM walk. Next: 20k.6.
+- 2026-12-19: 20k.6 built: on demand (`vpn.on-demand`, `vpn.on-demand-vpn`,
+  `vpn.trusted-networks`) connects the chosen VPN on an untrusted Wi-Fi
+  network and disconnects what it connected on a trusted one or a wire;
+  Settings › VPN's On demand group and Trusted networks. Headless across
+  network changes; the Settings side walked in the VM. Next: 20k.7.

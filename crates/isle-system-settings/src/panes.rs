@@ -137,6 +137,7 @@ pub static PANES: &[Pane] = &[
             RowDef::new("proton", "Proton VPN").keywords(&["sign in", "sign out"]),
             RowDef::new("kill-switch", "Kill switch"),
             RowDef::new("netshield", "NetShield").keywords(&["ad blocker", "trackers"]),
+            RowDef::new("on-demand", "Connect on networks you don't trust").key("vpn.on-demand").keywords(&["on demand", "trusted networks", "public wi-fi"]),
         ],
         ..pane("vpn", "VPN", "isle-vpn", Hue::Blue, 1, "Proton VPN, your VPN connections, and importing one.")
     },

@@ -12,6 +12,7 @@ row pane="vpn" id="" label="VPN" pane-label="VPN" also="proton;wireguard;openvpn
 row pane="vpn" id="proton" label="Proton VPN" pane-label="VPN" also="sign in;sign out"
 row pane="vpn" id="kill-switch" label="Kill switch" pane-label="VPN"
 row pane="vpn" id="netshield" label="NetShield" pane-label="VPN" also="ad blocker;trackers"
+row pane="vpn" id="on-demand" label="Connect on networks you don't trust" pane-label="VPN" also="on demand;trusted networks;public wi-fi"
 row pane="energy" id="" label="Energy" pane-label="Energy" also="power;performance;power profile;sleep;keep awake;caffeinate"
 row pane="energy" id="energy-mode" label="Energy Mode" pane-label="Energy" also="low power;high power;performance;power saver"
 row pane="energy" id="sleep-after" label="Sleep after" pane-label="Energy" also="sleep;suspend;idle"

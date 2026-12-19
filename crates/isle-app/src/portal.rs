@@ -36,7 +36,7 @@ trait PortalRequest {
 pub struct Wanted {
     pub title: String,
     pub directory: bool,
-    /// Named filters of MIME types.
+    /// Named filters of MIME types, or of globs where one starts with `*`.
     pub types: Vec<(String, Vec<String>)>,
     pub folder: Option<PathBuf>,
 }
@@ -58,7 +58,7 @@ pub async fn choose_file(bus: &zbus::Connection, parent: &str, wanted: Wanted) -
     options.insert("modal", Value::from(true));
     if !wanted.types.is_empty() {
         let filters: Vec<(String, Vec<(u32, String)>)> =
-            wanted.types.iter().map(|(name, types)| (name.clone(), types.iter().map(|t| (1u32, t.clone())).collect())).collect();
+            wanted.types.iter().map(|(name, types)| (name.clone(), types.iter().map(|t| (u32::from(!t.starts_with('*')), t.clone())).collect())).collect();
         options.insert("filters", Value::from(filters));
     }
     if let Some(folder) = &wanted.folder {

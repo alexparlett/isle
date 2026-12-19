@@ -1,5 +1,24 @@
 # Progress
 
+## 2026-12-19 (P20k built)
+
+- Proton VPN is a network Isle knows. Control Centre's VPN page connects
+  to Fastest, a recent place, or any country or city from All Countries,
+  and the island shows where you are. Settings › VPN has Proton's account
+  and options, your own VPNs, and Import from File… for WireGuard and
+  OpenVPN files, which arrive switched off. Spotlight connects and
+  disconnects. On demand, off unless you turn it on, connects on Wi-Fi
+  networks you don't trust. Walked in the VM; your Proton sign-in had
+  lapsed, so sign in again before the run on your machine, which is yours.
+
+## 2026-12-19 (P20k begun)
+
+- VPN is under way. The design notes now describe it: Proton VPN as a
+  network Isle knows, its switch and countries in Control Centre, its
+  state on the island, its account and options in Settings › VPN, and
+  WireGuard and OpenVPN files imported there. Next is reading how
+  `protonvpn` answers on your machine.
+
 ## 2026-12-17 (P20c begun)
 
 - Passwords and AutoFill is under way. The design notes now describe it:

@@ -33,8 +33,17 @@ pub enum PageRow {
     Group {
         id: String,
         label: String,
+        lead: Lead,
+        /// Quiet text at the trailing end while folded: "2 cities".
+        note: Option<String>,
         open: bool,
         rows: Vec<PageRow>,
+    },
+    /// A search field filtering the rows after it, which the compositor narrows as it is typed.
+    Search {
+        id: String,
+        text: String,
+        placeholder: String,
     },
 }
 
@@ -46,6 +55,8 @@ pub enum Lead {
     Glyph(String),
     /// An app's icon file.
     Icon(PathBuf),
+    /// A short code in a quiet tile, where a country's flag would be: `CH`.
+    Code(String),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -63,9 +74,16 @@ pub struct Choice {
     /// A glyph at the trailing end: a network's signal, a lock.
     pub trailing: Option<String>,
     pub battery: Option<u8>,
+    /// Quiet text at the trailing end.
+    pub note: Option<String>,
+    /// A small button at the trailing end, which chooses the row as its press does: Sign In….
+    pub button: Option<String>,
     /// It opens a page of its own.
     pub sub_page: bool,
     pub enabled: bool,
+    /// A head for the rows under it, as a service's name and state: full ink, though not
+    /// chosen.
+    pub title: bool,
 }
 
 /// What a player shows and offers.
@@ -105,6 +123,8 @@ pub enum RowEvent {
     Slide(String, f32),
     Switch(String, bool),
     Expand(String),
+    /// A search row's text changed.
+    Type(String, String),
 }
 
 /// A row's height in points.
@@ -114,6 +134,7 @@ pub fn row_height(theme: &Theme, row: &PageRow) -> f32 {
         PageRow::Heading(_)
         | PageRow::Switch { .. }
         | PageRow::Status(_)
+        | PageRow::Search { .. }
         | PageRow::Meter { .. } => t.size_row,
         PageRow::Choice(c) if c.detail.is_some() || c.error.is_some() => t.size_row_large,
         PageRow::Choice(_) => t.size_row,
@@ -191,9 +212,22 @@ fn row_element(row: &PageRow, on_event: &EventHandler<RowEvent>) -> Element {
             on_event: on_event.clone(),
         }
         .into_element(),
+        PageRow::Search {
+            id,
+            text,
+            placeholder,
+        } => SearchRow {
+            id: id.clone(),
+            text: text.clone(),
+            placeholder: placeholder.clone(),
+            on_event: on_event.clone(),
+        }
+        .into_element(),
         PageRow::Group {
             id,
             label,
+            lead,
+            note,
             open,
             rows,
         } => {
@@ -201,6 +235,8 @@ fn row_element(row: &PageRow, on_event: &EventHandler<RowEvent>) -> Element {
                 choice: Choice {
                     id: id.clone(),
                     label: label.clone(),
+                    lead: lead.clone(),
+                    note: note.clone().filter(|_| !*open),
                     trailing: Some(if *open { "caret-down" } else { "caret-right" }.into()),
                     enabled: true,
                     ..Default::default()
@@ -238,6 +274,62 @@ fn lead(theme: &Theme, lead: &Lead) -> Option<Element> {
                 .into_element(),
         ),
         Lead::Icon(path) => Some(AppIcon::new(path.clone(), t.size_app_icon_row).into_element()),
+        Lead::Code(code) => Some(
+            rect()
+                .width(Size::px(t.size_app_icon_row))
+                .height(Size::px(t.size_glyph + t.space_xs))
+                .corner_radius(t.radius_control)
+                .background(colour(t.colour_fill_strong))
+                .center()
+                .child(text::line(
+                    theme,
+                    text::Style::Footnote,
+                    colour(t.colour_text_2),
+                    code.clone(),
+                ))
+                .into_element(),
+        ),
+    }
+}
+
+/// A search row: its text is the field's own while typed, and each change is sent.
+#[derive(PartialEq)]
+struct SearchRow {
+    id: String,
+    text: String,
+    placeholder: String,
+    on_event: EventHandler<RowEvent>,
+}
+
+impl Component for SearchRow {
+    fn render(&self) -> impl IntoElement {
+        let theme = use_theme();
+        let t = &theme.tokens;
+        let initial = self.text.clone();
+        let value = use_state(move || initial);
+        let sent = use_hook({
+            let text = self.text.clone();
+            move || std::rc::Rc::new(std::cell::RefCell::new(text))
+        });
+        let (id, on_event) = (self.id.clone(), self.on_event.clone());
+        use_side_effect(move || {
+            let now = value.read().clone();
+            if *sent.borrow() != now {
+                *sent.borrow_mut() = now.clone();
+                on_event.call(RowEvent::Type(id.clone(), now));
+            }
+        });
+        rect()
+            .width(Size::fill())
+            .height(Size::px(t.size_row))
+            .padding((0., t.space_s))
+            .center()
+            .child(
+                isle_ui::TextField::new(value.into_writable(), self.placeholder.clone())
+                    .placeholder(self.placeholder.clone())
+                    .width(Size::fill())
+                    .search(),
+            )
     }
 }
 
@@ -530,7 +622,7 @@ impl Component for ChoiceRow {
         };
         let on_event = self.on_event.clone();
         let enabled = c.enabled;
-        let ink = if enabled {
+        let ink = if enabled || c.title {
             colour(t.colour_text)
         } else {
             colour(t.colour_text_disabled)
@@ -580,7 +672,16 @@ impl Component for ChoiceRow {
             .child(
                 rect()
                     .width(Size::flex(1.))
-                    .child(text::line(&theme, text::Style::Body, ink, c.label.clone()))
+                    .child(text::line(
+                        &theme,
+                        if c.title {
+                            text::Style::Headline
+                        } else {
+                            text::Style::Body
+                        },
+                        ink,
+                        c.label.clone(),
+                    ))
                     .map(second, |el, line| {
                         let tone = if c.error.is_some() {
                             t.colour_text
@@ -595,6 +696,14 @@ impl Component for ChoiceRow {
                         ))
                     }),
             )
+            .map(c.note.clone(), |el, note| {
+                el.child(text::line(
+                    &theme,
+                    text::Style::Subheadline,
+                    colour(t.colour_text_2),
+                    note,
+                ))
+            })
             .map(c.battery, |el, level| {
                 el.child(text::line(
                     &theme,
@@ -613,6 +722,15 @@ impl Component for ChoiceRow {
             })
             .maybe(c.checked, |el| {
                 el.child(Glyph::new("check", t.size_glyph_small, ink))
+            })
+            .map(c.button.clone(), |el, label| {
+                let on_event = self.on_event.clone();
+                let id = c.id.clone();
+                el.child(
+                    isle_ui::Button::new(label)
+                        .small()
+                        .on_press(move |_| on_event.call(RowEvent::Choose(id.clone()))),
+                )
             })
             .maybe(c.sub_page, |el| {
                 el.child(Glyph::new(
@@ -748,6 +866,8 @@ mod tests {
         let group = |open| PageRow::Group {
             id: "other".into(),
             label: "Other networks".into(),
+            lead: Lead::None,
+            note: None,
             open,
             rows: vec![choice(false), choice(true)],
         };

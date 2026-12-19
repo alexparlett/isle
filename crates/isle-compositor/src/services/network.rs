@@ -1,5 +1,5 @@
-//! Wi-Fi and VPN: their glyphs, modules and pages, scanning while the Wi-Fi page shows, and
-//! joining a network. A password is the Wi-Fi prompt's, which P9 builds.
+//! Wi-Fi: its glyph, module and page, scanning while the page shows, and joining a network.
+//! A password is the Wi-Fi prompt's, which P9 builds.
 
 use std::time::Duration;
 
@@ -40,6 +40,7 @@ impl State {
         }
         self.isle.services_changed();
         self.wake_follow();
+        self.vpn_on_demand();
     }
 
     /// Wake for network access reaches profiles seen at start or added later while it is on;
@@ -139,43 +140,6 @@ impl State {
         self.isle.refresh_island();
     }
 
-    pub fn vpn_action(&mut self, action: PanelAction) {
-        let net = self.isle.services.network.state.clone();
-        let target = match action {
-            PanelAction::Toggle(_) => net
-                .vpns
-                .iter()
-                .find(|v| v.active.is_some())
-                .or_else(|| {
-                    let last = self.isle.services.last_vpn.clone();
-                    net.vpns
-                        .iter()
-                        .find(|v| Some(&v.path) == last.as_ref())
-                        .or(net.vpns.first())
-                })
-                .cloned(),
-            PanelAction::Choose { row, .. } => net.vpns.iter().find(|v| v.path == row).cloned(),
-            _ => None,
-        };
-        let Some(vpn) = target else { return };
-        self.isle.services.errors.remove("vpn");
-        let command = match vpn.active.clone() {
-            Some(active) => Box::pin(async move { isle_network::deactivate(&active).await })
-                as std::pin::Pin<Box<dyn Future<Output = Result<(), isle_bus::Error>> + Send>>,
-            None => {
-                self.isle.services.last_vpn = Some(vpn.path.clone());
-                let path = vpn.path.clone();
-                Box::pin(async move { isle_network::activate(&path).await })
-            }
-        };
-        let name = vpn.name.clone();
-        self.isle.run_service(command, move |state, result| {
-            state
-                .isle
-                .service_error("vpn", result, &format!("Couldn't connect to {name}"));
-        });
-    }
-
     /// Scans for networks while the Wi-Fi page shows, and only then.
     pub fn follow_scan(&mut self) {
         let isle = &mut self.isle;
@@ -271,27 +235,6 @@ impl Isle {
         })
     }
 
-    /// The VPN glyph: a VPN connected or connecting.
-    pub fn vpn_glyph(&self) -> Option<Glyph> {
-        let net = &self.services.network;
-        let vpn = net
-            .state
-            .vpns
-            .iter()
-            .find(|v| matches!(v.link, Link::Connected | Link::Connecting))
-            .filter(|_| net.available)?;
-        Some(Glyph {
-            active: true,
-            symbol: "isle-vpn".into(),
-            alt: if vpn.link == Link::Connected {
-                format!("VPN: {}", vpn.name)
-            } else {
-                "VPN: connecting".into()
-            },
-            ..Default::default()
-        })
-    }
-
     fn network_row(&self, n: &Network, current: bool) -> PageRow {
         let joining = self
             .services
@@ -367,6 +310,8 @@ impl Isle {
                 rows.push(PageRow::Group {
                     id: "other".into(),
                     label: "Other networks".into(),
+                    lead: Lead::None,
+                    note: None,
                     open: self.services.expanded.contains("wifi/other"),
                     rows: other.iter().map(|n| self.network_row(n, false)).collect(),
                 });
@@ -391,51 +336,6 @@ impl Isle {
             toggles: net.available,
             page: Some(rows),
             pane: "Wi-Fi".into(),
-            ..Default::default()
-        })
-    }
-
-    pub fn vpn_module(&self, size: TileSize) -> Option<Module> {
-        let net = &self.services.network;
-        if net.state.vpns.is_empty() {
-            return None;
-        }
-        let live = net
-            .state
-            .vpns
-            .iter()
-            .find(|v| matches!(v.link, Link::Connected | Link::Connecting));
-        let state = match live {
-            _ if !net.available => "Not available".to_owned(),
-            Some(v) if v.link == Link::Connected => v.name.clone(),
-            Some(_) => "Connecting".to_owned(),
-            None => "Not connected".to_owned(),
-        };
-        let mut rows = vec![PageRow::Heading("Connections".into())];
-        rows.extend(net.state.vpns.iter().map(|v| {
-            PageRow::Choice(Choice {
-                id: v.path.clone(),
-                label: v.name.clone(),
-                lead: Lead::Glyph("isle-vpn".into()),
-                checked: v.link == Link::Connected,
-                busy: v.link == Link::Connecting,
-                enabled: net.available,
-                ..Default::default()
-            })
-        }));
-        if let Some(error) = self.services.errors.get("vpn") {
-            rows.push(PageRow::Status(error.clone()));
-        }
-        Some(Module {
-            id: "vpn".into(),
-            size,
-            name: "VPN".into(),
-            state,
-            glyph: "isle-vpn".into(),
-            on: live.is_some_and(|v| v.link == Link::Connected),
-            toggles: net.available,
-            page: Some(rows),
-            pane: "VPN".into(),
             ..Default::default()
         })
     }

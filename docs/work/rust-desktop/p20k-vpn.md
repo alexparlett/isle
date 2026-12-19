@@ -1,6 +1,7 @@
 # P20k · VPN
 
-Planned 2026-12-17, for review. Split from P20c's providers at the user's
+Planned 2026-12-17. Approved as written 2026-12-19, built on
+`claude/p20k-vpn-598725` and closed the same day (Outcome). Split from P20c's providers at the user's
 word: a VPN is a network Isle knows, not a provider's card.
 
 On a Mac a VPN app's tunnel is a network like Wi-Fi: its switch is in
@@ -192,6 +193,182 @@ The decisions from the next free number, ARCHITECTURE's How a VPN
 connects, this sheet's outcome and the host run's checklist, which is the
 user's: Proton connected from Control Centre to a country and back to
 Fastest, the kill switch, a WireGuard file imported.
+
+## Findings
+
+Read 2026-12-19. The host's are read only; nothing connected or changed
+there. The VM's imports ran inside the signed-in session.
+
+1. **The host's session has lapsed.** `protonvpn info` prints
+   "Account: '…'" from the keyring in 0.3 s and says nothing of the
+   session; `countries list` refreshes the stale server list, gets
+   "Error: [HTTP/401, 401] Invalid access token" and exits 1 after 1.2 s.
+   So only a call to Proton's API shows a lapse: `info` says who, the
+   places' read says whether it still works (choice 6's notice is raised
+   from that 401).
+2. **Timings, signed in but lapsed:** `info` 0.32 s, `status`
+   (disconnected) 0.36 s, `config list` 0.34 s, `countries list` 1.17 s
+   to its error, every `--help` about 0.17 s (Python's start). `status`
+   while connected also refreshes the server list for the server's load
+   and city, so it costs what `countries list` does.
+3. **`config list` has no Protocol.** CLI 1.1.2 lists `netshield`
+   (`off`, `malware-only`, `malware-ads-trackers`), `kill-switch` (`off`,
+   `standard`), `port-forwarding`, `custom-dns` (on with `--dns` a comma
+   list), `vpn-accelerator`, `moderate-nat`, `ipv6` and
+   `anonymous-crash-reports`, as a two-column table. The protocol is
+   WireGuard unless Proton's settings say otherwise, and the CLI warns
+   that OpenVPN is not fully supported. Choice 9's rows are what
+   `config list` gives, so Protocol is not one.
+4. **Places:** `countries list` is a table of name and code; `cities list
+   <code>` a table of city and features (P2P, Secure Core, Tor). `connect`
+   takes `--country`, `--city`, a server name (`CH#12`), `--p2p`,
+   `--securecore`, `--tor`, `--random`; location choice needs a paid plan,
+   else a usage error says so. `servers` prints only a link.
+5. **Proton's tunnel in NetworkManager** (from `python-proton-vpn-api-core`
+   6.2.0's source, to be confirmed by a connect): a `wireguard` connection
+   with id "ProtonVPN {server}", interface `proton0`, a fresh UUID, owned
+   by the user (`permissions user:…`) and added unsaved, so it lives under
+   `/run`. Its UUID is written to
+   `~/.cache/Proton/VPN/connection/connection_persistence.json` with the
+   backend, protocol and server IP. A disconnect by hand deletes the
+   connection; a drop leaves it inactive, which Proton reads as an error.
+   OpenVPN tunnels are `vpn` connections with the same id and device.
+6. **The kill switch's connections are `dummy`:** "pvpn-killswitch" and
+   "pvpn-killswitch-ipv6" on `pvpnksintrf0` (owned by the user), or the
+   `-perm` and `pvpnksintrf1` system ones for a permanent switch, which
+   CLI 1.1.2 cannot set. They are never listed as VPNs; one active with
+   no tunnel up means traffic is blocked.
+7. **The host is on Wi-Fi now** ("Gigaclear_9A54" on `wlan0`), not wired
+   as this sheet read on 12-11. On demand (choice 11) would act at home
+   unless that network is trusted.
+8. **Import in the VM** (NetworkManager 1.58.1, `networkmanager-openvpn`
+   1.12.5): `nmcli connection import type wireguard file x.conf` and
+   `type openvpn file x.ovpn` each took 50–90 ms. Outside a session
+   (ssh) both are refused with "Insufficient privileges" (exit 4); inside
+   the signed-in session they pass without a prompt, NetworkManager's
+   wheel rule granting `settings.modify.system` to a local wheel user
+   (the host's user is in wheel; others are asked by Isle's polkit agent).
+   Refusals name their cause in one line, exit 1: "invalid secret
+   'PrivateKey' at badkey.conf:2", "The name of the WireGuard config must
+   be a valid interface name followed by \".conf\"" (a file name over 15
+   characters), "unrecognized line at junk.conf:1", and for a `.conf`
+   given as OpenVPN "The file to import wasn't a valid OpenVPN client
+   configuration".
+9. **An imported WireGuard connection connects at once and joins by
+   itself:** `autoconnect` yes, activated on import. With an unreachable
+   peer and `AllowedIPs = 0.0.0.0/0` the guest lost the internet until it
+   was taken down. OpenVPN imports are not activated but are also
+   `autoconnect` yes. An `.ovpn`'s inline CA is written to the importing
+   user's `~/.local/share/networkmanagement/certificates/nm-openvpn/`; a
+   CA file it names but that is missing is not checked at import.
+10. **The guest has no Wi-Fi device,** but its kernel has
+    `mac80211_hwsim`; with `hostapd` installed in the guest, on demand can
+    be walked across a real Wi-Fi change.
+
+11. **The board** (`p20k/board-1.html`, also a private Artifact, "VPN")
+    drawn 2026-12-19: Control Centre's module and page in seven states,
+    the countries sub-page, the island's glyph and the lapsed sign-in's
+    notification, Settings › VPN signed in and out, Add VPN Configuration,
+    the file panel, an import left off, a refused file and on demand, and
+    Spotlight's actions. Ten recommendations; the user answered lgtm the
+    same day, so every one stands: Protocol is not a row (Finding 3), an
+    imported file is added off and not joining by itself (Finding 9), and
+    on demand trusts the Wi-Fi network in use when it is turned on
+    (Finding 7).
+
+12. **Built in 20k.4, where it differs from the board.** `protonvpn cities
+    list` takes one country a call, so a country's cities are read when it
+    is opened, and every country's, one call at a time, once a search is
+    typed; a city matches as its country's list arrives. A city's row
+    leads with Phosphor's push-pin, as Isle's glyph set has no map pin.
+    Proton's card is the page's first rows, not a card of its own: the
+    panel's pages are one list. Settings follows Proton VPN with its own
+    watcher, as it does NetworkManager, so the tool may be asked by the
+    compositor and Settings at once; each process runs one call at a time.
+
+13. **Built in 20k.5, where it differs from the board.** Isle reads a
+    WireGuard file itself and adds the connection through NetworkManager's
+    `AddConnection2`, saved and not joining by itself, so it never comes
+    up at import as `nmcli connection import` would bring it (Finding 9);
+    a refusal is Isle's own sentence, naming the line at fault. An OpenVPN
+    file goes through `nmcli`, the plugin's reader, and is then set not to
+    join by itself. Custom DNS shows its servers and is not a switch: the
+    tool sets them with `--dns`. Proton's card leads with the shield
+    glyph, as Isle has no Proton mark. Control Centre's page reads the
+    account again when it opens while signed out, so a sign-in made from
+    Settings shows there.
+
+14. **Built in 20k.6.** On demand is the `vpn` section: `on-demand`, `on-
+    demand-vpn` (`proton:fastest`, `proton:<code>` or `connection:<name>`)
+    and `trusted-networks`. Isle judges the network when NetworkManager's
+    state names a different one, and again when a `vpn` setting changes; a
+    wire counts as trusted and wins over Wi-Fi, and being offline does
+    nothing. On a trusted network it disconnects only what it connected.
+    Turning it on trusts the Wi-Fi network in use. Trusted networks are
+    added from the Wi-Fi networks this computer knows; the list does not
+    mark the one in use. The guest is wired and its ssh rides that wire,
+    so the walk across a Wi-Fi change is headless only (Finding 10).
+
+15. **The bars and the walk, 20k.7.** Choice 13's bars hold headless
+    against a fake whose every call answers a second late:
+    NetworkManager's rows draw at once and Proton's when its reads finish,
+    a connect waiting on the CLI leaves the island answering, the glyph
+    follows NetworkManager's tunnel within a frame, and no worker job
+    stalls the main loop. The VM walk used a fake `protonvpn` that brings
+    up a real NetworkManager WireGuard connection, `ProtonVPN <server>` on
+    `proton0`, and a dummy `pvpn-killswitch` when the kill switch is on;
+    the tunnel has no peer to shake hands with. Walked with real input:
+    Fastest and Switzerland from Control Centre, the glyph and the head's
+    detail, the tunnel dropped under the kill switch ("Kill switch on",
+    Reconnect), disconnect, `travel` connected and ended from Settings,
+    and Spotlight's Connect VPN to Sweden and Disconnect VPN. The kill
+    switch's detail is "Dropped. The internet is blocked.", which fits the
+    row. On demand across a Wi-Fi change stays headless (Finding 14).
+    Typing into Spotlight as its results changed crashed the compositor
+    twice in AccessKit; `isle-shell` drops the accessibility update of the
+    second pass that replays keys typed while a surface opened, which is
+    older than P20k and left for its own change.
+
+## Outcome
+
+Built and walked in the VM on 2026-12-19 in phases 20k.0–20k.8; closed the
+same day. B214–B219 record the decisions, and ARCHITECTURE has How a VPN
+connects. Choice 12's tests pass headless (`isle-network`'s
+`tests/import.rs` and its Proton tests, `isle-compositor`'s
+`tests/vpn.rs`, Settings' pane tests); choice 13's bars hold (Finding 15).
+Choice 14's walk passed over a real WireGuard tunnel with a fake
+`protonvpn`, on demand headless only. The journal's panics were two of
+Spotlight's in AccessKit, older than P20k (Finding 15).
+
+Differences from the plan:
+
+- **A WireGuard file is read by Isle** and added off (Finding 13, B218).
+- **Cities are read a country at a time,** when one opens or a search is
+  typed (Finding 12).
+- **Protocol is not an option row** (Finding 3); Custom DNS shows its
+  servers.
+
+Open at the close: Proton's tunnel as NetworkManager holds it on the host
+(Finding 5) is read from Proton's source, not yet from a connect there;
+the host's session had lapsed (Finding 1). Not P20k's: Spotlight's
+AccessKit crash, Control Centre's Settings… rows leaving the panel open,
+and Settings › Wallpaper asking the portal off the worker.
+
+### The host run
+
+The user's, on the installed package, signed in to Proton VPN again first
+(`protonvpn signin`, or Sign In… in Control Centre):
+
+- [ ] Control Centre's VPN page: Proton connected to a country from All
+      Countries, the island's glyph and "VPN: Proton, {city}", then back
+      to Fastest, and disconnected from the switch.
+- [ ] The kill switch on in Settings › VPN; a connect, then the tunnel
+      dropped (`nmcli connection down` on Proton's) shows "Kill switch on"
+      with Reconnect, and Reconnect brings it back.
+- [ ] A WireGuard `.conf` imported from Settings › VPN: listed off, not
+      joining by itself, and connected from its switch.
+- [ ] `nmcli connection show` while Proton is connected: its connection's
+      name and device match Finding 5.
 
 ## Not in P20k
 

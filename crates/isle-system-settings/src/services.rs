@@ -41,6 +41,8 @@ pub struct Permission {
 pub enum Follow {
     Apps,
     Network,
+    /// VPN services: Proton VPN's account, places and options.
+    Vpn,
     Bluetooth,
     Audio,
     Profiles,
@@ -80,6 +82,16 @@ pub enum Act {
     Activate(String),
     Deactivate(String),
     Forget(String),
+    /// A WireGuard or OpenVPN file made a connection; the outcome lands in `imported`.
+    Import(std::path::PathBuf),
+    /// Proton VPN's sign-in, in the user's terminal.
+    ProtonSignIn,
+    ProtonSignOut,
+    /// One of Proton VPN's options, by the tool's names for it and its value.
+    ProtonSet {
+        key: String,
+        value: String,
+    },
     AutoJoin {
         saved: String,
         on: bool,
@@ -209,11 +221,19 @@ pub struct Passwords {
     pub refused: Option<String>,
 }
 
+/// The last import's outcome: the connection's name, or why the file was refused.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Imported {
+    Added(String),
+    Refused(isle_network::import::Refused),
+}
+
 /// The followed state, shared by every pane.
 #[derive(Clone, Copy)]
 pub struct Services {
     pub apps: State<Snapshot<Vec<App>>>,
     pub network: State<Snapshot<isle_network::State>>,
+    pub vpn: State<Snapshot<isle_network::services::Services>>,
     pub bluetooth: State<Snapshot<isle_bluetooth::Bluetooth>>,
     pub audio: State<Snapshot<isle_audio::Audio>>,
     pub profiles: State<Snapshot<isle_power::Profiles>>,
@@ -239,6 +259,7 @@ pub struct Services {
     pub passwords: State<Snapshot<Passwords>>,
     /// The display change in force and not yet kept, by its id.
     pub display_change: State<Option<u64>>,
+    pub imported: State<Option<Imported>>,
     /// Changes asked for and not yet sent, oldest first.
     pub acts: State<Vec<Act>>,
     started: State<BTreeSet<Follow>>,
@@ -262,6 +283,7 @@ impl Services {
         Self {
             apps: State::create(Snapshot::default()),
             network: State::create(Snapshot::default()),
+            vpn: State::create(Snapshot::default()),
             bluetooth: State::create(Snapshot::default()),
             audio: State::create(Snapshot::default()),
             profiles: State::create(Snapshot::default()),
@@ -282,6 +304,7 @@ impl Services {
             updates: State::create(Snapshot::default()),
             passwords: State::create(Snapshot::default()),
             display_change: State::create(None),
+            imported: State::create(None),
             acts: State::create(Vec::new()),
             started: State::create(BTreeSet::new()),
             runtime: State::create(runtime),
@@ -314,6 +337,7 @@ impl Services {
                 forward(rx, self.apps);
             }
             Follow::Network => system(&worker, self.network, isle_network::watch),
+            Follow::Vpn => system(&worker, self.vpn, isle_network::services::watch),
             Follow::Bluetooth => system(&worker, self.bluetooth, isle_bluetooth::watch),
             Follow::Audio => system(&worker, self.audio, isle_audio::watch),
             Follow::Profiles => system(&worker, self.profiles, isle_power::watch_profiles),
@@ -1006,6 +1030,24 @@ async fn act_on(bus: Option<zbus::Connection>, act: Act) -> Result<(), String> {
         Act::Activate(saved) => isle_network::activate(&saved).await.map_err(|e| err(&e)),
         Act::Deactivate(active) => isle_network::deactivate(&active).await.map_err(|e| err(&e)),
         Act::Forget(saved) => isle_network::forget(&saved).await.map_err(|e| err(&e)),
+        Act::Import(file) => isle_network::import::import(&file)
+            .await
+            .map(drop)
+            .map_err(|e| e.to_string()),
+        Act::ProtonSignIn => {
+            use isle_network::services::proton;
+            let command = proton::sign_in_command().ok_or("Proton VPN isn't installed")?;
+            tokio::process::Command::new("xdg-terminal-exec")
+                .args(command)
+                .spawn()
+                .map_err(|e| err(&e))?;
+            isle_network::services::signing_in();
+            Ok(())
+        }
+        Act::ProtonSignOut => isle_network::services::proton::sign_out().await,
+        Act::ProtonSet { key, value } => {
+            isle_network::services::proton::set(&key, &value).await
+        }
         Act::AutoJoin { saved, on } => isle_network::set_auto_join(&saved, on)
             .await
             .map_err(|e| err(&e)),

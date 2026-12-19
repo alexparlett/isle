@@ -1126,7 +1126,7 @@
   entry. Committed as `7b490021`. Then, at the user's word, 14c.6a: GTK
   4's and GTK 3's window controls drawn as Isle's traffic lights (B206),
   walked in the VM. Next: its commit, then 14c.9's host run, which is the
-  user's.
+  user's. Next: the host run, the user's (`p20k-vpn.md` Outcome).
 - 2026-12-11: P20c (Providers) planned for review in `p20c-providers.md`:
   the four kinds on `isle-providers` with v1's contract; the keyring and
   NetworkManager stay Isle's own rather than providers; the shipped five
@@ -1205,4 +1205,54 @@
   `isle-vault-list` reads that list and hands Isle titles, websites and
   user names only, and a user name fill falls back to `email`. The
   package gains `/usr/lib/isle/isle-vault-list`; the host run is the
-  user's.
+  user's. Next: the host run, the user's (`p20k-vpn.md` Outcome).
+- 2026-12-19: P20k approved as written, its build begun on
+  `claude/p20k-vpn-598725`. Next: 20k.0, then 20k.1's probes (the host's
+  `protonvpn` read only, with the user signed in).
+- 2026-12-19: 20k.0 done: `platform.md` has a VPN section under Network
+  and Bluetooth agents, `shell.md` Control Centre 5 and `apps.md`
+  Settings 11 follow, the providers' parity rows narrowed.
+- 2026-12-19: 20k.1's probes (the sheet's Findings 1–10). The host's
+  Proton session has lapsed: `info` still names the account, `countries
+  list` gets HTTP 401. `config list` has no Protocol. Proton's tunnel is a
+  user-owned `wireguard` connection "ProtonVPN {server}" on `proton0`,
+  its UUID in Proton's cache; the kill switch's connections are `dummy`.
+  An imported WireGuard file connects at once and joins by itself. The
+  host is on Wi-Fi now. Still to read on the host, with the user signed
+  in and their yes: a connect, `status` connected, the tunnel's real
+  D-Bus view, the kill switch holding. 20k.2's board drawn
+  (`p20k/board-1.html`, also a private Artifact, "VPN"), waiting on the
+  user's lgtm.
+- 2026-12-19: 20k.3 built: `isle-network`'s `services` (Proton VPN through
+  `protonvpn` on the worker, one call at a time; places, options, the
+  server every minute while its tunnel is up, cities on demand), Proton's
+  tunnel marked as the service's in NetworkManager's VPN list and the
+  kill switch's hold read, a fake `protonvpn` driving the fake
+  NetworkManager's tunnel. Headless test `isle-network/tests/proton.rs`.
+  Next: 20k.4 after the board's gate.
+- 2026-12-19: 20k.2's board passed (lgtm): every recommendation stands.
+  Next: 20k.4.
+- 2026-12-19: 20k.4 built: Control Centre's VPN page (Proton's head, Fastest,
+  recent places, All Countries with search, NetworkManager's connections),
+  the glyph's detail, the lapsed sign-in's notice, Settings › Network's VPN
+  row and Spotlight's actions; headless tests and a VM check. An open
+  panel's page no longer fades in anew when its height changes. Next: 20k.5.
+- 2026-12-19: 20k.5 built: Settings › VPN's Proton card (Sign In… in a
+  terminal, Sign Out… asked first), Proton's options as `config list` gives
+  them, NetworkManager's connections without Proton's tunnel, and Add VPN
+  Configuration's Import from File…: WireGuard read by Isle and added off,
+  OpenVPN through `nmcli` and set off, a refusal said in a sheet. Headless
+  tests and a VM walk. Next: 20k.6.
+- 2026-12-19: 20k.6 built: on demand (`vpn.on-demand`, `vpn.on-demand-vpn`,
+  `vpn.trusted-networks`) connects the chosen VPN on an untrusted Wi-Fi
+  network and disconnects what it connected on a trusted one or a wire;
+  Settings › VPN's On demand group and Trusted networks. Headless across
+  network changes; the Settings side walked in the VM. Next: 20k.7.
+- 2026-12-19: 20k.7: the bars hold headless against a slow fake CLI; the VM
+  walk passed with real input over a real WireGuard tunnel (Fastest, a
+  country, the kill switch, disconnect, a WireGuard connection from
+  Settings, Spotlight). Spotlight crashed the compositor in AccessKit, an
+  `isle-shell` fault older than P20k, left as a follow-up. Next: 20k.8.
+- 2026-12-19: 20k.8: P20k closed. B214–B219, ARCHITECTURE's How a VPN
+  connects, the sheet's outcome and the host run's checklist, which is the
+  user's. Next: the host run, the user's (`p20k-vpn.md` Outcome).

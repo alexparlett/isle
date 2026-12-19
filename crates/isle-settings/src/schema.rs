@@ -70,6 +70,8 @@ pub struct Settings {
     #[setting(section)]
     pub energy: Energy,
     #[setting(section)]
+    pub vpn: Vpn,
+    #[setting(section)]
     pub updates: Updates,
     /// An app's notification rules, by its desktop id.
     #[setting(keyed)]
@@ -1010,6 +1012,21 @@ pub struct ScreenLock {
     /// Lock before every sleep.
     #[setting(default = true)]
     pub lock_on_sleep: bool,
+}
+
+/// Connecting a VPN on its own on networks not trusted (Settings › VPN).
+#[derive(Clone, Debug, PartialEq, Section)]
+pub struct Vpn {
+    /// Joining a Wi-Fi network not in `trusted-networks` connects `on-demand-vpn`; joining a
+    /// trusted one, or a wire, disconnects it.
+    #[setting(default = false)]
+    pub on_demand: bool,
+    /// `proton:fastest`, `proton:<country code>`, or `connection:<name>` for one of
+    /// NetworkManager's.
+    #[setting(default = "proton:fastest".to_owned())]
+    pub on_demand_vpn: String,
+    /// Wi-Fi networks, by name, that on demand leaves alone.
+    pub trusted_networks: Vec<String>,
 }
 
 /// Sleep, wake and what keeps the computer awake (Settings › Energy).

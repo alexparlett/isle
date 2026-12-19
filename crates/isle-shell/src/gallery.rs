@@ -127,6 +127,8 @@ fn sample_rows() -> Vec<PageRow> {
         PageRow::Group {
             id: "other".into(),
             label: "Other networks".into(),
+            lead: Lead::None,
+            note: None,
             open: false,
             rows: vec![],
         },

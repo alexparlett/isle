@@ -1047,6 +1047,7 @@ impl State {
                 glyph: a.glyph,
                 also: a.also.clone(),
                 chord: chord_of(if a.id == keyboard { "on-screen-keyboard" } else { &a.id }),
+                detail: None,
             })
             .collect();
         for mode in isle.settings.focus_mode.keys() {
@@ -1056,8 +1057,10 @@ impl State {
                 glyph: "moon",
                 also: vec!["focus".into()],
                 chord: None,
+                detail: None,
             });
         }
+        action_list.extend(isle.vpn_actions());
         let entry_actions = listed
             .iter()
             .flat_map(|e| {
@@ -1225,6 +1228,7 @@ impl State {
                     isle_settings::Value::Str(if dark { "light" } else { "dark" }.into()),
                 );
             }
+            _ if id.starts_with("vpn:") => self.vpn_spotlight(id),
             _ => match id.strip_prefix("focus:") {
                 Some(mode) => {
                     let mode = mode.to_owned();

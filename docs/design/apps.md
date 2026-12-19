@@ -187,6 +187,11 @@ forward.
     and Proton Pass, each with its state sentence and actions, and "Open Keychain"; Proton Pass
     absent says how to install its command-line tool (`platform.md` Passwords and AutoFill). VPN,
     Phone and Snapshots are Isle's own panes, P20k's, P20l's and P20m's (D42, D44, D45, D51).
+    VPN holds each VPN service's card (its account with Sign In or Sign Out, and its options as
+    rows), NetworkManager's VPN connections with a switch and Remove, "Add VPN Configuration…"
+    with Import from File… for a WireGuard or OpenVPN file, and on demand: its switch, the VPN it
+    connects and the trusted networks (`platform.md` VPN). It shows while a VPN or a signed-in
+    service exists.
 12. Software Update builds Isle (B29, B149); the system updates in Store. Every run is a full
     upgrade only (D83) under pkexec, showing pacman's own per-package lines as progress (D47, D81).
     The run is not a child of Settings (D78): quitting Settings leaves it running and reopening shows
@@ -567,7 +572,7 @@ lands. Pane names are P1's (`docs/work/rust-desktop/p1/structure/settings.md`).
 
 | v1 capability | Lands in |
 |---|---|
-| Settings › Network (Wi-Fi, VPN providers) | Wi-Fi, Network and VPN panes, VPN as providers (Settings 11); Wi-Fi passwords through the desktop's secret agent (B12) |
+| Settings › Network (Wi-Fi, VPN providers) | Wi-Fi, Network and VPN panes, VPN services and connections in VPN (Settings 11); Wi-Fi passwords through the desktop's secret agent (B12) |
 | Settings › Bluetooth (pairing codes) | Bluetooth pane; pairing prompts from the desktop's agent (Settings 16; B28) |
 | Settings › Phone, Passwords, Snapshots | Phone pane; Passwords and Snapshots in General, Isle's own (Settings 11; D42, D45, D51) |
 | Settings › Appearance (theme, auto by sun, accent, fonts, title bars, reduced motion) | Appearance pane, written through the compositor (B10); title bars are other apps' (B25) |

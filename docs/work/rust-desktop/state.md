@@ -1200,4 +1200,5 @@
   The host's `pass-cli` 2.3.3 read at last (Findings 22 to 24): `item
   list` has no user names or websites, so Proton Pass entries match apps
   only by the user's choice, and a user name fill from an email-only
-  login fails. Not fixed; how to read them is the user's call.
+  login fails. `item list --show-secrets` has them, with every secret
+  (Finding 25). Not fixed; how to read them is the user's call.

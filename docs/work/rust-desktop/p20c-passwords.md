@@ -454,9 +454,7 @@ signing in.
     only by the user's choice (choice 6's list assumed otherwise). They
     are in `item view --output json`, under `item.content.content.Login`:
     `email`, `username`, `urls`, `autofill_urls`, `totp_uri`, `passkeys`
-    and the `password`. Whether `item list --show-secrets` carries them in
-    one call per vault is not read: it returns every password, which is
-    the user's to allow.
+    and the `password`.
 23. **The host's timings.** `info` 1.0 s, `vault list` 0.3 s; Isle's list
     call (`--filter-type login --filter-state active`) 3.4 s on the vault
     of several hundred logins and 1.5 s on each small one; `item view
@@ -466,6 +464,15 @@ signing in.
     1 where `--field email` answers; `url`, `website` fail too, `urls`
     answers. Isle fetches a user name with `--field username`, so a user
     name fill from such a login fails.
+25. **`item list --show-secrets` carries them, with every secret.** Read
+    with the user's leave: one call per vault, 3.9 s on the large vault
+    against 3.4 s without, gives each login's `content.content.Login` as
+    `item view` does: `urls` on most, `email` on most, `username` on few,
+    `totp_uri`, `autofill_urls`, and also the `password`, notes, hidden
+    extra fields and passkeys. Isle's `parse_items` already reads that
+    shape (an empty `username` falls through to `email`), so the flag
+    alone would fill the list; the cost is every secret passing through
+    the compositor's memory as plain JSON at each list.
 
 ## Outcome
 
@@ -497,8 +504,9 @@ Differences from the plan:
   the user approved then.
 - **⌘\ acts over games** (Finding 16).
 
-Open at the close: `pass-cli`'s real JSON lacks the user names and
-websites the list reads (Findings 22 to 24, read after the close); GTK 4's dead keys
+Open at the close: `pass-cli`'s plain list lacks the user names and
+websites the list reads, and only `--show-secrets` has them (Findings 22
+to 25, read after the close); GTK 4's dead keys
 and compose under Isle (Finding 2) are not P20c's.
 
 ### The host run

@@ -166,6 +166,7 @@ impl Isle {
                     PageRow::Choice(c) => serde_json::json!({
                         "id": c.id, "label": c.label, "detail": c.detail, "checked": c.checked,
                         "busy": c.busy, "error": c.error, "battery": c.battery,
+                        "button": c.button, "note": c.note,
                         "enabled": c.enabled,
                     }),
                     PageRow::Slider(r) => serde_json::json!({
@@ -174,9 +175,12 @@ impl Isle {
                     PageRow::Switch { id, label, on, .. } => {
                         serde_json::json!({ "id": id, "label": label, "on": on })
                     }
-                    PageRow::Group { id, label, open, rows: inner } => serde_json::json!({
-                        "id": id, "label": label, "open": open, "rows": rows(inner),
+                    PageRow::Group { id, label, note, open, rows: inner, .. } => serde_json::json!({
+                        "id": id, "label": label, "note": note, "open": open, "rows": rows(inner),
                     }),
+                    PageRow::Search { id, text, .. } => {
+                        serde_json::json!({ "id": id, "search": text })
+                    }
                 })
                 .collect()
         }
@@ -421,6 +425,20 @@ impl State {
                 };
                 // Back from an item's menu is the grid; the tray has no page of its own.
                 let page = page.filter(|p| p != "tray");
+                if page != panel.page {
+                    self.isle.services.vpn.search.clear();
+                    // A sign-in made elsewhere, in Settings say, shows when the page opens.
+                    let unsigned = self.isle.services.vpn.services.state.all.iter().any(|s| {
+                        matches!(
+                            s.account,
+                            isle_network::services::Account::SignedOut
+                                | isle_network::services::Account::Lapsed(_)
+                        )
+                    });
+                    if page.as_deref() == Some("vpn") && unsigned {
+                        isle_network::services::reread();
+                    }
+                }
                 let left_page = match (&page, &panel.page) {
                     (None, Some(old)) => old.split('/').next().map(str::to_owned),
                     _ => panel.left_page.clone(),
@@ -489,7 +507,10 @@ impl State {
             {
                 self.bluetooth_action(action)
             }
-            PanelAction::Toggle(ref m) | PanelAction::Choose { module: ref m, .. }
+            PanelAction::Toggle(ref m)
+            | PanelAction::Choose { module: ref m, .. }
+            | PanelAction::Expand { module: ref m, .. }
+            | PanelAction::Type { module: ref m, .. }
                 if m == "vpn" =>
             {
                 self.vpn_action(action)
@@ -543,6 +564,7 @@ impl State {
             "choose" => PanelAction::Choose { module: s(0), row: s(1) },
             "activity" => PanelAction::Activity { kind: s(0), action: s(1) },
             "expand" => PanelAction::Expand { module: s(0), row: s(1) },
+            "type" => PanelAction::Type { module: s(0), row: s(1), text: s(2) },
             "slide" => PanelAction::Slide {
                 module: s(0),
                 row: s(1),

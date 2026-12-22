@@ -8,7 +8,7 @@ use super::Nav;
 use crate::{
     nav::Location,
     services::{Act, Follow, use_follow},
-    ui::{self, MoreMenu, Rows},
+    ui::{self, ListEditor, MoreMenu, Rows},
 };
 
 fn link_word(link: Link) -> &'static str {
@@ -620,10 +620,11 @@ pub struct Network {
 
 impl Component for Network {
     fn render(&self) -> impl IntoElement {
-        let services = use_follow(&[Follow::Network]);
+        let services = use_follow(&[Follow::Network, Follow::Vpn]);
         let r = Rows::new(&self.at);
         let nav = Nav::get();
         let state = services.network.read().state.clone();
+        let vpn_services = services.vpn.read().state.clone();
         if self.at.sub.as_deref() == Some("Ethernet") {
             return Ethernet {
                 at: self.at.clone(),
@@ -660,18 +661,27 @@ impl Component for Network {
                     .into_element(),
             );
         }
-        if !state.vpns.is_empty() {
-            let link = if state.vpns.iter().any(|v| v.link == Link::Connected) {
-                Link::Connected
-            } else {
-                Link::Disconnected
+        if !state.vpns.is_empty() || vpn_services.all.iter().any(|s| s.account.signed_in()) {
+            let connected = state.vpns.iter().find(|v| v.link == Link::Connected);
+            let link = connected.map_or(Link::Disconnected, |v| v.link);
+            let service = |v: &isle_network::Vpn| {
+                let id = v.service.as_deref()?;
+                Some((isle_network::services::provider(id)?, vpn_services.get(id)))
+            };
+            let word = match connected {
+                Some(v) => match service(v) {
+                    Some((p, s)) => match s.and_then(|s| s.server.as_ref()) {
+                        Some(server) => format!("{}, {}", p.short(), server.place()),
+                        None => p.short().into(),
+                    },
+                    None => v.name.clone(),
+                },
+                None => link_word(link).into(),
             };
             rows.push(
                 r.row("vpn", "VPN", None)
                     .leading(dot(link))
-                    .opens(Some(link_word(link).into()), move |_| {
-                        nav.go(Location::pane("vpn"))
-                    })
+                    .opens(Some(word), move |_| nav.go(Location::pane("vpn")))
                     .into_element(),
             );
         }
@@ -736,6 +746,231 @@ impl Component for Ethernet {
     }
 }
 
+/// One of a VPN service's options; its row id is `{service}:{key}`.
+fn option_row(
+    r: &Rows,
+    service: &str,
+    setting: &isle_network::services::Setting,
+    services: crate::services::Services,
+) -> Element {
+    let label = setting.label.clone();
+    let row = r.row(&format!("{service}:{}", setting.key), label.clone(), None);
+    let row = match &setting.help {
+        Some(d) => row.description(d.clone()),
+        None => row,
+    };
+    let theme = isle_ui::theme();
+    let t = &theme.tokens;
+    let quiet = |words: String| text::line(&theme, text::Style::Body, colour(t.colour_text_2), words);
+    if setting.locked {
+        return row.control(quiet("Needs a paid plan".into())).into_element();
+    }
+    if let Some(shown) = &setting.shown {
+        return row.control(quiet(shown.clone())).into_element();
+    }
+    let word = setting.word().to_owned();
+    let (service, key) = (service.to_owned(), setting.key.clone());
+    let values = setting.values.clone();
+    let set = move |value: String| Act::VpnSet {
+        service: service.clone(),
+        key: key.clone(),
+        value,
+    };
+    if values.len() == 2 && values[0] == "off" {
+        let on = word != "off";
+        return row
+            .control(Switch::new(on, label, move |on: bool| {
+                services.act(set(values[usize::from(on)].clone()))
+            }))
+            .into_element();
+    }
+    let selected = values.iter().position(|v| *v == word).unwrap_or(0);
+    row.control(form::PopUp::new(setting.labels.clone(), selected, label, move |i: usize| {
+        services.act(set(values[i].clone()))
+    }))
+    .into_element()
+}
+
+/// The foot's "Add VPN Configuration" and the menu it opens.
+#[derive(Clone, PartialEq)]
+struct AddConfiguration {
+    on_import: EventHandler<()>,
+}
+
+impl Component for AddConfiguration {
+    fn render(&self) -> impl IntoElement {
+        use isle_ui::menu::{MenuEntry, MenuEvent, MenuItem};
+        let theme = use_theme();
+        let t = &theme.tokens;
+        let mut open = use_state(|| false);
+        let entries = std::rc::Rc::new(vec![MenuEntry::Item(MenuItem::new(0, "Import from File…"))]);
+        let on_import = self.on_import.clone();
+        let button = isle_ui::Button::new("Add VPN Configuration")
+            .on_press(move |_| open.toggle());
+        rect()
+            .width(Size::fill())
+            .margin((-t.space_m, 0., 0., 0.))
+            .horizontal()
+            .main_align(Alignment::End)
+            .child(isle_ui::AnchoredMenu::new(button, entries, *open.read(), move |event| match event {
+                MenuEvent::Chosen(_) => {
+                    open.set(false);
+                    on_import.call(());
+                }
+                MenuEvent::Back => open.set(false),
+                _ => {}
+            }))
+    }
+}
+
+/// On demand: its switch, the VPN it connects and the Wi-Fi networks it trusts.
+#[derive(PartialEq)]
+struct OnDemand {
+    at: Location,
+}
+
+impl Component for OnDemand {
+    fn render(&self) -> impl IntoElement {
+        use isle_settings::Value;
+        let services = crate::services::Services::get();
+        let r = Rows::new(&self.at);
+        let desktop = r.desktop;
+        let mut adding = use_state(|| false);
+        let mut picked = use_state(|| 0usize);
+        let on = r.bool("vpn.on-demand");
+        let trusted = r.list("vpn.trusted-networks");
+        let state = services.network.read().state.clone();
+        let here = state
+            .wifi
+            .as_ref()
+            .filter(|w| w.link == Link::Connected)
+            .and_then(|w| w.current.as_ref())
+            .map(|c| c.ssid.clone());
+        let switch = {
+            let (trusted, here) = (trusted.clone(), here.clone());
+            r.row("on-demand", "Connect on networks you don't trust", Some("vpn.on-demand"))
+                .description(
+                    "Connects when you join a Wi-Fi network not listed below, and disconnects \
+                     on one that is. Wired networks are trusted.",
+                )
+                .control(Switch::new(on, "Connect on networks you don't trust", move |on: bool| {
+                    // The network in use is trusted as on demand starts, so it acts only on
+                    // the next one joined.
+                    if on && let Some(here) = &here && !trusted.contains(here) {
+                        let mut list = trusted.clone();
+                        list.insert(0, here.clone());
+                        desktop.set("vpn.trusted-networks", Value::List(list));
+                    }
+                    desktop.set("vpn.on-demand", Value::Bool(on));
+                }))
+        };
+        let mut rows = vec![switch.into_element()];
+        if on {
+            let vpn_services = services.vpn.read().state.clone();
+            let mut choices: Vec<(String, String)> = Vec::new();
+            for s in &vpn_services.all {
+                let Some(p) = s.provider() else { continue };
+                if !matches!(s.account, isle_network::services::Account::Absent) {
+                    choices.push((format!("{}:fastest", p.id()), format!("{} · Fastest", p.name())));
+                }
+            }
+            for v in state.vpns.iter().filter(|v| v.service.is_none()) {
+                choices.push((format!("connection:{}", v.name), v.name.clone()));
+            }
+            // Empty is the first service's Fastest.
+            let mut current = r.str("vpn.on-demand-vpn").unwrap_or_default();
+            if current.is_empty() && let Some((first, _)) = choices.first() {
+                current = first.clone();
+            }
+            if !current.is_empty() && !choices.iter().any(|(v, _)| *v == current) {
+                choices.push((current.clone(), current.clone()));
+            }
+            let selected = choices.iter().position(|(v, _)| *v == current).unwrap_or(0);
+            let labels = choices.iter().map(|(_, l)| l.clone()).collect();
+            rows.push(
+                r.row("on-demand-vpn", "Connect to", Some("vpn.on-demand-vpn"))
+                    .control(form::PopUp::new(labels, selected, "Connect to", move |i: usize| {
+                        desktop.set("vpn.on-demand-vpn", Value::Str(choices[i].0.clone()))
+                    }))
+                    .into_element(),
+            );
+        }
+        let mut group = rect()
+            .width(Size::fill())
+            .spacing(20.)
+            .child(form::group(Some("On demand".into()), rows));
+        if on {
+            let removing = trusted.clone();
+            group = group.child(ListEditor {
+                title: Some("Trusted networks".into()),
+                items: trusted.iter().map(|n| (n.clone(), None)).collect(),
+                empty: "No networks".into(),
+                on_add: EventHandler::new(move |_| {
+                    picked.set(0);
+                    adding.set(true);
+                }),
+                on_remove: EventHandler::new(move |i: usize| {
+                    let mut list = removing.clone();
+                    if i < list.len() {
+                        list.remove(i);
+                        desktop.set("vpn.trusted-networks", Value::List(list));
+                    }
+                }),
+                on_move: None,
+                on_open: None,
+            });
+        }
+        if *adding.read() {
+            // Known Wi-Fi networks not yet trusted, the one in use first.
+            let mut offered: Vec<String> = here.into_iter().collect();
+            for k in &state.known {
+                if !offered.contains(&k.ssid) {
+                    offered.push(k.ssid.clone());
+                }
+            }
+            offered.retain(|n| !trusted.contains(n));
+            let body = if offered.is_empty() {
+                vec![ui::alert_text("Trust a network", "Every Wi-Fi network this computer knows is trusted.")]
+            } else {
+                vec![
+                    ui::alert_text("Trust a network", "On demand leaves this network alone."),
+                    form::group(
+                        None,
+                        vec![
+                            form::Row::new("Network")
+                                .control(form::PopUp::new(
+                                    offered.clone(),
+                                    (*picked.read()).min(offered.len() - 1),
+                                    "Network",
+                                    move |i: usize| picked.set(i),
+                                ))
+                                .into_element(),
+                        ],
+                    )
+                    .into_element(),
+                ]
+            };
+            let mut buttons = vec![("Cancel".to_owned(), EventHandler::new(move |_| adding.set(false)))];
+            if !offered.is_empty() {
+                let trusted = trusted.clone();
+                buttons.push((
+                    "Trust".to_owned(),
+                    EventHandler::new(move |_| {
+                        let mut list = trusted.clone();
+                        if let Some(n) = offered.get(*picked.peek()) {
+                            list.push(n.clone());
+                        }
+                        desktop.set("vpn.trusted-networks", Value::List(list));
+                        adding.set(false);
+                    }),
+                ));
+            }
+            group = group.child(ui::sheet(360., body, buttons));
+        }
+        group.into_element()
+    }
+}
+
 #[derive(PartialEq)]
 pub struct Vpn {
     pub at: Location,
@@ -743,44 +978,189 @@ pub struct Vpn {
 
 impl Component for Vpn {
     fn render(&self) -> impl IntoElement {
-        let services = use_follow(&[Follow::Network]);
+        use isle_network::services::Account;
+        let services = use_follow(&[Follow::Network, Follow::Vpn]);
         let r = Rows::new(&self.at);
         let theme = isle_ui::theme();
         let t = &theme.tokens;
-        let vpns = services.network.read().state.vpns.clone();
-        if vpns.is_empty() {
-            return ui::missing("No VPNs");
-        }
-        let rows: Vec<Element> = vpns
+        // The service whose Sign Out… was pressed, while its sheet asks.
+        let mut signing_out = use_state(|| None::<&'static dyn isle_network::services::Provider>);
+        let vpns: Vec<isle_network::Vpn> = services
+            .network
+            .read()
+            .state
+            .vpns
             .iter()
-            .map(|v| {
-                let on = v.link == Link::Connected || v.link == Link::Connecting;
-                let (saved, active, path) = (v.path.clone(), v.active.clone(), v.path.clone());
-                r.row(&v.path, v.name.clone(), None)
-                    .description(link_word(v.link))
-                    .control(
-                        rect()
-                            .horizontal()
-                            .cross_align(Alignment::Center)
-                            .spacing(t.space_s)
-                            .child(Switch::new(on, v.name.clone(), move |on: bool| {
-                                if on {
-                                    services.act(Act::Activate(saved.clone()))
-                                } else if let Some(active) = &active {
-                                    services.act(Act::Deactivate(active.clone()))
-                                }
-                            }))
-                            .child(MoreMenu {
-                                alt: format!("{} options", v.name),
-                                items: vec![("Remove…".into(), false)],
-                                on_choose: EventHandler::new(move |_| {
-                                    services.act(Act::Forget(path.clone()))
-                                }),
-                            }),
-                    )
-                    .into_element()
-            })
+            .filter(|v| v.service.is_none())
+            .cloned()
             .collect();
-        form::group(None, rows).into_element()
+        let vpn_services = services.vpn.read().state.clone();
+        let mut imported = services.imported;
+        let added = match &*imported.read() {
+            Some(crate::services::Imported::Added(name)) => Some(name.clone()),
+            _ => None,
+        };
+        let (app, window, worker) = (isle_app::app(), isle_app::this_window(), isle_app::worker());
+        let import = EventHandler::new(move |_| {
+            let Some(bus) = app.bus() else { return };
+            let parent = app.export(window).unwrap_or_default();
+            let mut globs = vec!["*.conf".to_owned()];
+            if isle_network::import::openvpn_available() {
+                globs.push("*.ovpn".to_owned());
+            }
+            let wanted = isle_app::portal::Wanted {
+                title: "Import VPN Configuration".into(),
+                types: vec![("WireGuard (.conf) or OpenVPN (.ovpn)".into(), globs)],
+                folder: std::env::home_dir()
+                    .map(|h| h.join("Downloads"))
+                    .filter(|d| d.is_dir()),
+                ..Default::default()
+            };
+            // zbus's streams are dropped on the worker's runtime, so the asking runs there.
+            let job = worker.spawn(async move {
+                isle_app::portal::choose_file(&bus, &parent, wanted).await
+            });
+            spawn(async move {
+                match job.await {
+                    Ok(Ok(Some(file))) => services.act(Act::Import(file)),
+                    Ok(Ok(None)) => {}
+                    Ok(Err(err)) => tracing::warn!("no file chooser: {err}"),
+                    Err(err) => tracing::warn!("no file chooser: {err}"),
+                }
+            });
+        });
+
+        let mut body = rect().width(Size::fill()).spacing(20.);
+        let mut any_service = false;
+        for service in &vpn_services.all {
+            let Some(p) = service.provider() else { continue };
+            if matches!(service.account, Account::Absent | Account::Reading) {
+                continue;
+            }
+            any_service = true;
+            let (description, button) = match &service.account {
+                Account::SignedIn(who) => {
+                    let place = match &service.server {
+                        Some(s) => {
+                            let load = s.load.map(|l| format!(" · {l}% load")).unwrap_or_default();
+                            format!("Connected to {}, {}{load}", s.name, s.place())
+                        }
+                        None => "Not connected".into(),
+                    };
+                    (format!("{who} · {place}"), "Sign Out…")
+                }
+                Account::Lapsed(_) => (
+                    "Your sign-in has lapsed. Sign in again to connect.".into(),
+                    "Sign In…",
+                ),
+                _ => ("Signed out.".into(), "Sign In…"),
+            };
+            let signed_in = service.account.signed_in();
+            let card = r
+                .row(p.id(), p.name(), None)
+                .leading(Glyph::new("shield", 20., colour(t.colour_text)))
+                .description(description)
+                .control(isle_ui::Button::new(button).small().on_press(move |_| {
+                    if signed_in {
+                        signing_out.set(Some(p));
+                    } else {
+                        services.act(Act::VpnSignIn(p.id().into()));
+                    }
+                }));
+            body = body.child(form::group(None, vec![card.into_element()]));
+            if signed_in && !service.settings.is_empty() {
+                let rows = service
+                    .settings
+                    .iter()
+                    .map(|s| option_row(&r, p.id(), s, services))
+                    .collect();
+                body = body.child(form::group(Some(format!("{} options", p.name())), rows));
+            }
+        }
+        if !vpns.is_empty() {
+            let rows: Vec<Element> = vpns
+                .iter()
+                .map(|v| {
+                    let on = v.link == Link::Connected || v.link == Link::Connecting;
+                    let (saved, active, path) = (v.path.clone(), v.active.clone(), v.path.clone());
+                    let new = added.as_deref() == Some(v.name.as_str());
+                    r.row(&v.path, v.name.clone(), None)
+                        .leading(Glyph::new("isle-vpn", 18., colour(t.colour_text)))
+                        .description(format!("{} · {}", v.kind, link_word(v.link)))
+                        .control(
+                            rect()
+                                .horizontal()
+                                .cross_align(Alignment::Center)
+                                .spacing(t.space_s)
+                                .maybe(new, |el| {
+                                    el.child(
+                                        rect()
+                                            .padding((1., 6.))
+                                            .corner_radius(6.)
+                                            .background(colour(t.colour_fill_strong))
+                                            .child(text::line(
+                                                &theme,
+                                                text::Style::Footnote,
+                                                colour(t.colour_text_2),
+                                                "New",
+                                            )),
+                                    )
+                                })
+                                .child(Switch::new(on, v.name.clone(), move |on: bool| {
+                                    if on {
+                                        services.act(Act::Activate(saved.clone()))
+                                    } else if let Some(active) = &active {
+                                        services.act(Act::Deactivate(active.clone()))
+                                    }
+                                }))
+                                .child(MoreMenu {
+                                    alt: format!("{} options", v.name),
+                                    items: vec![("Remove…".into(), false)],
+                                    on_choose: EventHandler::new(move |_| {
+                                        services.act(Act::Forget(path.clone()))
+                                    }),
+                                }),
+                        )
+                        .into_element()
+                })
+                .collect();
+            body = body.child(form::group(Some("Connections".into()), rows));
+        } else if !any_service {
+            body = body.child(ui::missing("No VPNs"));
+        }
+        body = body.child(AddConfiguration { on_import: import });
+        if any_service || !vpns.is_empty() {
+            body = body.child(OnDemand { at: self.at.clone() });
+        }
+        if let Some(p) = *signing_out.read() {
+            body = body.child(ui::sheet(
+                360.,
+                vec![ui::alert_text(
+                    &format!("Sign out of {}?", p.name()),
+                    "Its places and options need you signed in again.",
+                )],
+                vec![
+                    ("Cancel".into(), EventHandler::new(move |_| signing_out.set(None))),
+                    (
+                        "Sign Out".into(),
+                        EventHandler::new(move |_| {
+                            services.act(Act::VpnSignOut(p.id().into()));
+                            signing_out.set(None);
+                        }),
+                    ),
+                ],
+            ));
+        }
+        if let Some(crate::services::Imported::Refused(refused)) = imported.read().clone() {
+            body = body.child(ui::sheet(
+                420.,
+                vec![ui::alert_text(
+                    &format!("“{}” can't be imported", refused.file),
+                    &refused.why,
+                )],
+                vec![("OK".into(), EventHandler::new(move |_| imported.set(None)))],
+            ));
+        }
+        body.into_element()
     }
 }

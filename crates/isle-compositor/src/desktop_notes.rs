@@ -26,6 +26,8 @@ pub enum Note {
     Update,
     /// Store's updates and installs: Restart…, or Store's Updates page.
     Store,
+    /// A VPN service's sign-in lapsed, by the service's id: Sign In… opens the terminal on it.
+    VpnSignIn(String),
 }
 
 impl Isle {
@@ -127,6 +129,7 @@ impl State {
                 self.open_session_confirm(isle_shell::prompts::session::Choice::Restart)
             }
             (Note::Store, _) => self.open_store_updates(),
+            (Note::VpnSignIn(service), _) => self.vpn_sign_in(&service),
         }
     }
 

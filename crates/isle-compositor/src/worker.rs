@@ -165,6 +165,7 @@ pub fn spawn(
             start(&runtime, &to_loop, "profiles", isle_power::watch_profiles, State::profiles_changed);
             start(&runtime, &to_loop, "audio", isle_audio::watch, State::audio_changed);
             start(&runtime, &to_loop, "network", isle_network::watch, State::network_changed);
+            start(&runtime, &to_loop, "vpn", isle_network::services::watch, State::vpn_services_changed);
             start(&runtime, &to_loop, "bluetooth", isle_bluetooth::watch, State::bluetooth_changed);
             start(&runtime, &to_loop, "media", isle_media::watch, State::media_changed);
             start(&runtime, &to_loop, "disks", isle_disks::watch, State::disks_changed);

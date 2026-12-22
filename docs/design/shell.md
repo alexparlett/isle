@@ -168,7 +168,7 @@ controls, then other programs' tray items.
 2. Its controls are modules in a grid, each small, medium, large or wide: Wi-Fi, Bluetooth, Now Playing, Focus, VPN, Sound (the output device and volume), Display (brightness per monitor), Night Light, Energy Mode (the power profile), Updates and Batteries (the machine's and peripherals') by default, and Dark Mode, Keep Awake (for a while or until turned off, with the display kept on or not), Keyboard layout, Accessibility (zoom, the on-screen keyboard, contrast, motion and transparency), Screenshot and Phone (through its provider) from the gallery. Game Mode (the Gaming Focus) is not a module: it is a row of the Focus module's page, and the Focus module shows it while on (B30).
 3. Each module leads to its detail as a page in the panel (Wi-Fi networks, Bluetooth devices and pairing, outputs with per-app volumes and inputs, VPN providers, media players) and from there to its full page in the Settings app. A page's head is the module itself, its switch included, so one control is on screen for each thing. A network that needs a password opens the Wi-Fi prompt (B12), never a field in the panel.
 4. The user adds, removes, resizes and reorders modules. Controls are not pinned to the island: the glyphs of Island 10 are the only status it carries, and each opens its control's detail.
-5. Provider-backed controls (VPN, Phone) render the provider's state sentence and actions and know nothing of the tool behind them (inventory §8).
+5. The VPN module and its page are a network's, as Wi-Fi's are (`platform.md` VPN): the page lists each VPN service first, with its state ("Connected to CH#12, Zürich"), Fastest, the last places used and its countries with their cities as a sub-page, then NetworkManager's VPN connections. The module's switch reconnects the last VPN used, a service's place or a connection, or disconnects. Phone renders its own state and actions (P20l).
 6. Brightness over DDC shows the requested value at once and writes debounced, since one write takes about a second (inventory §3.7 Brightness).
 7. Focus works as on macOS: named modes, Do Not Disturb among them, each with its allowed apps and people and an optional schedule; v1's quiet hours become a schedule (B30).
 8. A Gaming Focus turns on by itself whenever a detected game is in front, windowed or full screen, and off when it leaves (B30). It takes over from a Focus turned on by hand and gives it back when the game leaves.
@@ -177,7 +177,8 @@ controls, then other programs' tray items.
 
 v1 lessons kept
 - Inventory §3.7: DDC reads are cached and writes debounced.
-- D42, D44, D51: VPNs and phones are providers; the shell renders their actions.
+- D44: the panel's VPN page renders a service's state and its actions; P20k keeps that and makes the VPN a network rather than a provider.
+- D51: the phone's page shows what its bridge allows.
 - Inventory §4 Island: tray icons and their menus as a page in the panel.
 
 Open for its packet: none; game detection is gaming.md's.

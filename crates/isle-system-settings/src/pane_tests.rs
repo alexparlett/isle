@@ -152,7 +152,7 @@ fn open(uri: &str, setup: impl Fn(Desktop, Services) + 'static) -> (TestingRunne
 
 #[test]
 fn every_pane_opens_on_its_header_with_the_defaults() {
-    for pane in crate::panes::PANES {
+    for pane in crate::panes::PANES.iter() {
         let (test, _) = open(&format!("isle-settings://{}", pane.id), |_, _| {});
         assert!(
             shows(&test, pane.subtitle),
@@ -272,6 +272,7 @@ fn wifi_state() -> isle_network::State {
             },
         ],
         wake: Default::default(),
+        kill_switch: None,
     }
 }
 
@@ -1165,4 +1166,143 @@ fn passwords_lists_each_skipped_app_once() {
     assert!(!shows(&test, "chromium"));
     assert!(shows(&test, "isle.test.Other"));
     assert_eq!(labels(&test).iter().filter(|l| *l == "Firefox").count(), 1);
+}
+
+fn vpn_state(account: isle_network::services::Account) -> isle_network::services::Services {
+    use isle_network::services::{Server, Service, provider};
+    let options = provider("proton").unwrap().options();
+    let setting = |key: &str, value: &str| {
+        isle_network::services::setting(options, key, value, value == "Upgrade to enable")
+    };
+    let mut dns = setting("custom-dns", "on  [1.1.1.1]");
+    dns.shown = Some("1.1.1.1".into());
+    isle_network::services::Services {
+        all: vec![Service {
+            id: "proton".into(),
+            account,
+            server: Some(Server {
+                name: "CH#12".into(),
+                location: "Zürich, Switzerland".into(),
+                load: Some(23),
+                protocol: None,
+            }),
+            countries: Vec::new(),
+            settings: vec![
+                setting("kill-switch", "off"),
+                setting("netshield", "malware-only"),
+                setting("port-forwarding", "Upgrade to enable"),
+                dns,
+            ],
+            error: None,
+        }],
+    }
+}
+
+fn vpn_network() -> isle_network::State {
+    use isle_network::{Link, Vpn};
+    let vpn = |name: &str, kind: &str, service: Option<&str>| Vpn {
+        path: format!("/saved/{name}"),
+        name: name.into(),
+        link: Link::Disconnected,
+        active: None,
+        service: service.map(str::to_owned),
+        kind: kind.into(),
+    };
+    isle_network::State {
+        vpns: vec![
+            vpn("office", "OpenVPN", None),
+            vpn("ProtonVPN CH#12", "WireGuard", Some("proton")),
+        ],
+        ..wifi_state()
+    }
+}
+
+#[test]
+fn vpn_shows_protons_card_and_options_and_its_connections() {
+    use isle_network::services::Account;
+    let (mut test, handles) = open("isle-settings://vpn", |_, services| {
+        let (mut network, mut vpn) = (services.network, services.vpn);
+        network.set(Snapshot { available: true, state: vpn_network() });
+        vpn.set(Snapshot { available: true, state: vpn_state(Account::SignedIn("alex".into())) });
+    });
+    for text in [
+        "Proton VPN",
+        "alex · Connected to CH#12, Zürich · 23% load",
+        "Proton VPN options",
+        "Kill switch",
+        "Malware",
+        "Needs a paid plan",
+        "1.1.1.1",
+        "Connections",
+        "office",
+    ] {
+        assert!(shows(&test, text), "{text}: {:?}", labels(&test));
+    }
+    assert!(!shows(&test, "ProtonVPN CH#12"), "Proton's own tunnel is its card's");
+    click_described(&mut test, "Kill switch", "Blocks the internet");
+    assert!(
+        handles.acts().contains(&Act::VpnSet {
+            service: "proton".into(),
+            key: "kill-switch".into(),
+            value: "standard".into()
+        }),
+        "{:?}",
+        handles.acts()
+    );
+    click(&mut test, "Sign Out…");
+    assert!(shows(&test, "Sign out of Proton VPN?"));
+    click_last(&mut test, "Sign Out");
+    assert!(handles.acts().contains(&Act::VpnSignOut("proton".into())));
+    assert!(!shows(&test, "Sign out of Proton VPN?"));
+
+    // An import: the new connection is marked; a refused file says why until OK.
+    let mut imported = handles.services().imported;
+    imported.set(Some(crate::services::Imported::Added("office".into())));
+    settle(&mut test);
+    assert!(shows(&test, "New"));
+    imported.set(Some(crate::services::Imported::Refused(isle_network::import::Refused {
+        file: "my-travel-tunnel.conf".into(),
+        why: "A WireGuard file's name becomes its network's name.".into(),
+    })));
+    settle(&mut test);
+    assert!(shows(&test, "“my-travel-tunnel.conf” can't be imported"), "{:?}", labels(&test));
+    click(&mut test, "OK");
+    assert!(!shows(&test, "“my-travel-tunnel.conf” can't be imported"));
+    assert!(shows(&test, "Add VPN Configuration"));
+}
+
+#[test]
+fn vpn_signed_out_offers_sign_in_and_hides_the_options() {
+    use isle_network::services::Account;
+    let (mut test, handles) = open("isle-settings://vpn", |_, services| {
+        let (mut network, mut vpn) = (services.network, services.vpn);
+        network.set(Snapshot { available: true, state: vpn_network() });
+        vpn.set(Snapshot { available: true, state: vpn_state(Account::Lapsed("alex".into())) });
+    });
+    assert!(shows(&test, "Your sign-in has lapsed. Sign in again to connect."));
+    assert!(!shows(&test, "Proton VPN options"));
+    click(&mut test, "Sign In…");
+    assert!(handles.acts().contains(&Act::VpnSignIn("proton".into())));
+}
+
+#[test]
+fn on_demand_trusts_the_network_in_use_as_it_turns_on() {
+    use isle_network::services::Account;
+    let (mut test, handles) = open("isle-settings://vpn", |_, services| {
+        let (mut network, mut vpn) = (services.network, services.vpn);
+        network.set(Snapshot { available: true, state: vpn_network() });
+        vpn.set(Snapshot { available: true, state: vpn_state(Account::SignedIn("alex".into())) });
+    });
+    assert!(shows(&test, "On demand"));
+    assert!(!shows(&test, "Trusted networks"));
+    click_described(&mut test, "Connect on networks you don't trust", "Connects when");
+    let writes = handles.writes();
+    assert!(
+        writes.contains(&Write::Set("vpn.trusted-networks".into(), Value::List(vec!["Home".into()]))),
+        "{writes:?}"
+    );
+    assert!(writes.contains(&Write::Set("vpn.on-demand".into(), Value::Bool(true))), "{writes:?}");
+    assert!(shows(&test, "Trusted networks"), "{:?}", labels(&test));
+    assert!(shows(&test, "Proton VPN · Fastest"));
+    assert!(shows(&test, "Home"));
 }

@@ -144,6 +144,8 @@ pub enum PanelAction {
     Switch { module: String, row: String, on: bool },
     /// A folded group of rows opened or closed.
     Expand { module: String, row: String },
+    /// A search row's text changed.
+    Type { module: String, row: String, text: String },
     /// A notice's button: `editor`, `files`, `use-mine`, `take-back`.
     Notice(String),
     /// An activity's button.
@@ -404,6 +406,7 @@ impl Component for PanelBody {
                             RowEvent::Slide(row, value) => PanelAction::Slide { module, row, value },
                             RowEvent::Switch(row, on) => PanelAction::Switch { module, row, on },
                             RowEvent::Expand(row) => PanelAction::Expand { module, row },
+                            RowEvent::Type(row, text) => PanelAction::Type { module, row, text },
                         },
                     )
                 }

@@ -325,6 +325,7 @@ pub fn run(kind: backend::Kind, greeter: bool) -> Result<(), Box<dyn std::error:
     }
     // Apps that notify at start find a server, as they find the registrar.
     state.isle.load_focus(&runtime);
+    state.isle.load_vpn(&runtime);
     state.game_hold_restore();
     state.focus_evaluate(focus_modes::Origin::Auto);
     let first_id = state.isle.load_notifications(&runtime);

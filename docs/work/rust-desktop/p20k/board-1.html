@@ -1,0 +1,267 @@
+<title>VPN</title>
+<meta name="claude:search" content="A design board for a desktop's VPN: Proton VPN and NetworkManager's VPN connections in Control Centre's VPN page with Fastest, recent places and a countries sub-page, the island's VPN glyph and its detail, a notification when the VPN service's sign-in lapses, Settings › VPN with the service's account and options, importing WireGuard and OpenVPN files, connecting on untrusted Wi-Fi, and Spotlight's VPN actions.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=Inter:opsz,wght@14..32,400..700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../p1/harness/harness.css">
+<link rel="stylesheet" href="../p1/system/components.css">
+<style>
+  .hb-qs { max-width: 90ch; }
+  .hb-qs h2 { font-size: 15px; margin: 16px 0 6px; }
+  .hb-qs p, .hb-qs li { color: var(--hb-fg-2); line-height: 1.5; }
+  .hb-qs b { color: var(--hb-fg); }
+  .hb-qs ol { padding-left: 20px; margin: 0; }
+  .hb-qs li + li { margin-top: 6px; }
+</style>
+<script src="../p1/system/phosphor.js"></script>
+<script src="../p1/harness/harness.js"></script>
+<script src="../p1/surfaces/scene.js"></script>
+<script>
+(function () {
+  // P20k's board: Control Centre's VPN page and countries, the island, Settings › VPN, import, on demand, Spotlight.
+  const S = Scene, { h } = Isle, { W, CX, el, sp, box, row, col, grow, ic, isle, appIcon, clock } = S;
+  const add = (n, ...k) => (n.append(...k.flat(9).filter((x) => x != null && x !== false)), n);
+  const px = (n) => n + "px";
+  const hr = () => h("hr", { style: { border: 0, borderTop: "1px solid var(--colour-hairline)", margin: "2px var(--space-m)" } });
+
+  const proton = (n) => appIcon(n || 20, "#7c5cff", "#4a2fd0", "shield");
+  const vpnGlyph = (n, on) => el("", { width: px(n), height: px(n), borderRadius: "50%", display: "grid", placeItems: "center", flex: "none", background: on ? "var(--colour-accent)" : "var(--colour-fill-strong)", color: on ? "var(--colour-on-accent)" : "var(--colour-text)" }, isle("vpn", Math.round(n * 0.5)));
+  // A country's code where a flag would go: Isle draws no flags.
+  const code = (c) => sp("s-sub", c, { width: "26px", height: "18px", lineHeight: "18px", borderRadius: "5px", textAlign: "center", background: "var(--colour-fill-strong)", fontWeight: 600, flex: "none" });
+
+  // ---- Control Centre ---------------------------------------------------------
+  const PANEL = [CX - 560, 0, 1120, 1060];
+  const glyphsAt = (vpn) => S.glyphs([ic("wifi-high", 16), vpn ? isle("vpn", 14) : null].filter(Boolean));
+
+  // A page row: lead, label, a second line, a trailing mark.
+  function prow(lead, label, o) {
+    o = o || {};
+    const sel = o.sel;
+    return row({ minHeight: o.detail ? "44px" : "var(--size-row)", padding: "0 var(--space-m)", gap: "var(--space-s)", borderRadius: "var(--radius-row)", background: sel ? "var(--colour-fill-strong)" : "transparent", opacity: o.dim ? 0.45 : 1 },
+      lead, col({ gap: "0", flex: 1, minWidth: 0 }, sp("", label, { fontWeight: o.bold ? 600 : 400 }), o.detail ? sp("s-sub", o.detail, { color: o.err ? "var(--colour-danger-text, #ff6b6b)" : "var(--colour-text-2)" }) : null),
+      o.busy ? sp("s-sub s-2", "Connecting…") : null, o.check ? ic("check", 14) : null, o.trail || null, o.sub ? ic("caret-right", 12, false, { color: "var(--colour-text-2)" }) : null);
+  }
+  const head = (t) => sp("s-sub s-2", t, { padding: "8px var(--space-m) 4px", display: "block", fontWeight: 600 });
+  const back = (to, settings) => row({ height: "var(--size-row)", padding: "0 var(--space-xs)" }, ic("caret-left", 14), sp("s-callout s-2", to), grow(), sp("s-callout s-2", settings || "VPN Settings…"));
+
+  // The page's head: the module wide, its switch included.
+  const pageHead = (state, on, busy) => S.module("W", { glyph: "shield", on, name: "VPN", content: row({}, sp("s-sub s-2", state), grow(), busy ? sp("s-sub s-2", "") : null, h("span", { class: "s-switch" + (on ? " on" : "") })) });
+
+  const RECENT = [["CH", "Zürich, Switzerland"], ["NL", "Amsterdam, Netherlands"], ["JP", "Tokyo, Japan"]];
+
+  // The Proton card: state, Fastest, the last places, All Countries.
+  function protonCard(o) {
+    const c = S.card({ padding: "var(--space-xs) 0" });
+    add(c, row({ height: "48px", padding: "0 var(--space-m)", gap: "var(--space-s)" }, proton(22), col({ gap: "0", flex: 1, minWidth: 0 }, sp("s-headline", "Proton VPN"), sp("s-sub s-2", o.state)), o.action ? S.btnS(o.action, true) : null));
+    if (o.rows === false) return c;
+    add(c, hr(),
+      prow(ic("lightning", 16), "Fastest", { check: o.at === "fastest", busy: o.busy === "fastest" }),
+      head("Recent"),
+      RECENT.map(([k, n], i) => prow(code(k), n, { check: o.at === k, busy: o.busy === k, sel: o.hover === i })),
+      hr(), prow(ic("globe", 16), "All Countries", { sub: true }));
+    return c;
+  }
+  const nmCard = (o) => S.card({ padding: "var(--space-xs) 0" }, head("Connections"), prow(isle("vpn", 16), "office", { detail: "OpenVPN", check: o && o.office }), prow(isle("vpn", 16), "home-wg", { detail: "WireGuard" }));
+
+  function ccPage(s, o) {
+    S.panel(s, [clock(), glyphsAt(o.island)], [pageHead(o.head, o.on), ...o.body, back("Back")]);
+  }
+
+  // The countries sub-page: a row per country, each folding its cities.
+  const COUNTRIES = [["AR", "Argentina"], ["AU", "Australia"], ["AT", "Austria"], ["BE", "Belgium"], ["BR", "Brazil"], ["CA", "Canada"], ["CH", "Switzerland", ["Fastest in Switzerland", "Geneva", "Zürich"]], ["CZ", "Czechia"], ["DE", "Germany"], ["DK", "Denmark"], ["ES", "Spain"]];
+  function countries(s, open) {
+    const c = S.card({ padding: "var(--space-xs) 0" });
+    add(c, row({ padding: "var(--space-xs) var(--space-s)" }, el("s-field search", { width: "100%" }, ic("magnifying-glass", 14), sp("ph", "Search countries and cities"))));
+    for (const [k, n, cities] of COUNTRIES) {
+      const isOpen = open && cities;
+      add(c, row({ height: "var(--size-row)", padding: "0 var(--space-m)", gap: "var(--space-s)", borderRadius: "var(--radius-row)" }, code(k), sp("", n, { flex: 1 }), cities ? sp("s-sub s-2", isOpen ? "" : String(cities.length - 1) + " cities") : null, ic(isOpen ? "caret-down" : "caret-right", 12, false, { color: "var(--colour-text-2)" })));
+      if (isOpen) add(c, cities.map((t, i) => row({ height: "var(--size-row)", padding: "0 var(--space-m) 0 52px", gap: "var(--space-s)" }, i === 0 ? ic("lightning", 14) : ic("map-pin", 14), sp("", t, { flex: 1 }), t === "Zürich" ? ic("check", 14) : null)));
+    }
+    S.panel(s, [clock(), glyphsAt(true)], [pageHead("Proton · Zürich", true), sp("s-headline", "All Countries", { padding: "0 var(--space-xs)" }), c, back("VPN")]);
+  }
+
+  // ---- The island ---------------------------------------------------------------
+  const PILL = [CX - 700, 0, 1400, 360];
+  function islandDetail(s) {
+    S.pill(s, [clock(), S.glyphs([ic("wifi-high", 16), isle("vpn", 14)])]);
+    const tip = box("s-glass", CX + 40, 52, 220, null, { borderRadius: "var(--radius-control)", padding: "6px 10px", boxShadow: "var(--shadow-menu)" }, sp("s-callout", "VPN: Proton, Zürich"));
+    s.append(tip);
+  }
+  function banner(s, title, text, actions) {
+    const BX = W - 16 - 380, BY = 48;
+    const c = box("s-glass", BX, BY, 380, null, { borderRadius: "var(--radius-panel)", padding: "var(--space-m)", display: "flex", flexDirection: "column", gap: "var(--space-s)", color: "var(--colour-text)" });
+    add(c, row({ gap: "var(--space-m)", alignItems: "flex-start" }, proton(32), col({ gap: "0", flex: 1, minWidth: 0 },
+      row({ height: "16px" }, sp("s-sub s-2", "VPN", { fontWeight: 600 }), grow(), sp("s-sub s-2", "now")),
+      sp("s-headline", title), sp("", text))),
+      actions ? row({ gap: "var(--space-s)", justifyContent: "flex-end" }, ...actions.map((a, i) => S.btnS(a, i === 0))) : null);
+    s.append(c);
+  }
+  const BANNER = [W - 900, 0, 900, 360];
+
+  // ---- Settings › VPN ---------------------------------------------------------
+  const SX = 1170, SY = 120, SW = 1100, SH = 1180;
+  const PANE_LIST = [["wifi-high", "var(--pane-blue)", "Wi-Fi"], ["bluetooth", "var(--pane-blue)", "Bluetooth"], ["globe", "var(--pane-blue)", "Network"], ["shield", "var(--pane-blue)", "VPN", true], null, ["gear", "var(--pane-grey)", "General"], ["person-arms-spread", "var(--pane-blue)", "Accessibility"], ["circle-half", "var(--pane-graphite)", "Appearance"], ["squares-four", "var(--pane-purple)", "Control Centre"]];
+  const sideItem = (g, t, sel, tile) => el("s-side-item" + (sel ? " sel" : ""), {}, h("span", { class: "s-pane-ic", style: { background: tile } }, ic(g, 13, true)), sp("", t, { flex: 1 }));
+  const sw = (on) => h("span", { class: "s-switch" + (on ? " on" : "") });
+  const popup = (t) => sp("s-btn small", t + "  ⌄");
+  const r2 = (label, desc, ctl) => el("r", { minHeight: desc ? "56px" : undefined }, col({ gap: "0", flex: 1, padding: desc ? "var(--space-s) 0" : 0 }, sp("", label), desc ? sp("s-callout s-2", desc) : null), ctl);
+  const groupHead = (t) => sp("s-headline", t, { margin: "var(--space-m) 0 0 var(--space-s)" });
+
+  function settingsWin(s, o) {
+    const win = box("s-window", SX, SY, SW, SH);
+    const side = el("s-sidebar", { position: "absolute", left: 0, top: 0, bottom: 0, width: "var(--size-sidebar)", background: "var(--colour-sidebar)", paddingTop: 0 },
+      el("", { height: "var(--size-toolbar)", display: "flex", alignItems: "center", padding: "0 var(--space-s)" }, S.lights()),
+      el("", { padding: "0 var(--space-s) var(--space-s)" }, el("s-field search", {}, ic("magnifying-glass", 14), sp("ph", "Search"))),
+      ...PANE_LIST.map((p) => p ? sideItem(p[0], p[2], p[3], p[1]) : el("", { height: "var(--space-s)" })));
+    const body = el("", { width: "640px", display: "flex", flexDirection: "column", gap: "var(--space-s)" });
+    const content = col({ position: "absolute", left: "var(--size-sidebar)", right: 0, top: "var(--size-toolbar)", bottom: 0, overflow: "hidden", padding: "var(--space-xl) 0", alignItems: "center" }, body);
+    o.draw(body);
+    win.append(side, el("s-toolbar", { position: "absolute", left: "var(--size-sidebar)", right: 0, top: 0, paddingLeft: "var(--space-l)" }, ic("caret-left", 20), ic("caret-right", 20, false, { color: "var(--colour-text-3)" }), sp("s-headline", "VPN")), content);
+    s.append(win);
+    if (o.after) o.after(win);
+  }
+  const SCROP = [SX - 200, SY - 60, SW + 400, SH + 120];
+
+  function protonGroup(b, o) {
+    const acct = o.out
+      ? el("r", { minHeight: "60px" }, proton(28), col({ gap: "0", flex: 1 }, sp("", "Proton VPN", { fontWeight: 500 }), sp("s-callout s-2", o.lapsed ? "Your sign-in has lapsed. Sign in again to connect." : "Signed out.")), sp("s-btn small", "Sign In…"))
+      : el("r", { minHeight: "60px" }, proton(28), col({ gap: "0", flex: 1 }, sp("", "Proton VPN", { fontWeight: 500 }), sp("s-callout s-2", "alex@studio.example · Connected to CH#12, Zürich · 23% load")), sp("s-btn small", "Sign Out…"));
+    add(b, el("s-group", {}, acct));
+    if (o.out) return;
+    add(b, groupHead("Proton VPN options"),
+      el("s-group", {},
+        r2("Kill switch", "Blocks the internet if the VPN drops, until you disconnect.", sw(false)),
+        r2("NetShield", "Blocks harmful sites, and ads and trackers if chosen.", popup("Malware, ads and trackers")),
+        r2("VPN Accelerator", null, sw(true)),
+        r2("Moderate NAT", "Lets games and peer-to-peer apps reach you more easily.", sw(false)),
+        r2("Port forwarding", null, sw(false)),
+        r2("IPv6", null, sw(true)),
+        r2("Custom DNS", null, sw(false)),
+        r2("Send anonymous crash reports", null, sw(true))));
+  }
+  function nmGroup(b, o) {
+    o = o || {};
+    const conn = (n, kind, on, extra) => el("r", { minHeight: "52px" }, isle("vpn", 18), col({ gap: "0", flex: 1 }, sp("", n), sp("s-callout s-2", kind + (on ? " · Connected" : " · Not connected"))), extra || null, sw(on), h("span", { style: { width: "24px", display: "grid", placeItems: "center" } }, ic("dots-three", 16)));
+    add(b, groupHead("Connections"),
+      el("s-group", {}, conn("office", "OpenVPN", false), conn("home-wg", "WireGuard", false), o.added ? conn("travel", "WireGuard", false, sp("s-sub", "New", { padding: "1px 6px", borderRadius: "6px", background: "var(--colour-fill-strong)" })) : null),
+      row({ marginTop: "var(--space-s)", position: "relative" }, grow(), sp("s-btn" + (o.menu ? " is-open" : ""), "Add VPN Configuration  ⌄"), o.menu ? Object.assign(S.menu(0, 0, ["Import from File…"]), {}) : null));
+    if (o.menu) { const m = b.querySelector(".s-menu"); Object.assign(m.style, { left: "auto", right: "0", top: "34px", zIndex: 5 }); }
+  }
+  function onDemand(b, on) {
+    add(b, groupHead("On demand"),
+      el("s-group", {},
+        r2("Connect on networks you don't trust", "Connects when you join a Wi-Fi network not listed below, and disconnects on one that is. Wired networks are trusted.", sw(on)),
+        on ? r2("Connect to", null, popup("Proton VPN · Fastest")) : null),
+      on ? groupHead("Trusted networks") : null,
+      on ? el("s-group", {}, el("r", {}, ic("wifi-high", 16), sp("", "Home", { flex: 1 }), sp("s-callout s-2", "This network")), el("r", {}, ic("wifi-high", 16), sp("", "Office", { flex: 1 })),
+        el("r", { minHeight: "var(--size-row)" }, row({ gap: "2px" }, sp("s-btn small icon", "", { width: "24px" }, ), sp("s-btn small icon", "", { width: "24px" })))) : null);
+  }
+  const pm = (win) => { const b = win.querySelectorAll(".s-btn.icon"); if (b.length) { b[0].append(ic("plus", 12)); b[1].append(ic("minus", 12)); } };
+
+  // The file panel, as Isle's own: a WireGuard file chosen.
+  function filePanel(win) {
+    const shade = el("", { position: "absolute", inset: 0, background: "rgba(0,0,0,0.12)", zIndex: 3, borderRadius: "var(--radius-window)" });
+    const sh = el("s-sheet", { position: "absolute", left: "50%", top: "var(--size-toolbar)", transform: "translateX(-50%)", width: "640px", boxSizing: "border-box", zIndex: 4, display: "flex", flexDirection: "column", gap: "var(--space-m)" },
+      row({}, sp("s-headline", "Import VPN Configuration"), grow(), el("s-field search", { width: "180px" }, ic("magnifying-glass", 14), sp("ph", "Search"))),
+      row({ gap: "var(--space-s)" }, sp("s-callout s-2", "Downloads")),
+      S.card({ padding: "var(--space-xs)" },
+        ...[["file-text", "travel.conf", "WireGuard", true], ["file-text", "office.ovpn", "OpenVPN"], ["file", "notes.txt", "", false, true]].map(([g, n, k, sel, dim]) =>
+          row({ height: "var(--size-row)", padding: "0 var(--space-s)", gap: "var(--space-s)", borderRadius: "var(--radius-row)", background: sel ? "var(--colour-accent)" : "transparent", color: sel ? "var(--colour-on-accent)" : "var(--colour-text)", opacity: dim ? 0.4 : 1 }, ic(g, 16), sp("", n, { flex: 1 }), sp("s-sub", k, { color: sel ? "var(--colour-on-accent)" : "var(--colour-text-2)" })))),
+      row({ gap: "var(--space-s)" }, sp("s-callout s-2", "WireGuard (.conf) or OpenVPN (.ovpn)"), grow(), sp("s-btn", "Cancel"), sp("s-btn primary", "Import")));
+    win.append(shade, sh);
+  }
+  function refusedSheet(win) {
+    const shade = el("", { position: "absolute", inset: 0, background: "rgba(0,0,0,0.12)", zIndex: 3, borderRadius: "var(--radius-window)" });
+    const sh = el("s-sheet", { position: "absolute", left: "50%", top: "var(--size-toolbar)", transform: "translateX(-50%)", width: "420px", boxSizing: "border-box", zIndex: 4, display: "flex", flexDirection: "column", gap: "var(--space-m)" },
+      row({ gap: "var(--space-m)", alignItems: "flex-start" }, ic("warning", 32, true, { color: "var(--colour-text-2)" }), col({ gap: "var(--space-xs)" }, sp("s-headline", "“my-travel-tunnel.conf” can't be imported"), sp("s-callout s-2", "A WireGuard file's name becomes its network's name, which can be at most 15 letters with no spaces. Rename the file and import it again."))),
+      row({}, grow(), sp("s-btn primary", "OK")));
+    win.append(shade, sh);
+  }
+
+  // ---- Spotlight ----------------------------------------------------------------
+  const SPX = CX - 360, SPY = 320;
+  function spotlight(s) {
+    const f = box("s-glass", SPX, SPY, 720, 48, { borderRadius: "var(--radius-panel)", display: "flex", alignItems: "center", padding: "0 var(--space-l)", gap: "var(--space-s)", color: "var(--colour-text)" }, ic("magnifying-glass", 20), sp("", "vpn sw", { fontSize: "var(--type-style-title-2-size)", flex: 1 }));
+    s.append(f);
+    const p = box("s-glass", SPX, SPY + 56, 720, null, { borderRadius: "var(--radius-panel)", padding: "var(--space-s)", color: "var(--colour-text)" });
+    const r = (lead, t, sub, sel) => el("", { height: "var(--size-row-large)", display: "flex", alignItems: "center", gap: "var(--space-m)", padding: "0 var(--space-m)", borderRadius: "var(--radius-card)", background: sel ? "var(--colour-accent)" : "transparent", color: sel ? "var(--colour-on-accent)" : "var(--colour-text)" }, lead, col({ gap: "0", flex: 1 }, sp("", t), sub ? sp("s-sub", sub, { color: sel ? "var(--colour-on-accent)" : "var(--colour-text-2)" }) : null), sel ? sp("s-callout", "↩") : null);
+    add(p, el("", { height: "var(--size-row)", display: "flex", alignItems: "flex-end", padding: "0 var(--space-m) 2px" }, sp("s-sub s-2", "Actions", { fontWeight: 600 })),
+      r(proton(32), "Connect VPN to Switzerland", "Proton VPN · fastest server there", true),
+      r(proton(32), "Connect VPN to Sweden", "Proton VPN"),
+      r(el("", { width: "32px", height: "32px", borderRadius: "8px", background: "var(--colour-fill-strong)", display: "grid", placeItems: "center" }, isle("vpn", 18)), "Disconnect VPN", "Proton VPN · CH#12, Zürich"),
+      el("", { height: "var(--size-row)", display: "flex", alignItems: "flex-end", padding: "0 var(--space-m) 2px" }, sp("s-sub s-2", "Settings", { fontWeight: 600 })),
+      r(el("", { width: "32px", height: "32px", borderRadius: "8px", background: "var(--pane-blue)", display: "grid", placeItems: "center", color: "#fff" }, ic("shield", 18, true)), "VPN", "System Settings"));
+    s.append(p);
+  }
+  const SPCROP = [SPX - 340, SPY - 100, 1400, 720];
+
+  const scene = (id, name, note, crop, draw) => ({ id, name, note, crop, render(s) { draw(s); } });
+
+  Isle.board({
+    title: "VPN",
+    subtitle: "P20k: Proton VPN as a network Isle knows. Control Centre's VPN page and its countries, the island, the sign-in notice, Settings › VPN with Proton's options, importing a file, connecting on demand, and Spotlight's actions. Places and account are made up; sizes are actual.",
+    tokens: "../../../../data/tokens/tokens.kdl",
+    wallpaper: "frost",
+    selects: [
+      { id: "accent", label: "Accent", value: "blue", options: { blue: "Blue", purple: "Purple", pink: "Pink", red: "Red", orange: "Orange", yellow: "Yellow", green: "Green", graphite: "Graphite" },
+        apply(screen, a) { screen.style.setProperty("--colour-accent", "var(--accent-" + a + "-fill)"); screen.style.setProperty("--colour-on-accent", "var(--accent-" + a + "-on)"); screen.style.setProperty("--colour-accent-text", "var(--accent-" + a + "-text)"); } },
+    ],
+    surfaces: [
+      { id: "cc", name: "Control Centre", sheet: "p20k-vpn.md", states: [
+        scene("module", "1 · The module", "The VPN module says the service and the place while connected. Its switch reconnects the last VPN used, a Proton place or a NetworkManager connection, or disconnects. A click on its name opens the page.", PANEL,
+          (s) => S.panel(s, [clock(), glyphsAt(true)], [S.grid(
+            S.module("M", { glyph: "wifi-high", on: true, name: "Wi-Fi", state: "Home" }),
+            S.module("M", { glyph: "bluetooth", on: true, name: "Bluetooth", state: "2 devices" }),
+            S.module("M", { glyph: "moon", on: false, name: "Focus", state: "Off" }),
+            S.module("M", { glyph: "shield", on: true, name: "VPN", state: "Proton · Zürich" }),
+            S.module("W", { glyph: "speaker-high", on: false, name: "Sound", content: S.ccSlider(64, "speaker-low") })), S.footer()])),
+        scene("page", "2 · The page, connected", "Proton VPN first, with its state; Fastest; the last three places used; All Countries as a sub-page. NetworkManager's own VPN connections follow under Connections. A click on a place connects there; on the connected one it does nothing.", PANEL,
+          (s) => ccPage(s, { head: "Proton · Zürich", on: true, island: true, body: [protonCard({ state: "Connected to CH#12, Zürich · 23% load", at: "CH" }), nmCard()] })),
+        scene("connecting", "3 · Connecting", "A place chosen shows Connecting… on its row at once; the switch is on and the glyph shows. NetworkManager's rows were drawn at once; Proton's state line fills in as the tool answers.", PANEL,
+          (s) => ccPage(s, { head: "Connecting…", on: true, island: true, body: [protonCard({ state: "Connecting to Netherlands…", busy: "NL" }), nmCard()] })),
+        scene("countries", "4 · All Countries", "Every country Proton offers, searchable. A country's row folds its cities; its first row is the fastest server there. A country connects from its first row, a city from its own.", PANEL,
+          (s) => countries(s, true)),
+        scene("off", "5 · Not connected", "Nothing connected: the switch would reconnect Zürich, the last used.", PANEL,
+          (s) => ccPage(s, { head: "Not connected", on: false, body: [protonCard({ state: "Not connected · last used Zürich" }), nmCard()] })),
+        scene("killswitch", "6 · The kill switch holding", "The tunnel dropped with the kill switch on: no traffic until it reconnects or you disconnect. Isle says so and offers Reconnect; it never removes Proton's blocking connection.", PANEL,
+          (s) => ccPage(s, { head: "Kill switch on", on: true, island: true, body: [protonCard({ state: "The connection dropped. The kill switch is blocking the internet.", action: "Reconnect", at: "CH" }), nmCard()] })),
+        scene("signedout", "7 · Signed out or lapsed", "Proton's places need you signed in. Sign In… opens your terminal on protonvpn signin; Isle reads the account again when it ends. NetworkManager's connections still work.", PANEL,
+          (s) => ccPage(s, { head: "Not connected", on: false, body: [protonCard({ state: "Sign in to connect.", action: "Sign In…", rows: false }), nmCard()] })),
+      ] },
+      { id: "island", name: "The island", sheet: "p20k-vpn.md", states: [
+        scene("glyph", "1 · The glyph and its detail", "While a VPN is connected or connecting the island shows its glyph; hovering it names the service and place. A NetworkManager connection reads VPN: office.", PILL, (s) => islandDetail(s)),
+        scene("lapsed", "2 · The sign-in lapsed", "Proton answered that the sign-in had lapsed: one notification, with Sign In…. It is not posted again until a sign-in succeeds.", BANNER,
+          (s) => { S.pill(s, [clock()]); banner(s, "Proton VPN needs you to sign in", "Your sign-in has lapsed. Sign in to connect to Proton's servers.", ["Sign In…"]); }),
+      ] },
+      { id: "settings", name: "Settings › VPN", sheet: "p20k-vpn.md", states: [
+        { id: "in", name: "1 · Signed in", crop: SCROP, note: "Proton VPN's card: the account and where it is connected, Sign Out…, then every option protonvpn config list gives (Finding 3). NetworkManager's connections follow, each with a switch and ⋯ (Remove…). Add VPN Configuration is at the foot; on demand is the last group.", render(s) { settingsWin(s, { draw(b) { protonGroup(b, {}); nmGroup(b); onDemand(b, false); } }); } },
+        { id: "out", name: "2 · Signed out", crop: SCROP, note: "Signed out or lapsed, the card is one row with Sign In…, and the options are hidden: the tool can't change them without a session.", render(s) { settingsWin(s, { draw(b) { protonGroup(b, { out: true, lapsed: true }); nmGroup(b); onDemand(b, false); } }); } },
+        { id: "add", name: "3 · Add VPN Configuration", crop: SCROP, note: "The foot's button offers Import from File…. OpenVPN files are offered only with NetworkManager's OpenVPN plugin installed.", render(s) { settingsWin(s, { draw(b) { protonGroup(b, { out: true }); nmGroup(b, { menu: true }); onDemand(b, false); } }); } },
+        { id: "panel", name: "4 · The file panel", crop: SCROP, note: "Isle's file panel, limited to .conf and .ovpn files.", render(s) { settingsWin(s, { draw(b) { protonGroup(b, { out: true }); nmGroup(b); onDemand(b, false); }, after: filePanel }); } },
+        { id: "imported", name: "5 · Imported, left off", crop: SCROP, note: "The imported connection is added not connected and not joining by itself (Finding 9): an imported WireGuard file otherwise connects at once and routes everything through it. You switch it on.", render(s) { settingsWin(s, { draw(b) { protonGroup(b, { out: true }); nmGroup(b, { added: true }); onDemand(b, false); } }); } },
+        { id: "refused", name: "6 · A file refused", crop: SCROP, note: "NetworkManager's reason, in words: a name too long, a key that isn't one, a file that isn't a configuration.", render(s) { settingsWin(s, { draw(b) { protonGroup(b, { out: true }); nmGroup(b); onDemand(b, false); }, after: refusedSheet }); } },
+        { id: "demand", name: "7 · On demand", crop: SCROP, note: "On, Isle connects the chosen VPN when you join a Wi-Fi network not in Trusted networks and disconnects it on one that is. The network you're on is offered first. A VPN you disconnect by hand stays off until the network changes.", render(s) { settingsWin(s, { draw(b) { protonGroup(b, { out: true }); nmGroup(b); onDemand(b, true); }, after: pm }); } },
+      ] },
+      { id: "spotlight", name: "Spotlight", sheet: "p20k-vpn.md", states: [
+        scene("actions", "1 · VPN actions", "Connect VPN (the last used), Connect VPN to {country} for each of Proton's countries, and Disconnect VPN while connected.", SPCROP, (s) => spotlight(s)),
+      ] },
+    ],
+  });
+})();
+</script>
+<section class="hb hb-qs" aria-label="VPN">
+  <h2>How it works</h2>
+  <p>Proton VPN becomes a network Isle knows, like Wi-Fi. Control Centre's VPN page connects to the fastest server, a recent place or any country or city, and lists your other VPN connections under it. The island shows the VPN glyph while connected. Settings › VPN holds Proton's account and options, your other connections, importing a WireGuard or OpenVPN file, and connecting on untrusted Wi-Fi. Spotlight can connect and disconnect. Isle runs Proton's own <b>protonvpn</b> tool and reads the tunnel's state from NetworkManager; your Proton sign-in stays in Proton's tool.</p>
+  <h2>For you to answer</h2>
+  <p>Reply lgtm or name changes. Recommended:</p>
+  <ol>
+    <li><b>The module reads "Proton · Zürich"</b> while connected, and its switch reconnects the last VPN used (Control Centre 1).</li>
+    <li><b>The page:</b> Proton VPN's card with its state line, Fastest, three recent places and All Countries; then Connections (Control Centre 2, 5).</li>
+    <li><b>All Countries is a sub-page</b> with a search field; each country folds its cities, its first row the fastest there. A country shows its two-letter code where a flag would be, since Isle draws no flags (Control Centre 4).</li>
+    <li><b>The kill switch holding is said on the card</b> with Reconnect (Control Centre 6).</li>
+    <li><b>Signed out or lapsed, the card is one row with Sign In…</b>, which opens your terminal; one notification when a sign-in lapses (Control Centre 7, The island 2).</li>
+    <li><b>The glyph's detail names the service and place</b>, "VPN: Proton, Zürich" (The island 1).</li>
+    <li><b>Settings' card shows every option the tool lists</b>, Protocol not among them, since protonvpn 1.1.2 has none (Finding 3); NetShield is a pop-up of three, the rest switches; the options hide while signed out (Settings 1, 2).</li>
+    <li><b>An imported file is left off and not joining by itself</b> (Finding 9; Settings 5). A refused file says why in a sheet (Settings 6).</li>
+    <li><b>On demand trusts the network you're on when you turn it on</b>, listed first as This network, so home stays direct (Finding 7; Settings 7).</li>
+    <li><b>Spotlight's actions</b> as drawn (Spotlight 1).</li>
+  </ol>
+</section>

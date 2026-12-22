@@ -159,6 +159,9 @@ impl State {
         if touched("energy.wake-for-network") && changed.is_some() {
             self.apply_wake();
         }
+        if touched("vpn.") && changed.is_some() {
+            self.vpn_on_demand_changed();
+        }
         if touched("spotlight")
             && let Some(tx) = &self.isle.files_reach
         {

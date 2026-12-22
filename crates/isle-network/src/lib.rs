@@ -2,6 +2,8 @@
 //! VPN and WireGuard connections; and the secret agent that asks for their passwords.
 
 pub mod agent;
+pub mod import;
+pub mod services;
 
 use std::{collections::HashMap, path::Path};
 
@@ -84,6 +86,10 @@ pub struct Vpn {
     pub link: Link,
     /// Its active connection, while it has one.
     pub active: Option<String>,
+    /// The VPN service whose own tunnel this is, which only the service starts: `proton`.
+    pub service: Option<String>,
+    /// Its protocol as a row names it: "WireGuard", "OpenVPN".
+    pub kind: String,
 }
 
 /// A Wi-Fi network saved, in range or not, once however many connections NetworkManager
@@ -126,6 +132,8 @@ pub struct State {
     /// Every Wi-Fi network saved, by name.
     pub known: Vec<Known>,
     pub wake: Wake,
+    /// The VPN service whose kill switch holds: its blocking connection is active.
+    pub kill_switch: Option<String>,
 }
 
 /// How a device is connected, as a network's details show it.
@@ -166,6 +174,10 @@ struct SavedConn {
     auto: bool,
     /// A wired or Wi-Fi profile's wake flags.
     wake: Option<u32>,
+    /// `connection.interface-name`.
+    interface: String,
+    /// `vpn.service-type`: the plugin's D-Bus name.
+    plugin: Option<String>,
 }
 
 /// The setting and key that hold a profile type's wake flags, and the flag for a magic packet.
@@ -230,11 +242,33 @@ async fn saved(conn: &Connection) -> Result<Vec<SavedConn>, Error> {
                 .bytes("ssid")
                 .map(|b| String::from_utf8_lossy(&b).into_owned()),
             auto: connection.bool("autoconnect").unwrap_or(true),
+            interface: connection.str("interface-name").unwrap_or_default(),
+            plugin: section("vpn").str("service-type"),
             kind,
             wake,
         });
     }
     Ok(out)
+}
+
+/// A VPN's protocol by its connection type and plugin.
+fn vpn_kind(kind: &str, plugin: Option<&str>) -> String {
+    if kind == "wireguard" {
+        return "WireGuard".into();
+    }
+    let tail = plugin.and_then(|p| p.rsplit('.').next()).unwrap_or("");
+    match tail {
+        "openvpn" => "OpenVPN",
+        "openconnect" => "OpenConnect",
+        "vpnc" => "Cisco IPsec",
+        "strongswan" | "libreswan" => "IPsec",
+        "l2tp" => "L2TP",
+        "pptp" => "PPTP",
+        "fortisslvpn" => "Fortinet SSL",
+        "sstp" => "SSTP",
+        _ => "VPN",
+    }
+    .into()
 }
 
 async fn read(conn: &Connection) -> Result<State, Error> {
@@ -348,7 +382,7 @@ async fn read(conn: &Connection) -> Result<State, Error> {
     state.vpns = saved
         .iter()
         .filter(|s| s.kind == "vpn" || s.kind == "wireguard")
-        .map(|SavedConn { path, id, .. }| {
+        .map(|SavedConn { path, id, interface, kind, plugin, .. }| {
             let (active, link) = active
                 .get(path)
                 .map_or((None, Link::Disconnected), |(a, l)| (Some(a.clone()), *l));
@@ -357,9 +391,17 @@ async fn read(conn: &Connection) -> Result<State, Error> {
                 name: id.clone(),
                 link,
                 active,
+                service: services::tunnel_owner(id, interface).map(|p| p.id().to_owned()),
+                kind: vpn_kind(kind, plugin.as_deref()),
             }
         })
         .collect();
+    state.kill_switch = saved
+        .iter()
+        .filter(|s| s.kind == "dummy")
+        .filter(|s| active.get(&s.path).is_some_and(|(_, l)| *l == Link::Connected))
+        .find_map(|s| services::PROVIDERS.iter().find(|p| p.is_kill_switch(&s.id)))
+        .map(|p| p.id().to_owned());
     state.wake.profiles = saved
         .iter()
         .filter_map(|s| {
@@ -499,15 +541,19 @@ async fn update(
         .body()
         .deserialize()?;
     // An update replaces the whole connection; its secrets come back with it or are lost.
-    for setting in ["802-11-wireless-security", "802-1x"] {
+    for setting in ["802-11-wireless-security", "802-1x", "vpn", "wireguard"] {
         if !settings.contains_key(setting) {
             continue;
         }
-        let secrets: Sections = conn
+        let asked = conn
             .call_method(Some(NM), saved, Some(SAVED), "GetSecrets", &(setting,))
-            .await?
-            .body()
-            .deserialize()?;
+            .await;
+        // A VPN's secrets an agent keeps are not NetworkManager's to give, nor lost by this.
+        let secrets: Sections = match asked {
+            Ok(reply) => reply.body().deserialize()?,
+            Err(_) if matches!(setting, "vpn" | "wireguard") => continue,
+            Err(e) => return Err(e.into()),
+        };
         for (section, values) in secrets {
             settings.entry(section).or_default().extend(values);
         }

@@ -11,6 +11,7 @@ pub mod mpris;
 pub mod network;
 pub mod pass_cli;
 pub mod polkit;
+pub mod protonvpn;
 pub mod secrets;
 pub mod systemd;
 pub mod tree;

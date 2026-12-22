@@ -57,6 +57,8 @@ pub struct Action {
     pub also: Vec<String>,
     /// Its chord as the keyboard names it.
     pub chord: Option<String>,
+    /// A second line: what it acts on.
+    pub detail: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -104,7 +106,7 @@ impl Source for ActionsSource {
                     true,
                     || {
                         (
-                            None,
+                            a.detail.clone(),
                             a.chord.clone(),
                             Icon::Glyph(a.glyph),
                             Item::Action(a.id.clone()),
@@ -173,6 +175,7 @@ mod tests {
                     glyph: "power",
                     also: vec!["power off".into()],
                     chord: None,
+                    detail: None,
                 },
                 Action {
                     id: "lock".into(),
@@ -180,6 +183,7 @@ mod tests {
                     glyph: "lock",
                     also: Vec::new(),
                     chord: Some("⌃⌘Q".into()),
+                    detail: None,
                 },
             ],
             entry_actions: vec![EntryAction {

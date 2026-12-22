@@ -1116,6 +1116,38 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
 - **Remembered choices** are the `autofill` state domain, ids only;
   Keychain writes them for "Use for {app}" and Remove.
 
+## How a VPN connects
+
+- **The services** (B214, B220). Each VPN service is a `Provider` in
+  `isle_network::services::PROVIDERS`; `services::watch` runs every one's
+  watch and publishes the `Services` snapshot, each service's state by its
+  id, that the compositor and Settings each follow. Proton VPN
+  (`services::proton`) runs `protonvpn` on the worker, one call at a time
+  (`ISLE_PROTONVPN` names another program, for the tests' fake); its watch
+  reads the account, countries and options at start and on a reread, a
+  country's cities as they are wanted, and `status` while the tunnel is
+  up. Page rows, Spotlight's ids and `vpn.on-demand-vpn` name a service's
+  places `{service}:…`.
+- **The tunnel** (B215). `isle_network::watch` asks each provider which
+  connection is its tunnel and which dummy connection its kill switch, and
+  sets them apart from the VPNs; a service's watch rereads on
+  NetworkManager's signals. The
+  compositor's `services/vpn.rs` draws the page, the module, the glyph and
+  Spotlight's actions from both snapshots, so no frame waits on the CLI.
+- **Connect and disconnect** run through `run_service` on the worker; a
+  refused session is the head's Sign In…, any other error the page's error
+  row. The last used is whichever VPN NetworkManager last had up
+  (`vpn_remember_live` after each network and services snapshot), however
+  it was connected; it and the recent places are kept in the `vpn` state
+  domain.
+- **Import** (B218). `isle_network::import` parses a WireGuard file into
+  NetworkManager's settings and adds it with `AddConnection2` (interactive
+  polkit allowed), or runs `nmcli` for OpenVPN; Settings asks the portal
+  for the file and runs the import on its worker.
+- **On demand** (B219). `vpn_on_demand` runs after each network snapshot
+  and each `vpn.` setting change, and acts only when the network it judges
+  differs from the last seen.
+
 ## How a file job runs
 
 - **A job is a `Work` run on a thread of its own** (B106): copy, move,

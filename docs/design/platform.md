@@ -424,6 +424,37 @@ NetworkManager's hints ask for (user name, password, private key password).
 VPN plugins are asked in their external-UI mode and their fields drawn in
 Isle's prompt; a plugin without that mode shows its own dialog (B12).
 
+### VPN
+
+A VPN is a network Isle knows, as on a Mac: its switch in Control Centre,
+its state on the island, its options in Settings › VPN (`p20k-vpn.md`).
+
+1. `isle-network` holds VPN services beside NetworkManager's own `vpn` and
+   `wireguard` connections: a service has an account state, a tunnel,
+   places (countries, and cities within them), options, connect and
+   disconnect. Its state is published with the rest of the network's.
+   Each service is a provider listed once; every page, action and setting
+   draws the services from that list, so adding one touches no page
+   (B220). Proton VPN is the first.
+2. Proton VPN is driven through its command-line tool `protonvpn` on the
+   worker; Isle runs no Python of Proton's and draws no sign-in of its own.
+   No credential of Proton's passes through Isle: Sign In opens the user's
+   terminal on `protonvpn signin`.
+3. The tunnel's state is NetworkManager's, read from its signals as it
+   changes; the tool is asked only for the server's name, place and load,
+   after a connect and every minute while connected. Proton's kill switch
+   connections are never shown as VPNs nor removed.
+4. A connect or disconnect never stalls a frame or a surface; rows the tool
+   fills arrive as it answers.
+5. WireGuard `.conf` and OpenVPN `.ovpn` files are imported into
+   NetworkManager, added off and not joining by themselves; Isle reads a
+   WireGuard file itself, an OpenVPN file goes through the plugin's reader. A
+   refused file says why.
+6. On demand (off by default): when the primary connection moves to a
+   Wi-Fi network not trusted, the chosen VPN connects; on a trusted one it
+   disconnects. Wired counts as trusted. A VPN the user ended by hand stays
+   ended until the network changes.
+
 ### Lock, PAM and idle
 
 The screen locks on demand, on idle, on lid close and before sleep, unlocks
@@ -1055,7 +1086,7 @@ gave before.
 | clipboard history, pins, paste into the previous window | cliphist, wl-paste, `send_shortcut` | Clipboard history; history not imported (B27) |
 | emoji and symbols | `emoji.py`, wtype | Emoji and symbols |
 | calendars | `calendars.py` | Calendars |
-| password managers, VPNs, snapshots, phones | `providers.py` and seven provider scripts | Passwords and AutoFill; VPN, Phone and Snapshots are P20k, P20l, P20m |
+| password managers, VPNs, snapshots, phones | `providers.py` and seven provider scripts | Passwords and AutoFill; VPN; Phone and Snapshots are P20l, P20m |
 | widget data and host fetch | QML widgets, curl | Providers runner, sandboxed with grants (B28); widgets in `shell.md` |
 | session restore, reopening Isle's windows, autostart, user services, start hook | `Restore.qml`, `reopen.json`, `autostart.py`, `services.py`, `hyprland.lua` | Login Items and session restore |
 | session loop, session log, crash reports | `isle-session`, Hyprland crash report files | Supervisor and crash records |

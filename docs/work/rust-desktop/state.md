@@ -1206,3 +1206,10 @@
   user names only, and a user name fill falls back to `email`. The
   package gains `/usr/lib/isle/isle-vault-list`; the host run is the
   user's.
+- 2026-12-22: outside P20c, typing into Spotlight as it opened crashed the
+  compositor in AccessKit while a screen reader bus was up: the shell sent
+  the adapter only the first of the two tree diffs a surface makes as it
+  replays the keys typed while it opened, and sent them outside the
+  surface's panic boundary. Both diffs now reach the adapter, every
+  adapter call is inside the boundary, and the repro no longer crashes in
+  the VM.

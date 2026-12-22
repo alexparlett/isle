@@ -207,7 +207,7 @@ impl State {
                     self.dismiss_thumbnail();
                     // A shot opens in Quick Look's screenshot Markup, a recording in Trim.
                     let mode = if is_still(&path) { "shot" } else { "trim" };
-                    self.quick_look_show(isle_fs::recents::uri(&path), "isle:capture-thumbnail", mode);
+                    self.quick_look_show_focused(isle_fs::recents::uri(&path), "isle:capture-thumbnail", mode);
                 } else if flicked(d) {
                     self.dismiss_thumbnail();
                 } else {
@@ -343,7 +343,7 @@ impl State {
             MENU_MARKUP => {
                 self.dismiss_thumbnail();
                 let mode = if is_still(&path) { "shot" } else { "trim" };
-                self.quick_look_show(isle_fs::recents::uri(&path), "isle:capture-thumbnail", mode);
+                self.quick_look_show_focused(isle_fs::recents::uri(&path), "isle:capture-thumbnail", mode);
             }
             MENU_TRASH => {
                 if let Err(err) = trash(&path) {

@@ -483,12 +483,20 @@ impl Shared {
     /// Shows `items` in Quick Look, in the window open or a new one, floating over `over`: an
     /// xdg-foreign handle, `wayland:` and one, or `isle:` and a shell surface's name.
     pub fn show_quick_look(&self, items: Vec<PathBuf>, index: usize, caller: quicklook::Caller, over: Option<String>) {
-        self.show_quick_look_in(items, index, caller, over, "none");
+        self.show_quick_look_in(items, index, caller, over, "none", None);
     }
 
     /// As `show_quick_look`, in Markup or Trim when `mode` names it, or as a screenshot in
-    /// Markup for `shot`, which takes the keyboard.
-    pub fn show_quick_look_in(&self, items: Vec<PathBuf>, index: usize, caller: quicklook::Caller, over: Option<String>, mode: &str) {
+    /// Markup for `shot`, which takes the keyboard. The window takes focus with `token`.
+    pub fn show_quick_look_in(
+        &self,
+        items: Vec<PathBuf>,
+        index: usize,
+        caller: quicklook::Caller,
+        over: Option<String>,
+        mode: &str,
+        token: Option<String>,
+    ) {
         let shot = mode == "shot";
         let (markup, trim) = (mode == "markup" || shot, mode == "trim");
         if items.is_empty() {
@@ -503,6 +511,9 @@ impl Shared {
             open.shot.set(shot);
             open.caller = caller;
             *self.quick_look.borrow_mut() = Some(open);
+            if let Some(token) = token {
+                self.app().activate(open.key, &token);
+            }
             return;
         }
         let Some(shared) = SHARED.with(|s| s.borrow().clone()) else { return };
@@ -518,7 +529,8 @@ impl Shared {
         let spec = WindowSpec::new("Quick Look", (900., 680.), (360., 280.))
             .lights((0., 10.))
             .float(float)
-            .full_screen(self.quick_look_full.get());
+            .full_screen(self.quick_look_full.get())
+            .token(token);
         let key = self.app().open(spec, quicklook::QuickLookWindow { shared, items, index, marking, trimming, shot: shot_state, dirty, leaving });
         let open = quicklook::Open { key, items, index, marking, trimming, shot: shot_state, dirty, leaving, caller };
         self.app().guard_close(key, move || open.may_leave(quicklook::Leave::Close));
@@ -826,7 +838,7 @@ impl Delegate for Files {
                 ql1::SHOW => {
                     let Some(show) = params.first().and_then(|j| serde_json::from_str::<ql1::Show>(j).ok()) else { return };
                     let items: Vec<PathBuf> = show.uris.iter().filter_map(|u| path_of(u)).collect();
-                    self.shared.show_quick_look_in(items, show.index as usize, quicklook::Caller::Bus, Some(show.caller), &show.mode);
+                    self.shared.show_quick_look_in(items, show.index as usize, quicklook::Caller::Bus, Some(show.caller), &show.mode, token.clone());
                 }
                 ql1::SELECT => {
                     if let Some(open) = self.shared.quick_look_open().filter(|o| o.caller == quicklook::Caller::Bus)

@@ -907,7 +907,7 @@ impl App for FilesWindow {
                 let (shared, path) = (shared.clone(), one.path.clone());
                 Some(("Markup", EventHandler::new(move |_| {
                     let over = shared.app().export(key);
-                    shared.show_quick_look_in(vec![path.clone()], 0, crate::quicklook::Caller::Window(key), over, "markup");
+                    shared.show_quick_look_in(vec![path.clone()], 0, crate::quicklook::Caller::Window(key), over, "markup", None);
                 })))
             }
             _ => None,

@@ -91,14 +91,20 @@ impl State {
     /// Shows `uri` in Quick Look over the shell surface `caller`, in `mode`: `none`, `markup`
     /// or `trim`. The call starts Files when it is not running.
     pub fn quick_look_show(&self, uri: String, caller: &'static str, mode: &'static str) {
-        self.quick_look_call("Show", Some((uri, caller, mode)));
+        self.quick_look_call("Show", Some((uri, caller, mode, String::new())));
+    }
+
+    /// As `quick_look_show`, with a token the Quick Look window takes focus with.
+    pub fn quick_look_show_focused(&mut self, uri: String, caller: &'static str, mode: &'static str) {
+        let token = self.files_token();
+        self.quick_look_call("Show", Some((uri, caller, mode, token)));
     }
 
     pub fn quick_look_close(&self) {
         self.quick_look_call("Close", None);
     }
 
-    fn quick_look_call(&self, method: &'static str, show: Option<(String, &'static str, &'static str)>) {
+    fn quick_look_call(&self, method: &'static str, show: Option<(String, &'static str, &'static str, String)>) {
         let Some(worker) = &self.isle.worker else {
             return;
         };
@@ -107,8 +113,8 @@ impl State {
                 return;
             };
             let call = match show {
-                Some((uri, caller, mode)) => {
-                    let body = (vec![uri], 0u32, caller, (0i32, 0i32, 0i32, 0i32), mode, "");
+                Some((uri, caller, mode, token)) => {
+                    let body = (vec![uri], 0u32, caller, (0i32, 0i32, 0i32, 0i32), mode, token);
                     conn.call_method(Some(FILES), PATH, Some(INTERFACE), method, &body).await
                 }
                 None => conn.call_method(Some(FILES), PATH, Some(INTERFACE), method, &()).await,

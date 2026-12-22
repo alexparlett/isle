@@ -38,6 +38,7 @@ impl State {
                 );
             }
         }
+        self.isle.vpn_remember_live();
         self.isle.services_changed();
         self.wake_follow();
         self.vpn_on_demand();

@@ -309,6 +309,32 @@ async fn proton_connects_from_its_places_and_reconnects_the_last_used() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_vpn_connected_outside_control_centre_is_the_last_used() {
+    let (isle, fake) = start("vpn-outside", Session::SignedIn).await;
+    let nm = network(&isle).await;
+    isle.open_panel(Some("vpn")).await;
+    wait_until(|| async { state(&isle).await == "Not connected" }).await;
+    let last = || async { isle.services().await["vpn-memory"]["last"].clone() };
+
+    // Proton's own tool: remembered by the server its status names.
+    fake.connected("NL#12", "Amsterdam, Netherlands");
+    nm.tunnel("NL#12", true).await.unwrap();
+    wait_until(|| async { last().await == serde_json::json!({ "proton": { "server": "NL#12" } }) })
+        .await;
+    fake.connected("", "");
+    nm.tunnel("NL#12", false).await.unwrap();
+    wait_until(|| async { state(&isle).await == "Not connected" }).await;
+
+    // NetworkManager's own, switched on in Settings.
+    nm.set_vpn("office", true).await.unwrap();
+    wait_until(|| async { last().await == serde_json::json!({ "connection": "office" }) }).await;
+    nm.set_vpn("office", false).await.unwrap();
+    wait_until(|| async { state(&isle).await == "Not connected" }).await;
+    let found = search(&isle, "connect vpn").await;
+    assert!(found.contains(&("Connect VPN".into(), "office".into())));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_lapsed_sign_in_is_said_once_and_signed_out_offers_sign_in() {
     let (isle, fake) = start("vpn-lapse", Session::SignedIn).await;
     let _nm = network(&isle).await;

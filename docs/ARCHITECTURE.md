@@ -1131,8 +1131,10 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   Spotlight's actions from both snapshots, so no frame waits on the CLI.
 - **Connect and disconnect** run through `run_service` on the worker; a
   refused session is the head's Sign In…, any other error the page's error
-  row. The module remembers the last used and recent places in the `vpn`
-  state domain.
+  row. The last used is whichever VPN NetworkManager last had up
+  (`vpn_remember_live` after each network and Proton snapshot), however
+  it was connected; it and the recent places are kept in the `vpn` state
+  domain.
 - **Import** (B218). `isle_network::import` parses a WireGuard file into
   NetworkManager's settings and adds it with `AddConnection2` (interactive
   polkit allowed), or runs `nmcli` for OpenVPN; Settings asks the portal

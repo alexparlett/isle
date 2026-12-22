@@ -129,6 +129,31 @@ impl Isle {
         }
     }
 
+    /// The VPN up, remembered as the last used however it was connected: from Settings,
+    /// on demand or Proton's own tool as much as from Control Centre or Spotlight.
+    pub fn vpn_remember_live(&mut self) {
+        let last = &self.services.vpn.memory.last;
+        let live = if self.proton_tunnel() == Tunnel::Up {
+            if matches!(last, Some(Last::Proton(_))) {
+                return;
+            }
+            // Its server comes with Proton's status, which runs this again.
+            let Some(server) = &self.services.vpn.services.state.proton.server else {
+                return;
+            };
+            Last::Proton(Place::Server(server.name.clone()))
+        } else {
+            let Some(vpn) = self.own_vpns().find(|v| v.link == Link::Connected) else {
+                return;
+            };
+            if matches!(last, Some(Last::Connection(name)) if *name == vpn.name) {
+                return;
+            }
+            Last::Connection(vpn.name.clone())
+        };
+        self.remember_vpn(live);
+    }
+
     /// Proton's tunnel: the live one where a dropped one is still kept beside it.
     fn proton_vpn(&self) -> Option<&Vpn> {
         let rank = |v: &&Vpn| match v.link {
@@ -572,6 +597,7 @@ impl State {
             Account::SignedIn(_) => self.isle.services.vpn.lapse_noted = false,
             _ => {}
         }
+        self.isle.vpn_remember_live();
         self.isle.services_changed();
     }
 

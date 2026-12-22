@@ -86,7 +86,8 @@ Proton's passes through Isle.
    Countries…" as a sub-page of countries with their cities; then
    NetworkManager's connections under their heading. The module's switch
    reconnects the last used, a Proton place or a NetworkManager
-   connection, or disconnects.
+   connection, or disconnects. The last used is the VPN last up, however
+   it was connected: here, in Settings, by on demand or by Proton's tool.
 8. **The island's VPN glyph** and its detail name the service and place
    ("VPN: Proton, Zürich"); Settings › Network's VPN row says the same.
 9. **Settings › VPN:** Proton VPN's card (the account, Sign In or Sign

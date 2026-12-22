@@ -154,6 +154,11 @@ impl ProtonVpn {
             .find_map(|l| l.strip_prefix(&format!("{key}|")).map(str::to_owned))
     }
 
+    /// Connected by the tool itself, outside Isle: `status` names `server` in `location`.
+    pub fn connected(&self, server: &str, location: &str) {
+        std::fs::write(self.dir.join("connected"), format!("{server}|{location}\n")).unwrap();
+    }
+
     /// Each call's arguments, in order.
     pub fn calls(&self) -> Vec<String> {
         std::fs::read_to_string(self.dir.join("calls"))

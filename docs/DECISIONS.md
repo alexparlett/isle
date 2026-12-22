@@ -2649,8 +2649,13 @@ whose device is `proton0`, and its connecting, up and dropped show from
 NetworkManager's signals on the next frame; the CLI only names the server,
 its place and load. Proton's `pvpn-killswitch` dummy connections are never
 listed as VPNs nor removed; one active with no tunnel up is "Kill switch
-on", with Reconnect. Rejected: `protonvpn status` as the state, which
-takes seconds and refreshes the server list.
+on", with Reconnect. The last used is likewise the VPN NetworkManager last
+had up, however it was connected: from Settings, on demand or Proton's own
+tool as much as from Control Centre or Spotlight; one Proton's tool
+connected is remembered by its server. Rejected: `protonvpn status` as the
+state, which takes seconds and refreshes the server list; remembering only
+what Control Centre and Spotlight connect, which left a VPN switched on in
+Settings out of the module's switch and Spotlight's "Connect VPN".
 
 **B216 · Proton's sign-in is its own, in the user's terminal.** Built in
 P20k. Sign In… opens the user's terminal on `protonvpn signin`, and the

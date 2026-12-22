@@ -1010,6 +1010,28 @@ impl NetworkManager {
         self.changed().await
     }
 
+    /// The saved VPN named `name` activated or deactivated outside Isle, as Settings does.
+    pub async fn set_vpn(&self, name: &str, up: bool) -> zbus::Result<()> {
+        let i = {
+            let mut m = self.model.lock().unwrap();
+            let i = m
+                .saved
+                .iter()
+                .position(|s| matches!(s, Saved::Vpn(n) if n == name))
+                .expect("no such VPN");
+            m.active.retain(|a| *a != i);
+            if up {
+                m.active.push(i);
+            }
+            i
+        };
+        if up {
+            let server = self.conn.object_server();
+            let _ = server.at(active_path(i), Active(self.model.clone(), i)).await;
+        }
+        self.changed().await
+    }
+
     /// Active connection `i` reports `state`: 1 activating, 2 activated.
     pub async fn set_activation(&self, i: usize, state: u32) -> zbus::Result<()> {
         self.model.lock().unwrap().activation.insert(i, state);

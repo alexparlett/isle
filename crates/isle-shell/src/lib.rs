@@ -304,8 +304,13 @@ impl Shell {
     pub fn tree(&mut self, name: &str) -> Option<String> {
         let instance = self.instances.iter_mut().find(|i| i.def.name() == name)?;
         let embedded = instance.embedded.as_mut()?;
-        let snapshot = match boundary::guard(instance.def.name(), || embedded.accessibility_snapshot())
-        {
+        let adapter = &mut instance.adapter;
+        let snapshot = match boundary::guard(instance.def.name(), || {
+            let snapshot = embedded.accessibility_snapshot();
+            // Taking a snapshot restarts the tree's diff, so an active adapter takes it whole too.
+            send_tree(adapter, Some(snapshot.clone()));
+            snapshot
+        }) {
             Ok(snapshot) => snapshot,
             Err(message) => {
                 instance.crash(&message);
@@ -313,11 +318,6 @@ impl Shell {
                 return None;
             }
         };
-        // Taking a snapshot restarts the tree's diff, so an active adapter takes it whole too.
-        if let Some(adapter) = instance.adapter.as_mut() {
-            let whole = snapshot.clone();
-            adapter.update_if_active(|| whole);
-        }
         Some(a11y::to_json(&snapshot))
     }
 
@@ -385,8 +385,10 @@ impl Shell {
             let opening = std::mem::take(&mut instance.opening);
             let held = std::mem::take(&mut instance.held_keys);
             let glass_before = instance.glass.shapes.borrow().clone();
+            let adapter = &mut instance.adapter;
             let ran = boundary::guard(instance.def.name(), || {
                 let mut update = embedded.update(fonts);
+                send_tree(adapter, update.accessibility.take());
                 if opening {
                     // The content is mounted now; the keys typed while it opened reach it in
                     // order.
@@ -396,20 +398,17 @@ impl Shell {
                     let more = embedded.update(fonts);
                     update.redraw |= more.redraw;
                     update.cursor = more.cursor.or(update.cursor);
+                    send_tree(adapter, more.accessibility);
                 }
                 update
             });
-            let mut update = match ran {
+            let update = match ran {
                 Ok(update) => update,
                 Err(message) => {
                     instance.crash(&message);
                     continue;
                 }
             };
-            if let (Some(tree), Some(adapter)) = (update.accessibility.take(), instance.adapter.as_mut())
-            {
-                adapter.update_if_active(|| tree);
-            }
             // A shape measured after the last frame's glass pass needs a frame to be blurred.
             let glass_moved = *instance.glass.shapes.borrow() != glass_before;
             if (update.redraw || glass_moved)
@@ -740,16 +739,18 @@ impl Shell {
         if let Some(instance) = self.instances.iter_mut().find(|i| i.id == focus.id)
             && let Some(embedded) = instance.embedded.as_mut()
         {
-            if let Err(message) =
-                boundary::guard(instance.def.name(), || embedded.set_focused(focused))
-            {
+            let adapter = &mut instance.adapter;
+            if let Err(message) = boundary::guard(instance.def.name(), || {
+                embedded.set_focused(focused);
+                if let Some(adapter) = adapter.as_mut() {
+                    adapter.update_window_focus_state(focused);
+                }
+            }) {
                 instance.crash(&message);
-            }
-            if let Some(adapter) = instance.adapter.as_mut() {
-                adapter.update_window_focus_state(focused);
             }
             std::task::Wake::wake_by_ref(&instance.wakeup);
         }
+        self.recover();
     }
 
     pub fn set_modifiers(&mut self, state: &ModifiersState) {
@@ -1979,6 +1980,14 @@ impl Drop for Shell {
         if let Some(gpu) = self.gpu.as_mut() {
             gpu.abandon();
         }
+    }
+}
+
+/// Hands a tree change to the surface's adapter. Each change is a diff on the last, so none may
+/// be skipped. Runs inside the surface's boundary: AccessKit panics on a tree it cannot apply.
+fn send_tree(adapter: &mut Option<accesskit_unix::Adapter>, tree: Option<accesskit::TreeUpdate>) {
+    if let (Some(adapter), Some(tree)) = (adapter.as_mut(), tree) {
+        adapter.update_if_active(|| tree);
     }
 }
 

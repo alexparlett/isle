@@ -1256,6 +1256,13 @@
 - 2026-12-19: 20k.8: P20k closed. B214–B219, ARCHITECTURE's How a VPN
   connects, the sheet's outcome and the host run's checklist, which is the
   user's. Next: the host run, the user's (`p20k-vpn.md` Outcome).
+- 2026-12-22: outside P20c, typing into Spotlight as it opened crashed the
+  compositor in AccessKit while a screen reader bus was up: the shell sent
+  the adapter only the first of the two tree diffs a surface makes as it
+  replays the keys typed while it opened, and sent them outside the
+  surface's panic boundary. Both diffs now reach the adapter, every
+  adapter call is inside the boundary, and the repro no longer crashes in
+  the VM.
 - 2026-12-22: P20k after review, before its merge: the last used VPN is
   the one last up however it was connected, and VPN services are
   providers (B220), so nothing outside Proton's file names Proton. Next:

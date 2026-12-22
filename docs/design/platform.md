@@ -433,8 +433,9 @@ its state on the island, its options in Settings › VPN (`p20k-vpn.md`).
    `wireguard` connections: a service has an account state, a tunnel,
    places (countries, and cities within them), options, connect and
    disconnect. Its state is published with the rest of the network's.
-   Proton VPN is the first; other services are code added when one is
-   used.
+   Each service is a provider listed once; every page, action and setting
+   draws the services from that list, so adding one touches no page
+   (B220). Proton VPN is the first.
 2. Proton VPN is driven through its command-line tool `protonvpn` on the
    worker; Isle runs no Python of Proton's and draws no sign-in of its own.
    No credential of Proton's passes through Isle: Sign In opens the user's

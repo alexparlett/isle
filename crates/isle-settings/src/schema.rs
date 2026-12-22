@@ -1021,9 +1021,9 @@ pub struct Vpn {
     /// trusted one, or a wire, disconnects it.
     #[setting(default = false)]
     pub on_demand: bool,
-    /// `proton:fastest`, `proton:<country code>`, or `connection:<name>` for one of
-    /// NetworkManager's.
-    #[setting(default = "proton:fastest".to_owned())]
+    /// `<service>:fastest` or `<service>:<country code>` for a VPN service's, as `proton:fastest`;
+    /// `connection:<name>` for one of NetworkManager's; empty for the first signed-in service's
+    /// fastest server.
     pub on_demand_vpn: String,
     /// Wi-Fi networks, by name, that on demand leaves alone.
     pub trusted_networks: Vec<String>,

@@ -11,9 +11,15 @@ use isle_fakes::{
 };
 use isle_network::{
     Link,
-    services::{Account, Place, Services, proton},
+    services::{Account, Place, Service, Services, proton},
 };
 use tokio::sync::watch::Receiver;
+
+static UNREAD: std::sync::LazyLock<Service> = std::sync::LazyLock::new(Default::default);
+
+fn proton(s: &Services) -> &Service {
+    s.get("proton").unwrap_or(&UNREAD)
+}
 
 fn private_bus() -> (String, i32) {
     let out = Command::new("dbus-daemon")
@@ -78,25 +84,25 @@ async fn proton_is_read_connected_and_dropped_through_network_manager() {
     tokio::spawn(isle_network::services::watch(svc_pub));
 
     let s = until(&mut svc, "the account and places", |s| {
-        !s.proton.countries.is_empty()
+        !proton(&s).countries.is_empty()
     })
     .await;
     assert_eq!(
-        s.proton.account,
+        proton(&s).account,
         Account::SignedIn("alex@proton.example".into())
     );
-    let codes: Vec<&str> = s.proton.countries.iter().map(|c| c.code.as_str()).collect();
+    let codes: Vec<&str> = proton(&s).countries.iter().map(|c| c.code.as_str()).collect();
     assert_eq!(codes, ["CH", "NL"]);
-    assert_eq!(s.proton.settings.len(), 8);
-    assert_eq!(s.proton.server, None);
+    assert_eq!(proton(&s).settings.len(), 8);
+    assert_eq!(proton(&s).server, None);
 
-    isle_network::services::want_cities("CH");
+    isle_network::services::want_cities("proton", "CH");
     let s = until(&mut svc, "Switzerland's cities", |s| {
-        s.proton.countries[0].cities.is_some()
+        proton(&s).countries[0].cities.is_some()
     })
     .await;
     assert_eq!(
-        s.proton.countries[0].cities.as_deref(),
+        proton(&s).countries[0].cities.as_deref(),
         Some(&["Geneva".to_owned(), "Zürich".to_owned()][..])
     );
 
@@ -119,8 +125,8 @@ async fn proton_is_read_connected_and_dropped_through_network_manager() {
             .iter()
             .any(|v| v.name == "office" && v.service.is_none())
     );
-    let s = until(&mut svc, "the server", |s| s.proton.server.is_some()).await;
-    let server = s.proton.server.unwrap();
+    let s = until(&mut svc, "the server", |s| proton(&s).server.is_some()).await;
+    let server = proton(&s).server.clone().unwrap();
     assert_eq!(server.name, "CH#12");
     assert_eq!(server.place(), "Zürich");
     assert_eq!(server.load, Some(23));
@@ -128,7 +134,7 @@ async fn proton_is_read_connected_and_dropped_through_network_manager() {
     proton::set("kill-switch", "standard").await.unwrap();
     assert_eq!(fake.setting("kill-switch").as_deref(), Some("standard"));
     until(&mut svc, "the kill switch's setting", |s| {
-        s.proton
+        proton(&s)
             .settings
             .iter()
             .any(|x| x.key == "kill-switch" && x.value == "standard")
@@ -137,7 +143,7 @@ async fn proton_is_read_connected_and_dropped_through_network_manager() {
 
     nm.drop_tunnel().await.unwrap();
     nm.kill_switch(true).await.unwrap();
-    let n = until(&mut net, "the kill switch holding", |n| n.kill_switch).await;
+    let n = until(&mut net, "the kill switch holding", |n| n.kill_switch.is_some()).await;
     let tunnel = n
         .vpns
         .iter()
@@ -150,12 +156,12 @@ async fn proton_is_read_connected_and_dropped_through_network_manager() {
             .all(|v| !v.name.starts_with("pvpn-killswitch")),
         "the kill switch is not a VPN"
     );
-    until(&mut svc, "no server", |s| s.proton.server.is_none()).await;
+    until(&mut svc, "no server", |s| proton(&s).server.is_none()).await;
 
     nm.kill_switch(false).await.unwrap();
     proton::disconnect().await.unwrap();
     until(&mut net, "the tunnel gone", |n| {
-        !n.kill_switch && n.vpns.iter().all(|v| v.service.is_none())
+        n.kill_switch.is_none() && n.vpns.iter().all(|v| v.service.is_none())
     })
     .await;
 
@@ -181,16 +187,16 @@ async fn proton_is_read_connected_and_dropped_through_network_manager() {
     fake.set(Session::Lapsed);
     isle_network::services::reread();
     until(&mut svc, "the lapse", |s| {
-        matches!(s.proton.account, Account::Lapsed(_))
+        matches!(proton(&s).account, Account::Lapsed(_))
     })
     .await;
 
     proton::sign_out().await.unwrap();
     let s = until(&mut svc, "signed out", |s| {
-        s.proton.account == Account::SignedOut
+        proton(&s).account == Account::SignedOut
     })
     .await;
-    assert!(s.proton.countries.is_empty() && s.proton.settings.is_empty());
+    assert!(proton(&s).countries.is_empty() && proton(&s).settings.is_empty());
 
     let calls = fake.calls();
     assert!(calls.contains(&"connect --city Zürich".to_owned()));

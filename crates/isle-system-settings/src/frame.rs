@@ -384,7 +384,7 @@ fn pane_list(theme: &isle_ui::isle_tokens::Theme, shown: &'static str, nav: Nav)
     let values = consume_context::<Desktop>().values.read().clone();
     let mut groups: Vec<Vec<Element>> = Vec::new();
     let mut last = None;
-    for pane in PANES {
+    for pane in PANES.iter() {
         if last != Some(pane.group) {
             groups.push(Vec::new());
             last = Some(pane.group);

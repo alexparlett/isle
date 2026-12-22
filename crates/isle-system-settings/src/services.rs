@@ -41,7 +41,7 @@ pub struct Permission {
 pub enum Follow {
     Apps,
     Network,
-    /// VPN services: Proton VPN's account, places and options.
+    /// VPN services: each one's account, places and options.
     Vpn,
     Bluetooth,
     Audio,
@@ -84,11 +84,12 @@ pub enum Act {
     Forget(String),
     /// A WireGuard or OpenVPN file made a connection; the outcome lands in `imported`.
     Import(std::path::PathBuf),
-    /// Proton VPN's sign-in, in the user's terminal.
-    ProtonSignIn,
-    ProtonSignOut,
-    /// One of Proton VPN's options, by the tool's names for it and its value.
-    ProtonSet {
+    /// A VPN service's sign-in, by its id, in the user's terminal.
+    VpnSignIn(String),
+    VpnSignOut(String),
+    /// One of a VPN service's options, by the tool's names for it and its value.
+    VpnSet {
+        service: String,
         key: String,
         value: String,
     },
@@ -1034,20 +1035,26 @@ async fn act_on(bus: Option<zbus::Connection>, act: Act) -> Result<(), String> {
             .await
             .map(drop)
             .map_err(|e| e.to_string()),
-        Act::ProtonSignIn => {
-            use isle_network::services::proton;
-            let command = proton::sign_in_command().ok_or("Proton VPN isn't installed")?;
+        Act::VpnSignIn(service) => {
+            let p = isle_network::services::provider(&service).ok_or("No such VPN service")?;
+            let command = p
+                .sign_in_command()
+                .ok_or_else(|| format!("{} isn't installed", p.name()))?;
             tokio::process::Command::new("xdg-terminal-exec")
                 .args(command)
                 .spawn()
                 .map_err(|e| err(&e))?;
-            isle_network::services::signing_in();
+            isle_network::services::signing_in(&service);
             Ok(())
         }
-        Act::ProtonSignOut => isle_network::services::proton::sign_out().await,
-        Act::ProtonSet { key, value } => {
-            isle_network::services::proton::set(&key, &value).await
-        }
+        Act::VpnSignOut(service) => match isle_network::services::provider(&service) {
+            Some(p) => p.sign_out().await,
+            None => Err("No such VPN service".into()),
+        },
+        Act::VpnSet { service, key, value } => match isle_network::services::provider(&service) {
+            Some(p) => p.set(&key, &value).await,
+            None => Err("No such VPN service".into()),
+        },
         Act::AutoJoin { saved, on } => isle_network::set_auto_join(&saved, on)
             .await
             .map_err(|e| err(&e)),

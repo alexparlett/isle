@@ -1,10 +1,12 @@
-//! VPN: Proton VPN's places beside NetworkManager's own connections in Control Centre, the
-//! island's glyph, the lapsed sign-in's notice and Spotlight's actions (`p20k-vpn.md`).
+//! VPN: each VPN service's places beside NetworkManager's own connections in Control Centre,
+//! the island's glyph, a lapsed sign-in's notice and Spotlight's actions (`p20k-vpn.md`).
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use isle_bus::Snapshot;
 use isle_network::{
     Link, Vpn,
-    services::{Account, Place, Services, proton},
+    services::{Account, PROVIDERS, Place, Provider, Service, Services, provider},
 };
 use isle_search::sources::actions::Action;
 use isle_shell::island::{
@@ -24,16 +26,17 @@ use crate::{
     state_writer::Saver,
 };
 
-/// How many of Proton's places the page lists as recent.
+/// How many of a service's places the page lists as recent.
 const RECENT: usize = 3;
-/// The countries sub-page.
-pub const COUNTRIES: &str = "vpn/countries";
+/// A service's countries sub-page is `vpn/{service}:countries`.
+const COUNTRIES: &str = ":countries";
 
 /// The VPN connected last, which the module's switch connects again.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Last {
-    Proton(Place),
+    /// A place of a VPN service, by the service's id.
+    Service { service: String, place: Place },
     /// A NetworkManager connection, by its name.
     Connection(String),
 }
@@ -42,8 +45,8 @@ pub enum Last {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Memory {
     pub last: Option<Last>,
-    /// Proton's places connected to, latest first; Fastest is not one.
-    pub recent: Vec<Place>,
+    /// Each service's places connected to, latest first; Fastest is not one.
+    pub recent: BTreeMap<String, Vec<Place>>,
 }
 
 impl Domain for Memory {
@@ -56,12 +59,12 @@ pub struct VpnState {
     pub services: Snapshot<Services>,
     pub memory: Memory,
     saver: Option<Saver<Memory>>,
-    /// A Proton place being connected, until its connect returns.
-    pub connecting: Option<Place>,
+    /// A service's place being connected, until its connect returns.
+    pub connecting: Option<(String, Place)>,
     /// The countries sub-page's search.
     pub search: String,
-    /// The lapse was said; not again until a sign-in succeeds.
-    lapse_noted: bool,
+    /// Services whose lapse was said; not again until a sign-in succeeds.
+    lapse_noted: BTreeSet<String>,
     pub demand: Demand,
 }
 
@@ -81,7 +84,7 @@ pub struct Demand {
     started: Option<Last>,
 }
 
-/// How Proton's tunnel stands.
+/// How a service's tunnel stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tunnel {
     Down,
@@ -103,6 +106,14 @@ fn shell_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 
+static UNREAD: Account = Account::Reading;
+
+/// The service a row of the page is, and the rest of its id: `proton:fastest`.
+fn row_service(row: &str) -> Option<(&'static dyn Provider, &str)> {
+    let (id, rest) = row.split_once(':')?;
+    Some((provider(id)?, rest))
+}
+
 impl Isle {
     pub fn load_vpn(&mut self, runtime: &tokio::runtime::Handle) {
         let dir = StateDir::new(StateDir::default_dir());
@@ -116,12 +127,13 @@ impl Isle {
 
     fn remember_vpn(&mut self, last: Last) {
         let memory = &mut self.services.vpn.memory;
-        if let Last::Proton(place) = &last
+        if let Last::Service { service, place } = &last
             && *place != Place::Fastest
         {
-            memory.recent.retain(|p| p != place);
-            memory.recent.insert(0, place.clone());
-            memory.recent.truncate(RECENT);
+            let recent = memory.recent.entry(service.clone()).or_default();
+            recent.retain(|p| p != place);
+            recent.insert(0, place.clone());
+            recent.truncate(RECENT);
         }
         memory.last = Some(last);
         if let Some(saver) = &self.services.vpn.saver {
@@ -130,18 +142,22 @@ impl Isle {
     }
 
     /// The VPN up, remembered as the last used however it was connected: from Settings,
-    /// on demand or Proton's own tool as much as from Control Centre or Spotlight.
+    /// on demand or a service's own tool as much as from Control Centre or Spotlight.
     pub fn vpn_remember_live(&mut self) {
         let last = &self.services.vpn.memory.last;
-        let live = if self.proton_tunnel() == Tunnel::Up {
-            if matches!(last, Some(Last::Proton(_))) {
+        let up = PROVIDERS.iter().find(|p| self.tunnel(p.id()) == Tunnel::Up);
+        let live = if let Some(p) = up {
+            if matches!(last, Some(Last::Service { service, .. }) if service == p.id()) {
                 return;
             }
-            // Its server comes with Proton's status, which runs this again.
-            let Some(server) = &self.services.vpn.services.state.proton.server else {
+            // Its server comes with the service's status, which runs this again.
+            let Some(server) = self.service(p.id()).and_then(|s| s.server.as_ref()) else {
                 return;
             };
-            Last::Proton(Place::Server(server.name.clone()))
+            Last::Service {
+                service: p.id().to_owned(),
+                place: Place::Server(server.name.clone()),
+            }
         } else {
             let Some(vpn) = self.own_vpns().find(|v| v.link == Link::Connected) else {
                 return;
@@ -154,8 +170,16 @@ impl Isle {
         self.remember_vpn(live);
     }
 
-    /// Proton's tunnel: the live one where a dropped one is still kept beside it.
-    fn proton_vpn(&self) -> Option<&Vpn> {
+    fn service(&self, id: &str) -> Option<&Service> {
+        self.services.vpn.services.state.get(id)
+    }
+
+    fn account(&self, id: &str) -> &Account {
+        self.service(id).map_or(&UNREAD, |s| &s.account)
+    }
+
+    /// A service's tunnel: the live one where a dropped one is still kept beside it.
+    fn service_vpn(&self, id: &str) -> Option<&Vpn> {
         let rank = |v: &&Vpn| match v.link {
             Link::Connected => 0,
             Link::Connecting => 1,
@@ -166,11 +190,11 @@ impl Isle {
             .state
             .vpns
             .iter()
-            .filter(|v| v.service.as_deref() == Some("proton"))
+            .filter(|v| v.service.as_deref() == Some(id))
             .min_by_key(rank)
     }
 
-    /// NetworkManager's own VPN connections, Proton's tunnel not among them.
+    /// NetworkManager's own VPN connections, no service's tunnel among them.
     fn own_vpns(&self) -> impl Iterator<Item = &Vpn> {
         self.services
             .network
@@ -180,37 +204,52 @@ impl Isle {
             .filter(|v| v.service.is_none())
     }
 
-    fn proton_tunnel(&self) -> Tunnel {
-        let link = self.proton_vpn().map(|v| v.link);
+    fn tunnel(&self, id: &str) -> Tunnel {
+        let link = self.service_vpn(id).map(|v| v.link);
+        let connecting = self
+            .services
+            .vpn
+            .connecting
+            .as_ref()
+            .is_some_and(|(s, _)| s == id);
         match link {
             Some(Link::Connected) => Tunnel::Up,
             Some(Link::Connecting) => Tunnel::Connecting,
-            _ if self.services.vpn.connecting.is_some() => Tunnel::Connecting,
-            _ if self.services.network.state.kill_switch => Tunnel::Blocked,
+            _ if connecting => Tunnel::Connecting,
+            _ if self.services.network.state.kill_switch.as_deref() == Some(id) => Tunnel::Blocked,
             _ => Tunnel::Down,
         }
     }
 
-    /// The Proton place connected to, as the module remembers it.
-    fn proton_at(&self) -> Option<&Place> {
-        match (&self.services.vpn.memory.last, self.proton_tunnel()) {
-            (Some(Last::Proton(place)), Tunnel::Up) => Some(place),
+    /// The service whose tunnel is up, connecting or holding its kill switch.
+    fn live_service(&self) -> Option<&'static dyn Provider> {
+        PROVIDERS
+            .iter()
+            .copied()
+            .find(|p| self.tunnel(p.id()) != Tunnel::Down)
+    }
+
+    /// The place a service is connected to, as the module remembers it.
+    fn service_at(&self, id: &str) -> Option<&Place> {
+        match &self.services.vpn.memory.last {
+            Some(Last::Service { service, place })
+                if service == id && self.tunnel(id) == Tunnel::Up =>
+            {
+                Some(place)
+            }
             _ => None,
         }
     }
 
-    fn proton_account(&self) -> &Account {
-        &self.services.vpn.services.state.proton.account
-    }
-
     /// Where the service and place are: "Proton, Zürich", or a connection's name.
     fn vpn_where(&self) -> Option<String> {
-        if self.proton_tunnel() == Tunnel::Up {
-            let server = &self.services.vpn.services.state.proton.server;
-            return Some(match server {
-                Some(s) => format!("Proton, {}", s.place()),
-                None => "Proton".into(),
-            });
+        for p in PROVIDERS {
+            if self.tunnel(p.id()) == Tunnel::Up {
+                return Some(match self.service(p.id()).and_then(|s| s.server.as_ref()) {
+                    Some(s) => format!("{}, {}", p.short(), s.place()),
+                    None => p.short().into(),
+                });
+            }
         }
         self.own_vpns()
             .find(|v| v.link == Link::Connected)
@@ -218,11 +257,19 @@ impl Isle {
     }
 
     fn vpn_connecting(&self) -> bool {
-        self.proton_tunnel() == Tunnel::Connecting
+        PROVIDERS
+            .iter()
+            .any(|p| self.tunnel(p.id()) == Tunnel::Connecting)
             || self.own_vpns().any(|v| v.link == Link::Connecting)
     }
 
-    /// The VPN glyph: a VPN connected or connecting, or the kill switch holding.
+    fn vpn_blocked(&self) -> bool {
+        PROVIDERS
+            .iter()
+            .any(|p| self.tunnel(p.id()) == Tunnel::Blocked)
+    }
+
+    /// The VPN glyph: a VPN connected or connecting, or a kill switch holding.
     pub fn vpn_glyph(&self) -> Option<Glyph> {
         if !self.services.network.available {
             return None;
@@ -231,7 +278,7 @@ impl Isle {
             format!("VPN: {at}")
         } else if self.vpn_connecting() {
             "VPN: connecting".into()
-        } else if self.proton_tunnel() == Tunnel::Blocked {
+        } else if self.vpn_blocked() {
             "VPN: the kill switch is blocking the internet".into()
         } else {
             return None;
@@ -244,14 +291,25 @@ impl Isle {
         })
     }
 
-    /// The module shows while there is a connection, or Proton's tool to sign in to.
-    fn vpn_shown(&self) -> bool {
-        self.own_vpns().next().is_some()
-            || self.proton_vpn().is_some()
+    /// Whether a service has a head row: its tunnel is kept, or its tool is there to sign in
+    /// to.
+    fn service_shown(&self, id: &str) -> bool {
+        self.service_vpn(id).is_some()
             || matches!(
-                self.proton_account(),
+                self.account(id),
                 Account::SignedIn(_) | Account::Lapsed(_) | Account::SignedOut
             )
+    }
+
+    /// The module shows while there is a connection, or a service's tool to sign in to.
+    fn vpn_shown(&self) -> bool {
+        self.own_vpns().next().is_some() || PROVIDERS.iter().any(|p| self.service_shown(p.id()))
+    }
+
+    /// The service whose countries the panel shows.
+    fn countries_page(&self) -> Option<&'static dyn Provider> {
+        let page = self.island.panel.as_ref()?.page.as_deref()?;
+        provider(page.strip_prefix("vpn/")?.strip_suffix(COUNTRIES)?)
     }
 
     pub fn vpn_module(&self, size: TileSize) -> Option<Module> {
@@ -259,25 +317,23 @@ impl Isle {
             return None;
         }
         let net = &self.services.network;
-        let tunnel = self.proton_tunnel();
         let connecting = self.vpn_connecting();
+        let blocked = self.vpn_blocked();
         let state = if !net.available {
             "Not available".to_owned()
         } else if let Some(at) = self.vpn_where() {
             at.replacen(", ", " · ", 1)
         } else if connecting {
             "Connecting…".into()
-        } else if tunnel == Tunnel::Blocked {
+        } else if blocked {
             "Kill switch on".into()
         } else {
             "Not connected".into()
         };
-        let on = self.vpn_where().is_some() || connecting || tunnel == Tunnel::Blocked;
-        let page = self.island.panel.as_ref().and_then(|p| p.page.as_deref());
-        let (rows, title) = if page == Some(COUNTRIES) {
-            (self.countries_rows(), Some("All Countries".to_owned()))
-        } else {
-            (self.vpn_rows(), None)
+        let on = self.vpn_where().is_some() || connecting || blocked;
+        let (rows, title) = match self.countries_page() {
+            Some(p) => (self.countries_rows(p), Some("All Countries".to_owned())),
+            None => (self.vpn_rows(), None),
         };
         Some(Module {
             id: "vpn".into(),
@@ -294,32 +350,31 @@ impl Isle {
         })
     }
 
-    /// Proton's head row: its state, and Sign In… or Reconnect where one is wanted.
-    fn proton_head(&self) -> Option<PageRow> {
-        let account = self.proton_account();
-        let tunnel = self.proton_tunnel();
-        let (detail, button) = match account {
+    /// A service's head row: its state, and Sign In… or Reconnect where one is wanted.
+    fn service_head(&self, p: &dyn Provider) -> Option<PageRow> {
+        let id = p.id();
+        let (detail, button) = match self.account(id) {
             Account::Absent => return None,
-            Account::Reading if self.proton_vpn().is_none() => (None, None),
+            Account::Reading if self.service_vpn(id).is_none() => (None, None),
             Account::SignedOut => (Some("Sign in to connect.".to_owned()), Some("Sign In…")),
             Account::Lapsed(_) => (
                 Some("Your sign-in has lapsed.".to_owned()),
                 Some("Sign In…"),
             ),
-            _ => match tunnel {
+            _ => match self.tunnel(id) {
                 Tunnel::Blocked => (
                     Some("Dropped. The internet is blocked.".into()),
                     Some("Reconnect"),
                 ),
                 Tunnel::Connecting => (
                     Some(match &self.services.vpn.connecting {
-                        Some(place) => format!("Connecting to {}…", place.label()),
-                        None => "Connecting…".into(),
+                        Some((s, place)) if s == id => format!("Connecting to {}…", place.label()),
+                        _ => "Connecting…".into(),
                     }),
                     None,
                 ),
                 Tunnel::Up => (
-                    Some(match &self.services.vpn.services.state.proton.server {
+                    Some(match self.service(id).and_then(|s| s.server.as_ref()) {
                         Some(s) => match s.load {
                             Some(load) => {
                                 format!("Connected to {}, {} · {load}% load", s.name, s.place())
@@ -332,7 +387,7 @@ impl Isle {
                 ),
                 Tunnel::Down => (
                     Some(match &self.services.vpn.memory.last {
-                        Some(Last::Proton(place)) => {
+                        Some(Last::Service { service, place }) if service == id => {
                             format!("Not connected · last used {}", short(place))
                         }
                         _ => "Not connected".into(),
@@ -342,8 +397,8 @@ impl Isle {
             },
         };
         Some(PageRow::Choice(Choice {
-            id: "proton".into(),
-            label: "Proton VPN".into(),
+            id: id.into(),
+            label: p.name().into(),
             lead: Lead::Glyph("shield".into()),
             detail,
             button: button.map(str::to_owned),
@@ -353,13 +408,23 @@ impl Isle {
         }))
     }
 
-    fn place_row(&self, id: String, place: &Place, lead: Lead, label: String) -> PageRow {
+    /// A place of a service's, its row id `{service}:{row}`.
+    fn place_row(
+        &self,
+        service: &str,
+        row: String,
+        place: &Place,
+        lead: Lead,
+        label: String,
+    ) -> PageRow {
+        let busy =
+            matches!(&self.services.vpn.connecting, Some((s, p)) if s == service && p == place);
         PageRow::Choice(Choice {
-            id,
+            id: format!("{service}:{row}"),
             label,
             lead,
-            checked: self.proton_at() == Some(place),
-            busy: self.services.vpn.connecting.as_ref() == Some(place),
+            checked: self.service_at(service) == Some(place),
+            busy,
             enabled: self.services.network.available,
             ..Default::default()
         })
@@ -367,26 +432,37 @@ impl Isle {
 
     fn vpn_rows(&self) -> Vec<PageRow> {
         let mut rows = Vec::new();
-        rows.extend(self.proton_head());
-        if self.proton_account().signed_in() {
+        for p in PROVIDERS {
+            let id = p.id();
+            rows.extend(self.service_head(*p));
+            if !self.account(id).signed_in() {
+                continue;
+            }
             rows.push(self.place_row(
+                id,
                 "fastest".into(),
                 &Place::Fastest,
                 Lead::Glyph("lightning".into()),
                 "Fastest".into(),
             ));
-            let recent = &self.services.vpn.memory.recent;
-            if !recent.is_empty() {
+            let recent = self.services.vpn.memory.recent.get(id);
+            if let Some(recent) = recent.filter(|r| !r.is_empty()) {
                 rows.push(PageRow::Heading("Recent".into()));
                 for (i, place) in recent.iter().enumerate() {
                     let lead = place
                         .code()
                         .map_or(Lead::None, |c| Lead::Code(c.to_owned()));
-                    rows.push(self.place_row(format!("recent:{i}"), place, lead, place.label()));
+                    rows.push(self.place_row(
+                        id,
+                        format!("recent:{i}"),
+                        place,
+                        lead,
+                        place.label(),
+                    ));
                 }
             }
             rows.push(PageRow::Choice(Choice {
-                id: "countries".into(),
+                id: format!("{id}{COUNTRIES}"),
                 label: "All Countries".into(),
                 lead: Lead::Glyph("globe".into()),
                 sub_page: true,
@@ -416,8 +492,10 @@ impl Isle {
         rows
     }
 
-    /// Every country, each folding its fastest server and its cities, narrowed by the search.
-    fn countries_rows(&self) -> Vec<PageRow> {
+    /// A service's every country, each folding its fastest server and its cities, narrowed
+    /// by the search.
+    fn countries_rows(&self, p: &dyn Provider) -> Vec<PageRow> {
+        let id = p.id();
         let search = &self.services.vpn.search;
         let mut rows = vec![PageRow::Search {
             id: "search".into(),
@@ -425,7 +503,7 @@ impl Isle {
             placeholder: "Search countries and cities".into(),
         }];
         let query = search.trim().to_lowercase();
-        let countries = &self.services.vpn.services.state.proton.countries;
+        let countries = self.service(id).map_or(&[][..], |s| &s.countries);
         let mut any = false;
         for country in countries {
             let named = query.is_empty()
@@ -446,10 +524,11 @@ impl Isle {
                 || self
                     .services
                     .expanded
-                    .contains(&format!("vpn/country:{code}"));
+                    .contains(&format!("vpn/{id}:country:{code}"));
             let mut inner = Vec::new();
             if named {
                 inner.push(self.place_row(
+                    id,
                     format!("in:{code}"),
                     &Place::Country {
                         code: code.clone(),
@@ -463,6 +542,7 @@ impl Isle {
                 None => inner.push(PageRow::Status("Reading cities…".into())),
                 Some(_) => inner.extend(cities.iter().map(|city| {
                     self.place_row(
+                        id,
                         format!("city:{code}:{city}"),
                         &Place::City {
                             name: (*city).clone(),
@@ -475,7 +555,7 @@ impl Isle {
                 })),
             }
             rows.push(PageRow::Group {
-                id: format!("country:{code}"),
+                id: format!("{id}:country:{code}"),
                 label: country.name.clone(),
                 lead: Lead::Code(code.clone()),
                 note: country.cities.as_ref().map(|c| match c.len() {
@@ -505,97 +585,169 @@ impl Isle {
             id,
             title,
             glyph: "isle-vpn",
-            also: also.iter().map(|s| (*s).to_owned()).collect(),
+            also: also
+                .iter()
+                .filter(|s| !s.is_empty())
+                .map(|s| (*s).to_owned())
+                .collect(),
             chord: None,
             detail,
         };
         let mut out = Vec::new();
-        let tunnel = self.proton_tunnel();
+        let live = self.live_service();
+        let disconnect = |detail: Option<String>, service: &str| {
+            action(
+                "vpn:disconnect".into(),
+                "Disconnect VPN".into(),
+                detail,
+                &["vpn", service],
+            )
+        };
         if let Some(at) = self.vpn_where() {
-            let detail = match (tunnel, &self.services.vpn.services.state.proton.server) {
-                (Tunnel::Up, Some(s)) => format!("Proton VPN · {}, {}", s.name, s.place()),
-                (Tunnel::Up, None) => "Proton VPN".into(),
-                _ => at,
+            let detail = match live.filter(|p| self.tunnel(p.id()) == Tunnel::Up) {
+                Some(p) => match self.service(p.id()).and_then(|s| s.server.as_ref()) {
+                    Some(s) => format!("{} · {}, {}", p.name(), s.name, s.place()),
+                    None => p.name().into(),
+                },
+                None => at,
             };
-            out.push(action(
-                "vpn:disconnect".into(),
-                "Disconnect VPN".into(),
-                Some(detail),
-                &["vpn", "proton"],
-            ));
-        } else if tunnel == Tunnel::Blocked || self.vpn_connecting() {
-            out.push(action(
-                "vpn:disconnect".into(),
-                "Disconnect VPN".into(),
-                Some("Proton VPN".into()),
-                &["vpn", "proton"],
-            ));
-        } else if let Some(detail) = self.vpn_last_label() {
+            out.push(disconnect(Some(detail), live.map_or("", |p| p.id())));
+        } else if let Some(p) = live {
+            out.push(disconnect(Some(p.name().into()), p.id()));
+        } else if self.vpn_connecting() {
+            out.push(disconnect(None, ""));
+        } else if let Some((detail, service)) = self.vpn_last_label() {
             out.push(action(
                 "vpn:connect".into(),
                 "Connect VPN".into(),
                 Some(detail),
-                &["vpn", "proton"],
+                &["vpn", &service],
             ));
         }
-        if self.proton_account().signed_in() {
-            for c in &self.services.vpn.services.state.proton.countries {
+        for p in PROVIDERS {
+            let Some(service) = self.service(p.id()).filter(|s| s.account.signed_in()) else {
+                continue;
+            };
+            for c in &service.countries {
                 out.push(action(
-                    format!("vpn:country:{}", c.code),
+                    format!("vpn:country:{}:{}", p.id(), c.code),
                     format!("Connect VPN to {}", c.name),
-                    Some("Proton VPN · fastest server there".into()),
-                    &["vpn", "proton", &c.code],
+                    Some(format!("{} · fastest server there", p.name())),
+                    &["vpn", p.id(), &c.code],
                 ));
             }
         }
         out
     }
 
-    /// What the switch would connect, as a line names it.
-    fn vpn_last_label(&self) -> Option<String> {
+    /// What the switch would connect as a line names it, and its service's id, if a service's.
+    fn vpn_last_label(&self) -> Option<(String, String)> {
         match self.vpn_reconnect()? {
-            Last::Proton(place) => Some(format!("Proton VPN · {}", place.label())),
-            Last::Connection(name) => Some(name),
+            Last::Service { service, place } => {
+                let name = provider(&service).map_or(service.clone(), |p| p.name().to_owned());
+                Some((format!("{name} · {}", place.label()), service))
+            }
+            Last::Connection(name) => Some((name, String::new())),
         }
     }
 
-    /// What the switch connects: the last used while it can be, else Proton's Fastest, else
-    /// the first connection.
+    /// What the switch connects: the last used while it can be, else the first signed-in
+    /// service's Fastest, else the first connection.
     fn vpn_reconnect(&self) -> Option<Last> {
-        let signed_in = self.proton_account().signed_in();
         match &self.services.vpn.memory.last {
-            Some(Last::Proton(place)) if signed_in => return Some(Last::Proton(place.clone())),
+            Some(Last::Service { service, place }) if self.account(service).signed_in() => {
+                return Some(Last::Service {
+                    service: service.clone(),
+                    place: place.clone(),
+                });
+            }
             Some(Last::Connection(name)) if self.own_vpns().any(|v| &v.name == name) => {
                 return Some(Last::Connection(name.clone()));
             }
             _ => {}
         }
-        if signed_in {
-            return Some(Last::Proton(Place::Fastest));
+        if let Some(p) = PROVIDERS.iter().find(|p| self.account(p.id()).signed_in()) {
+            return Some(Last::Service {
+                service: p.id().to_owned(),
+                place: Place::Fastest,
+            });
         }
         self.own_vpns()
             .next()
             .map(|v| Last::Connection(v.name.clone()))
+    }
+
+    /// What on demand connects, from its setting: `{service}:fastest`, `{service}:{country
+    /// code}`, `connection:{name}`, or empty for the first signed-in service's Fastest.
+    fn on_demand_vpn(&self, chosen: &str) -> Option<Last> {
+        if let Some(name) = chosen.strip_prefix("connection:") {
+            return self
+                .own_vpns()
+                .find(|v| v.name == name)
+                .map(|v| Last::Connection(v.name.clone()));
+        }
+        let (p, code) = match row_service(chosen) {
+            Some(found) => found,
+            None => (
+                *PROVIDERS
+                    .iter()
+                    .find(|p| self.account(p.id()).signed_in())?,
+                "fastest",
+            ),
+        };
+        if !self.account(p.id()).signed_in() {
+            return None;
+        }
+        let place = if code == "fastest" {
+            Place::Fastest
+        } else {
+            let code = code.to_uppercase();
+            let name = self
+                .service(p.id())
+                .and_then(|s| s.countries.iter().find(|c| c.code == code))
+                .map_or_else(|| code.clone(), |c| c.name.clone());
+            Place::Country { code, name }
+        };
+        Some(Last::Service {
+            service: p.id().to_owned(),
+            place,
+        })
     }
 }
 
 impl State {
     pub fn vpn_services_changed(&mut self, snapshot: Snapshot<Services>) {
         self.isle.services.vpn.services = snapshot;
-        match self.isle.proton_account().clone() {
-            Account::Lapsed(_) if !self.isle.services.vpn.lapse_noted => {
-                self.isle.services.vpn.lapse_noted = true;
-                self.post_desktop(
-                    "",
-                    "Proton VPN",
-                    "Proton VPN needs you to sign in".into(),
-                    "Your sign-in has lapsed. Sign in to connect to Proton's servers.".into(),
-                    vec![("default", "Sign In…"), ("sign-in", "Sign In…")],
-                    Note::VpnSignIn,
-                );
+        for service in self.isle.services.vpn.services.state.all.clone() {
+            let Some(p) = service.provider() else {
+                continue;
+            };
+            match service.account {
+                Account::Lapsed(_)
+                    if self
+                        .isle
+                        .services
+                        .vpn
+                        .lapse_noted
+                        .insert(service.id.clone()) =>
+                {
+                    self.post_desktop(
+                        "",
+                        p.name(),
+                        format!("{} needs you to sign in", p.name()),
+                        format!(
+                            "Your sign-in has lapsed. Sign in to connect to {}'s servers.",
+                            p.short()
+                        ),
+                        vec![("default", "Sign In…"), ("sign-in", "Sign In…")],
+                        Note::VpnSignIn(service.id.clone()),
+                    );
+                }
+                Account::SignedIn(_) => {
+                    self.isle.services.vpn.lapse_noted.remove(&service.id);
+                }
+                _ => {}
             }
-            Account::SignedIn(_) => self.isle.services.vpn.lapse_noted = false,
-            _ => {}
         }
         self.isle.vpn_remember_live();
         self.isle.services_changed();
@@ -605,33 +757,33 @@ impl State {
         match action {
             PanelAction::Toggle(_) => self.vpn_toggle(),
             PanelAction::Expand { row, .. } => {
-                let Some(code) = row.strip_prefix("country:") else {
+                let Some((p, code)) = row_service(&row)
+                    .and_then(|(p, rest)| Some((p, rest.strip_prefix("country:")?)))
+                else {
                     return;
                 };
                 let key = format!("vpn/{row}");
                 if !self.isle.services.expanded.remove(&key) {
                     self.isle.services.expanded.insert(key);
-                    let unread = self
-                        .isle
-                        .services
-                        .vpn
-                        .services
-                        .state
-                        .proton
-                        .countries
-                        .iter()
-                        .any(|c| c.code == code && c.cities.is_none());
+                    let unread = self.isle.service(p.id()).is_some_and(|s| {
+                        s.countries
+                            .iter()
+                            .any(|c| c.code == code && c.cities.is_none())
+                    });
                     if unread {
-                        isle_network::services::want_cities(code);
+                        isle_network::services::want_cities(p.id(), code);
                     }
                 }
             }
             PanelAction::Type { row, text, .. } if row == "search" => {
                 // A search finds cities too: every country's are read, one at a time.
-                if self.isle.services.vpn.search.is_empty() && !text.trim().is_empty() {
-                    let proton = &self.isle.services.vpn.services.state.proton;
-                    for country in proton.countries.iter().filter(|c| c.cities.is_none()) {
-                        isle_network::services::want_cities(&country.code);
+                if self.isle.services.vpn.search.is_empty()
+                    && !text.trim().is_empty()
+                    && let Some(p) = self.isle.countries_page()
+                    && let Some(service) = self.isle.service(p.id())
+                {
+                    for country in service.countries.iter().filter(|c| c.cities.is_none()) {
+                        isle_network::services::want_cities(p.id(), &country.code);
                     }
                 }
                 self.isle.services.vpn.search = text;
@@ -642,47 +794,58 @@ impl State {
     }
 
     fn vpn_choose(&mut self, row: &str) {
-        let proton = &self.isle.services.vpn.services.state.proton;
-        let country = |code: &str| proton.countries.iter().find(|c| c.code == code);
-        let place = if row == "fastest" {
-            Some(Place::Fastest)
-        } else if let Some(i) = row
-            .strip_prefix("recent:")
-            .and_then(|i| i.parse::<usize>().ok())
-        {
-            self.isle.services.vpn.memory.recent.get(i).cloned()
-        } else if let Some(code) = row.strip_prefix("in:") {
-            country(code).map(|c| Place::Country {
-                code: c.code.clone(),
-                name: c.name.clone(),
-            })
-        } else if let Some((code, city)) = row.strip_prefix("city:").and_then(|r| r.split_once(':'))
-        {
-            country(code).map(|c| Place::City {
-                name: city.to_owned(),
-                code: c.code.clone(),
-                country: c.name.clone(),
-            })
-        } else {
-            None
-        };
-        if let Some(place) = place {
-            if self.isle.proton_at() != Some(&place) {
-                self.proton_connect(place);
+        if let Some(p) = provider(row) {
+            let id = p.id();
+            match self.isle.account(id) {
+                Account::SignedOut | Account::Lapsed(_) => self.vpn_sign_in(id),
+                _ if self.isle.tunnel(id) == Tunnel::Blocked => {
+                    let place = match &self.isle.services.vpn.memory.last {
+                        Some(Last::Service { service, place }) if service == id => place.clone(),
+                        _ => Place::Fastest,
+                    };
+                    self.service_connect(p, place);
+                }
+                _ => {}
             }
             return;
         }
-        if row == "proton" {
-            match self.isle.proton_account() {
-                Account::SignedOut | Account::Lapsed(_) => self.proton_sign_in(),
-                _ if self.isle.proton_tunnel() == Tunnel::Blocked => {
-                    let place = match &self.isle.services.vpn.memory.last {
-                        Some(Last::Proton(place)) => place.clone(),
-                        _ => Place::Fastest,
-                    };
-                    self.proton_connect(place);
-                }
-                _ => {}
+        if let Some((p, rest)) = row_service(row) {
+            let countries = self.isle.service(p.id()).map_or(&[][..], |s| &s.countries);
+            let country = |code: &str| countries.iter().find(|c| c.code == code);
+            let place = if rest == "fastest" {
+                Some(Place::Fastest)
+            } else if let Some(i) = rest
+                .strip_prefix("recent:")
+                .and_then(|i| i.parse::<usize>().ok())
+            {
+                self.isle
+                    .services
+                    .vpn
+                    .memory
+                    .recent
+                    .get(p.id())
+                    .and_then(|r| r.get(i))
+                    .cloned()
+            } else if let Some(code) = rest.strip_prefix("in:") {
+                country(code).map(|c| Place::Country {
+                    code: c.code.clone(),
+                    name: c.name.clone(),
+                })
+            } else if let Some((code, city)) =
+                rest.strip_prefix("city:").and_then(|r| r.split_once(':'))
+            {
+                country(code).map(|c| Place::City {
+                    name: city.to_owned(),
+                    code: c.code.clone(),
+                    country: c.name.clone(),
+                })
+            } else {
+                None
+            };
+            if let Some(place) = place
+                && self.isle.service_at(p.id()) != Some(&place)
+            {
+                self.service_connect(p, place);
             }
             return;
         }
@@ -694,9 +857,8 @@ impl State {
 
     /// The module's switch: off disconnects what is on; on connects the last used.
     fn vpn_toggle(&mut self) {
-        let tunnel = self.isle.proton_tunnel();
-        if tunnel != Tunnel::Down {
-            self.proton_disconnect();
+        if let Some(p) = self.isle.live_service() {
+            self.service_disconnect(p);
             return;
         }
         let live = self
@@ -708,8 +870,17 @@ impl State {
             self.own_vpn_toggle(vpn);
             return;
         }
-        match self.isle.vpn_reconnect() {
-            Some(Last::Proton(place)) => self.proton_connect(place),
+        let last = self.isle.vpn_reconnect();
+        self.vpn_connect(last);
+    }
+
+    fn vpn_connect(&mut self, last: Option<Last>) {
+        match last {
+            Some(Last::Service { service, place }) => {
+                if let Some(p) = provider(&service) {
+                    self.service_connect(p, place);
+                }
+            }
             Some(Last::Connection(name)) => {
                 let vpn = self.isle.own_vpns().find(|v| v.name == name).cloned();
                 if let Some(vpn) = vpn {
@@ -740,23 +911,21 @@ impl State {
         });
     }
 
-    fn proton_connect(&mut self, place: Place) {
+    fn service_connect(&mut self, p: &'static dyn Provider, place: Place) {
+        let id = p.id().to_owned();
         self.isle.services.errors.remove("vpn");
-        self.isle.services.vpn.connecting = Some(place.clone());
-        self.isle.remember_vpn(Last::Proton(place.clone()));
+        self.isle.services.vpn.connecting = Some((id.clone(), place.clone()));
+        self.isle.remember_vpn(Last::Service {
+            service: id,
+            place: place.clone(),
+        });
         let label = place.label();
         self.isle.run_service(
-            async move { proton::connect(&place).await.map_err(Into::into) },
+            async move { p.connect(&place).await.map_err(Into::into) },
             move |state, result| {
                 state.isle.services.vpn.connecting = None;
                 // A refused session is the head's Sign In…, not an error of its own.
-                let result = result.or_else(|e| {
-                    if proton::wants_sign_in(&e) {
-                        Ok(())
-                    } else {
-                        Err(e)
-                    }
-                });
+                let result = result.or_else(|e| if p.wants_sign_in(&e) { Ok(()) } else { Err(e) });
                 state
                     .isle
                     .service_error("vpn", result, &format!("Couldn't connect to {label}"));
@@ -802,8 +971,12 @@ impl State {
         };
         if trusted {
             match self.isle.services.vpn.demand.started.take() {
-                Some(Last::Proton(_)) if self.isle.proton_tunnel() != Tunnel::Down => {
-                    self.proton_disconnect()
+                Some(Last::Service { service, .. })
+                    if self.isle.tunnel(&service) != Tunnel::Down =>
+                {
+                    if let Some(p) = provider(&service) {
+                        self.service_disconnect(p);
+                    }
                 }
                 Some(Last::Connection(name)) => {
                     let vpn = self
@@ -819,7 +992,7 @@ impl State {
             }
             return;
         }
-        let up = self.isle.proton_tunnel() != Tunnel::Down
+        let up = self.isle.live_service().is_some()
             || self
                 .isle
                 .own_vpns()
@@ -827,35 +1000,9 @@ impl State {
         if up {
             return;
         }
-        let chosen = settings.on_demand_vpn.as_str();
-        if let Some(name) = chosen.strip_prefix("connection:") {
-            let vpn = self.isle.own_vpns().find(|v| v.name == name).cloned();
-            if let Some(vpn) = vpn {
-                self.isle.services.vpn.demand.started = Some(Last::Connection(vpn.name.clone()));
-                self.own_vpn_toggle(vpn);
-            }
-        } else if self.isle.proton_account().signed_in() {
-            let place = match chosen.strip_prefix("proton:") {
-                Some(code) if code != "fastest" => {
-                    let code = code.to_uppercase();
-                    let name = self
-                        .isle
-                        .services
-                        .vpn
-                        .services
-                        .state
-                        .proton
-                        .countries
-                        .iter()
-                        .find(|c| c.code == code)
-                        .map_or_else(|| code.clone(), |c| c.name.clone());
-                    Place::Country { code, name }
-                }
-                _ => Place::Fastest,
-            };
-            self.isle.services.vpn.demand.started = Some(Last::Proton(place.clone()));
-            self.proton_connect(place);
-        }
+        let chosen = self.isle.on_demand_vpn(&settings.on_demand_vpn);
+        self.isle.services.vpn.demand.started = chosen.clone();
+        self.vpn_connect(chosen);
     }
 
     /// On demand turned on or changed: the network is judged again as if just joined.
@@ -864,21 +1011,23 @@ impl State {
         self.vpn_on_demand();
     }
 
-    fn proton_disconnect(&mut self) {
+    fn service_disconnect(&mut self, p: &'static dyn Provider) {
         self.isle.services.errors.remove("vpn");
         self.isle.run_service(
-            async move { proton::disconnect().await.map_err(Into::into) },
-            |state, result| {
-                state
-                    .isle
-                    .service_error("vpn", result, "Couldn't disconnect Proton VPN");
+            async move { p.disconnect().await.map_err(Into::into) },
+            move |state, result| {
+                state.isle.service_error(
+                    "vpn",
+                    result,
+                    &format!("Couldn't disconnect {}", p.name()),
+                );
             },
         );
     }
 
-    /// Proton's sign-in in the user's terminal; the account is read again as it goes.
-    pub fn proton_sign_in(&mut self) {
-        let Some(command) = proton::sign_in_command() else {
+    /// A service's sign-in in the user's terminal; its account is read again as it goes.
+    pub fn vpn_sign_in(&mut self, service: &str) {
+        let Some(command) = provider(service).and_then(|p| p.sign_in_command()) else {
             return;
         };
         let line = command
@@ -887,7 +1036,7 @@ impl State {
             .collect::<Vec<_>>()
             .join(" ");
         self.launch(Launch::Command(format!("xdg-terminal-exec {line}")));
-        isle_network::services::signing_in();
+        isle_network::services::signing_in(service);
     }
 
     /// One of Spotlight's VPN actions.
@@ -895,27 +1044,36 @@ impl State {
         match id {
             "vpn:connect" | "vpn:disconnect" => self.vpn_toggle(),
             _ => {
-                let Some(code) = id.strip_prefix("vpn:country:") else {
+                let Some((p, code)) = id.strip_prefix("vpn:country:").and_then(row_service) else {
                     return;
                 };
-                let place = self
-                    .isle
-                    .services
-                    .vpn
-                    .services
-                    .state
-                    .proton
-                    .countries
-                    .iter()
-                    .find(|c| c.code == code)
-                    .map(|c| Place::Country {
-                        code: c.code.clone(),
-                        name: c.name.clone(),
-                    });
+                let place = self.isle.service(p.id()).and_then(|s| {
+                    s.countries
+                        .iter()
+                        .find(|c| c.code == code)
+                        .map(|c| Place::Country {
+                            code: c.code.clone(),
+                            name: c.name.clone(),
+                        })
+                });
                 if let Some(place) = place {
-                    self.proton_connect(place);
+                    self.service_connect(p, place);
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_row_names_its_service() {
+        let (p, rest) = row_service("proton:city:CH:Zürich").unwrap();
+        assert_eq!(p.id(), "proton");
+        assert_eq!(rest, "city:CH:Zürich");
+        assert!(row_service("/org/freedesktop/NetworkManager/Settings/0").is_none());
+        assert!(row_service("connection:office").is_none());
     }
 }

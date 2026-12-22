@@ -11,7 +11,7 @@ isle-fakes.workspace = true
 tokio.workspace = true
 
 [dependencies]
-futures-util.workspace = true
+futures-util = { workspace = true, features = ["alloc"] }
 isle-bus.workspace = true
 tokio.workspace = true
 tracing.workspace = true

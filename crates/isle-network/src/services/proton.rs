@@ -12,15 +12,16 @@ use isle_bus::{Error, Props};
 use tokio::{process::Command, sync::Mutex};
 use zbus::Connection;
 
-use super::{Account, Country, Place, Server, Service, Setting};
+use super::{Account, Country, Done, OptionDef, Place, Provider, Server, Service, Setting};
 
+const ID: &str = "proton";
 const PROGRAM: &str = "protonvpn";
 /// What NetworkManager's connection for Proton's tunnel is named: "ProtonVPN CH#12".
-pub const TUNNEL_PREFIX: &str = "ProtonVPN ";
+const TUNNEL_PREFIX: &str = "ProtonVPN ";
 /// The device Proton's tunnels use.
-pub const TUNNEL_DEVICE: &str = "proton0";
+const TUNNEL_DEVICE: &str = "proton0";
 /// Proton's kill switch connections: "pvpn-killswitch", "pvpn-killswitch-ipv6".
-pub const KILL_SWITCH_PREFIX: &str = "pvpn-killswitch";
+const KILL_SWITCH_PREFIX: &str = "pvpn-killswitch";
 /// A read reaches Proton's servers when its server list is stale.
 const READ_TIMEOUT: Duration = Duration::from_secs(45);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(90);
@@ -29,6 +30,134 @@ const STATUS_EVERY: Duration = Duration::from_secs(60);
 /// How often the account is read while a sign-in is under way, and for how long at most.
 const SIGN_IN_POLL: Duration = Duration::from_secs(3);
 const SIGN_IN_FOR: Duration = Duration::from_secs(300);
+
+/// Proton's options in the order its card lists them.
+const OPTIONS: &[OptionDef] = &[
+    OptionDef {
+        key: "kill-switch",
+        label: "Kill switch",
+        help: Some("Blocks the internet if the VPN drops, until you disconnect."),
+        values: &[("off", "Off"), ("standard", "On")],
+        keywords: Some(&[]),
+    },
+    OptionDef {
+        key: "netshield",
+        label: "NetShield",
+        help: Some("Blocks harmful sites, and ads and trackers if chosen."),
+        values: &[
+            ("off", "Off"),
+            ("malware-only", "Malware"),
+            ("malware-ads-trackers", "Malware, ads and trackers"),
+        ],
+        keywords: Some(&["ad blocker", "trackers"]),
+    },
+    OptionDef {
+        key: "vpn-accelerator",
+        label: "VPN Accelerator",
+        help: None,
+        values: super::OFF_ON,
+        keywords: None,
+    },
+    OptionDef {
+        key: "moderate-nat",
+        label: "Moderate NAT",
+        help: Some("Lets games and peer-to-peer apps reach you more easily."),
+        values: super::OFF_ON,
+        keywords: None,
+    },
+    OptionDef {
+        key: "port-forwarding",
+        label: "Port forwarding",
+        help: None,
+        values: super::OFF_ON,
+        keywords: None,
+    },
+    OptionDef {
+        key: "ipv6",
+        label: "IPv6",
+        help: None,
+        values: super::OFF_ON,
+        keywords: None,
+    },
+    OptionDef {
+        key: "custom-dns",
+        label: "Custom DNS",
+        help: None,
+        values: super::OFF_ON,
+        keywords: None,
+    },
+    OptionDef {
+        key: "anonymous-crash-reports",
+        label: "Send anonymous crash reports",
+        help: None,
+        values: super::OFF_ON,
+        keywords: None,
+    },
+];
+
+/// Proton VPN through `protonvpn` (B214).
+pub struct Proton;
+
+impl Provider for Proton {
+    fn id(&self) -> &'static str {
+        ID
+    }
+
+    fn name(&self) -> &'static str {
+        "Proton VPN"
+    }
+
+    fn short(&self) -> &'static str {
+        "Proton"
+    }
+
+    fn keywords(&self) -> &'static [&'static str] {
+        &["proton", "sign in", "sign out"]
+    }
+
+    fn options(&self) -> &'static [OptionDef] {
+        OPTIONS
+    }
+
+    fn is_tunnel(&self, id: &str, interface: &str) -> bool {
+        id.starts_with(TUNNEL_PREFIX) || interface == TUNNEL_DEVICE
+    }
+
+    fn is_kill_switch(&self, id: &str) -> bool {
+        id.starts_with(KILL_SWITCH_PREFIX)
+    }
+
+    fn wants_sign_in(&self, error: &str) -> bool {
+        wants_sign_in(error)
+    }
+
+    fn sign_in_command(&self) -> Option<Vec<String>> {
+        sign_in_command()
+    }
+
+    fn connect<'a>(&'a self, place: &'a Place) -> Done<'a> {
+        Box::pin(connect(place))
+    }
+
+    fn disconnect(&self) -> Done<'_> {
+        Box::pin(disconnect())
+    }
+
+    fn sign_out(&self) -> Done<'_> {
+        Box::pin(sign_out())
+    }
+
+    fn set<'a>(&'a self, key: &'a str, value: &'a str) -> Done<'a> {
+        Box::pin(set(key, value))
+    }
+
+    fn watch<'a>(
+        &'static self,
+        emit: &'a (dyn Fn(Service) + Send + Sync),
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<(), Error>> + Send + 'a>> {
+        Box::pin(watch(emit))
+    }
+}
 
 /// One call of the tool at a time: it keeps its session and server list in files.
 static CALLS: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
@@ -167,31 +296,36 @@ pub fn parse_status(text: &str) -> Option<Server> {
     })
 }
 
-/// The values `config set` takes for a setting, by the tool's name for it.
-fn values_of(key: &str) -> Vec<String> {
-    let words: &[&str] = match key {
-        "netshield" => &["off", "malware-only", "malware-ads-trackers"],
-        "kill-switch" => &["off", "standard"],
-        _ => &["off", "on"],
-    };
-    words.iter().map(|w| (*w).to_owned()).collect()
-}
-
-/// `config list`'s table as settings.
+/// `config list`'s table as settings, in the card's order.
 pub fn parse_settings(text: &str) -> Vec<Setting> {
-    parse_table(text)
+    let mut settings: Vec<Setting> = parse_table(text)
         .into_iter()
         .filter_map(|row| {
             let key = row.first()?.clone();
             let value = row.get(1).cloned().unwrap_or_default();
-            (!key.is_empty()).then(|| Setting {
-                locked: value.eq_ignore_ascii_case("Upgrade to enable"),
-                values: values_of(&key),
-                key,
-                value,
+            let locked = value.eq_ignore_ascii_case("Upgrade to enable");
+            (!key.is_empty()).then(|| {
+                let mut setting = super::setting(OPTIONS, &key, &value, locked);
+                // Its servers are set with the tool's `--dns`; Isle shows them.
+                if key == "custom-dns" {
+                    let word = setting.word().to_owned();
+                    let servers = value
+                        .trim_start_matches(&word)
+                        .trim()
+                        .trim_matches(['[', ']'])
+                        .to_owned();
+                    setting.shown = Some(if word == "off" || servers.is_empty() {
+                        if word == "off" { "Off" } else { "On" }.to_owned()
+                    } else {
+                        servers
+                    });
+                }
+                setting
             })
         })
-        .collect()
+        .collect();
+    super::in_order(OPTIONS, &mut settings);
+    settings
 }
 
 /// `countries list`'s table as countries.
@@ -238,7 +372,7 @@ pub async fn connect(place: &Place) -> Result<(), String> {
     let args = connect_args(place);
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let done = run(&program()?, &args, CONNECT_TIMEOUT).await.map(drop);
-    super::reread();
+    super::slot(ID).reread();
     done
 }
 
@@ -246,7 +380,7 @@ pub async fn disconnect() -> Result<(), String> {
     let done = run(&program()?, &["disconnect"], CONNECT_TIMEOUT)
         .await
         .map(drop);
-    super::reread();
+    super::slot(ID).reread();
     done
 }
 
@@ -255,7 +389,7 @@ pub async fn set(key: &str, value: &str) -> Result<(), String> {
     let done = run(&program()?, &["config", "set", key, value], READ_TIMEOUT)
         .await
         .map(drop);
-    super::reread();
+    super::slot(ID).reread();
     done
 }
 
@@ -263,7 +397,7 @@ pub async fn sign_out() -> Result<(), String> {
     let done = run(&program()?, &["signout"], CONNECT_TIMEOUT)
         .await
         .map(drop);
-    super::reread();
+    super::slot(ID).reread();
     done
 }
 
@@ -393,9 +527,11 @@ async fn read_cities(program: &Path, service: &mut Service, code: &str) {
 }
 
 /// Follows Proton VPN, calling `emit` with each state that differs from the last.
-pub async fn watch(emit: impl Fn(Service)) -> Result<(), Error> {
+pub async fn watch(emit: &(dyn Fn(Service) + Send + Sync)) -> Result<(), Error> {
+    let slot = super::slot(ID);
     let Some(program) = find() else {
         emit(Service {
+            id: ID.into(),
             account: Account::Absent,
             ..Default::default()
         });
@@ -410,7 +546,10 @@ pub async fn watch(emit: impl Fn(Service)) -> Result<(), Error> {
     .await?;
     let mut rereads = isle_bus::Rereads::new(Duration::from_millis(200));
     let mut state = tunnel(&conn).await;
-    let mut service = Service::default();
+    let mut service = Service {
+        id: ID.into(),
+        ..Default::default()
+    };
     read_all(&program, &mut service, state == Tunnel::Up).await;
     emit(service.clone());
     let mut tick = tokio::time::interval(STATUS_EVERY);
@@ -431,8 +570,8 @@ pub async fn watch(emit: impl Fn(Service)) -> Result<(), Error> {
                     continue;
                 }
             }
-            _ = super::WANTS.1.notified() => {
-                let wants = super::take_wants();
+            _ = slot.woken.notified() => {
+                let wants = slot.take();
                 if wants.signing_in {
                     sign_in_until = Some(tokio::time::Instant::now() + SIGN_IN_FOR);
                     sign_in_poll.reset();
@@ -509,11 +648,17 @@ mod tests {
     fn settings_keep_a_value_with_spaces() {
         let text = "\nCurrent configuration\nSetting                  Value\n-----------------------  -------\nnetshield                malware-only\nkill-switch              off\ncustom-dns               on  [1.1.1.1, 8.8.8.8]\nport-forwarding          Upgrade to enable\n\nUse 'protonvpn config set <setting> <value>' to change settings.\n";
         let s = parse_settings(text);
-        assert_eq!(s.len(), 4);
-        assert_eq!(s[0].values, ["off", "malware-only", "malware-ads-trackers"]);
-        assert_eq!(s[2].value, "on  [1.1.1.1, 8.8.8.8]");
-        assert_eq!(s[2].word(), "on");
-        assert!(s[3].locked);
+        let keys: Vec<&str> = s.iter().map(|s| s.key.as_str()).collect();
+        assert_eq!(
+            keys,
+            ["kill-switch", "netshield", "port-forwarding", "custom-dns"]
+        );
+        assert_eq!(s[1].values, ["off", "malware-only", "malware-ads-trackers"]);
+        assert_eq!(s[1].labels, ["Off", "Malware", "Malware, ads and trackers"]);
+        assert_eq!(s[3].value, "on  [1.1.1.1, 8.8.8.8]");
+        assert_eq!(s[3].word(), "on");
+        assert_eq!(s[3].shown.as_deref(), Some("1.1.1.1, 8.8.8.8"));
+        assert!(s[2].locked);
     }
 
     #[test]

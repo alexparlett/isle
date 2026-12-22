@@ -2640,8 +2640,8 @@ leniently and its last error line passed through; countries are read with
 the account, a country's cities when it is opened or once a search is
 typed, `status` after a connect and every minute while connected. Settings
 follows the service with its own watcher. Rejected: Proton's Python API in
-process; driving Proton's GTK app; a trait for services before a second
-exists.
+process; driving Proton's GTK app. Its "no trait for services before a
+second exists" is reversed by B220.
 
 **B215 · A VPN's state is NetworkManager's, never the CLI's.** Built in
 P20k. Proton's tunnel is the connection whose id starts "ProtonVPN " or
@@ -2697,3 +2697,20 @@ disconnects what on demand connected. Only a change acts, so a VPN ended
 by hand stays ended until the next. Turning it on trusts the Wi-Fi network
 in use. Rejected: acting on every state change, which reconnects what the
 user ended.
+
+**B220 · A VPN service is a provider; nothing outside it names one.** Built
+in P20k, reversing B214's "no trait before a second service". Each service
+is an `isle_network::services::Provider` listed in `PROVIDERS`: its id,
+names, Settings search words, options (label, sentence, values and how they
+are said), how its tunnel and kill switch are known among NetworkManager's
+connections, its sign-in command, and connect, disconnect, sign out, set
+and watch. `Services` holds each one's state by id; Control Centre,
+Settings › VPN, Settings' search, Spotlight, the lapsed sign-in's notice,
+on demand and the module's memory draw every service from the list, their
+rows and setting values named `{service}:…`. Adding a service is its file
+and its line in `PROVIDERS`. Its tunnel is still NetworkManager's (B215): a
+service whose tunnel NetworkManager does not carry needs the provider to
+report its own, which nothing does yet. Rejected: a service described in a
+data file with its tool's commands and output patterns, since each tool's
+text, sign-in and errors differ too much to describe; an enum of services,
+which spreads each new one across every match.

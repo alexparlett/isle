@@ -136,29 +136,29 @@ async fn proton_connects_from_its_places_and_reconnects_the_last_used() {
     let (isle, fake) = start("vpn-places", Session::SignedIn).await;
     let nm = network(&isle).await;
     isle.open_panel(Some("vpn")).await;
-    wait_until(|| async { row(&isle.rows().await, "fastest").is_some() }).await;
+    wait_until(|| async { row(&isle.rows().await, "proton:fastest").is_some() }).await;
     assert_eq!(state(&isle).await, "Not connected");
     let rows = isle.rows().await;
     assert_eq!(head(&isle).await["detail"], "Not connected");
-    assert!(row(&rows, "countries").is_some());
+    assert!(row(&rows, "proton:countries").is_some());
     let office = rows.iter().find(|r| r["label"] == "office").unwrap();
     assert_eq!(office["detail"], "OpenVPN");
     assert!(rows.iter().all(|r| r["label"] != "Recent"));
 
     // All Countries: a country folds its fastest server and its cities, read when opened.
-    isle.panel(serde_json::json!({ "page": "vpn/countries" }))
+    isle.panel(serde_json::json!({ "page": "vpn/proton:countries" }))
         .await;
-    wait_until(|| async { row(&isle.rows().await, "country:CH").is_some() }).await;
+    wait_until(|| async { row(&isle.rows().await, "proton:country:CH").is_some() }).await;
     assert_eq!(isle.rows().await[0]["id"], "search");
-    isle.panel(serde_json::json!({ "expand": ["vpn", "country:CH"] }))
+    isle.panel(serde_json::json!({ "expand": ["vpn", "proton:country:CH"] }))
         .await;
     wait_until(|| async {
         let rows = isle.rows().await;
-        let ch = row(&rows, "country:CH").cloned().unwrap_or_default();
+        let ch = row(&rows, "proton:country:CH").cloned().unwrap_or_default();
         ch["open"] == true && ch["rows"].as_array().is_some_and(|r| r.len() == 3)
     })
     .await;
-    let ch = row(&isle.rows().await, "country:CH").cloned().unwrap();
+    let ch = row(&isle.rows().await, "proton:country:CH").cloned().unwrap();
     let labels: Vec<&str> = ch["rows"]
         .as_array()
         .unwrap()
@@ -174,7 +174,7 @@ async fn proton_connects_from_its_places_and_reconnects_the_last_used() {
     wait_until(|| async {
         let rows = isle.rows().await;
         rows.len() == 2
-            && rows[1]["id"] == "country:CH"
+            && rows[1]["id"] == "proton:country:CH"
             && rows[1]["rows"].as_array().is_some_and(|r| r.len() == 1)
     })
     .await;
@@ -184,12 +184,12 @@ async fn proton_connects_from_its_places_and_reconnects_the_last_used() {
         .await;
     wait_until(|| async {
         let rows = isle.rows().await;
-        row(&rows, "country:NL")
-            .is_some_and(|nl| nl["open"] == true && nl["rows"][0]["id"] == "city:NL:Amsterdam")
+        row(&rows, "proton:country:NL")
+            .is_some_and(|nl| nl["open"] == true && nl["rows"][0]["id"] == "proton:city:NL:Amsterdam")
     })
     .await;
 
-    isle.panel(serde_json::json!({ "choose": ["vpn", "city:CH:Zürich"] }))
+    isle.panel(serde_json::json!({ "choose": ["vpn", "proton:city:CH:Zürich"] }))
         .await;
     wait_until(|| async { state(&isle).await == "Proton · Zürich" }).await;
     assert!(fake.calls().contains(&"connect --city Zürich".to_owned()));
@@ -207,12 +207,15 @@ async fn proton_connects_from_its_places_and_reconnects_the_last_used() {
     })
     .await;
     let rows = isle.rows().await;
-    let recent = row(&rows, "recent:0").unwrap();
+    let recent = row(&rows, "proton:recent:0").unwrap();
     assert_eq!(recent["label"], "Zürich, Switzerland");
     assert_eq!(recent["checked"], true);
     assert_eq!(
         isle.services().await["vpn-memory"]["last"],
-        serde_json::json!({ "proton": { "city": { "name": "Zürich", "code": "CH", "country": "Switzerland" } } })
+        serde_json::json!({ "service": {
+            "service": "proton",
+            "place": { "city": { "name": "Zürich", "code": "CH", "country": "Switzerland" } }
+        } })
     );
 
     // The switch disconnects, and connects the last used again.
@@ -319,7 +322,8 @@ async fn a_vpn_connected_outside_control_centre_is_the_last_used() {
     // Proton's own tool: remembered by the server its status names.
     fake.connected("NL#12", "Amsterdam, Netherlands");
     nm.tunnel("NL#12", true).await.unwrap();
-    wait_until(|| async { last().await == serde_json::json!({ "proton": { "server": "NL#12" } }) })
+    wait_until(|| async { last().await
+            == serde_json::json!({ "service": { "service": "proton", "place": { "server": "NL#12" } } }) })
         .await;
     fake.connected("", "");
     nm.tunnel("NL#12", false).await.unwrap();
@@ -339,11 +343,11 @@ async fn a_lapsed_sign_in_is_said_once_and_signed_out_offers_sign_in() {
     let (isle, fake) = start("vpn-lapse", Session::SignedIn).await;
     let _nm = network(&isle).await;
     isle.open_panel(Some("vpn")).await;
-    wait_until(|| async { row(&isle.rows().await, "fastest").is_some() }).await;
+    wait_until(|| async { row(&isle.rows().await, "proton:fastest").is_some() }).await;
 
     // A connect refused with a 401 reads the account again and finds the lapse.
     fake.set(Session::Lapsed);
-    isle.panel(serde_json::json!({ "choose": ["vpn", "fastest"] }))
+    isle.panel(serde_json::json!({ "choose": ["vpn", "proton:fastest"] }))
         .await;
     wait_until(|| async { head(&isle).await["button"] == "Sign In…" }).await;
     let said = || async {
@@ -354,7 +358,7 @@ async fn a_lapsed_sign_in_is_said_once_and_signed_out_offers_sign_in() {
             .count()
     };
     wait_until(|| async { said().await == 1 }).await;
-    assert!(row(&isle.rows().await, "fastest").is_none());
+    assert!(row(&isle.rows().await, "proton:fastest").is_none());
     assert_eq!(head(&isle).await["detail"], "Your sign-in has lapsed.");
     assert!(
         isle.rows().await.iter().all(|r| r["status"].is_null()),
@@ -362,13 +366,13 @@ async fn a_lapsed_sign_in_is_said_once_and_signed_out_offers_sign_in() {
     );
 
     // Read again while still lapsed: not said a second time.
-    isle.panel(serde_json::json!({ "choose": ["vpn", "fastest"] }))
+    isle.panel(serde_json::json!({ "choose": ["vpn", "proton:fastest"] }))
         .await;
     tokio::time::sleep(std::time::Duration::from_millis(800)).await;
     assert_eq!(said().await, 1);
 
     fake.set(Session::SignedOut);
-    isle.panel(serde_json::json!({ "choose": ["vpn", "fastest"] }))
+    isle.panel(serde_json::json!({ "choose": ["vpn", "proton:fastest"] }))
         .await;
     wait_until(|| async { head(&isle).await["detail"] == "Sign in to connect." }).await;
     assert_eq!(head(&isle).await["button"], "Sign In…");
@@ -379,7 +383,7 @@ async fn a_lapsed_sign_in_is_said_once_and_signed_out_offers_sign_in() {
     fake.set(Session::SignedIn);
     isle.panel(serde_json::json!({ "page": null })).await;
     isle.panel(serde_json::json!({ "page": "vpn" })).await;
-    wait_until(|| async { row(&isle.rows().await, "fastest").is_some() }).await;
+    wait_until(|| async { row(&isle.rows().await, "proton:fastest").is_some() }).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -387,10 +391,10 @@ async fn typing_in_the_countries_search_keeps_the_field() {
     let (isle, _fake) = start("vpn-search", Session::SignedIn).await;
     let _nm = network(&isle).await;
     isle.open_panel(Some("vpn")).await;
-    wait_until(|| async { row(&isle.rows().await, "countries").is_some() }).await;
-    isle.panel(serde_json::json!({ "page": "vpn/countries" }))
+    wait_until(|| async { row(&isle.rows().await, "proton:countries").is_some() }).await;
+    isle.panel(serde_json::json!({ "page": "vpn/proton:countries" }))
         .await;
-    wait_until(|| async { row(&isle.rows().await, "country:CH").is_some() }).await;
+    wait_until(|| async { row(&isle.rows().await, "proton:country:CH").is_some() }).await;
     isle.panel_settled().await;
     // The search field, the page's first row, centred under the panel's head.
     let test = isle.test().await;
@@ -505,20 +509,20 @@ async fn a_slow_cli_holds_no_frame_and_networkmanager_rows_come_at_once() {
     wait_until(|| async { isle.rows().await.iter().any(|r| r["label"] == "office") }).await;
     assert!(opened.elapsed() < std::time::Duration::from_millis(1500));
     assert!(
-        row(&isle.rows().await, "fastest").is_none(),
+        row(&isle.rows().await, "proton:fastest").is_none(),
         "Proton answered early"
     );
     // Proton's reads run one after another, each a second late here.
     for _ in 0..3 {
-        if row(&isle.rows().await, "fastest").is_some() {
+        if row(&isle.rows().await, "proton:fastest").is_some() {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
     }
-    wait_until(|| async { row(&isle.rows().await, "fastest").is_some() }).await;
+    wait_until(|| async { row(&isle.rows().await, "proton:fastest").is_some() }).await;
 
     // A connect waiting on the CLI leaves the island drawing.
-    isle.panel(serde_json::json!({ "choose": ["vpn", "fastest"] }))
+    isle.panel(serde_json::json!({ "choose": ["vpn", "proton:fastest"] }))
         .await;
     wait_until(|| async { fake.calls().iter().any(|c| c == "connect") }).await;
     let asked = std::time::Instant::now();

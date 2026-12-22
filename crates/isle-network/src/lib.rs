@@ -86,7 +86,7 @@ pub struct Vpn {
     pub link: Link,
     /// Its active connection, while it has one.
     pub active: Option<String>,
-    /// A VPN service's own tunnel, which only the service starts: `proton`.
+    /// The VPN service whose own tunnel this is, which only the service starts: `proton`.
     pub service: Option<String>,
     /// Its protocol as a row names it: "WireGuard", "OpenVPN".
     pub kind: String,
@@ -132,8 +132,8 @@ pub struct State {
     /// Every Wi-Fi network saved, by name.
     pub known: Vec<Known>,
     pub wake: Wake,
-    /// Proton's kill switch holds: its blocking connection is active.
-    pub kill_switch: bool,
+    /// The VPN service whose kill switch holds: its blocking connection is active.
+    pub kill_switch: Option<String>,
 }
 
 /// How a device is connected, as a network's details show it.
@@ -391,16 +391,17 @@ async fn read(conn: &Connection) -> Result<State, Error> {
                 name: id.clone(),
                 link,
                 active,
-                service: services_owner(id, interface).map(str::to_owned),
+                service: services::tunnel_owner(id, interface).map(|p| p.id().to_owned()),
                 kind: vpn_kind(kind, plugin.as_deref()),
             }
         })
         .collect();
-    state.kill_switch = saved.iter().any(|s| {
-        s.kind == "dummy"
-            && s.id.starts_with(services::proton::KILL_SWITCH_PREFIX)
-            && active.get(&s.path).is_some_and(|(_, l)| *l == Link::Connected)
-    });
+    state.kill_switch = saved
+        .iter()
+        .filter(|s| s.kind == "dummy")
+        .filter(|s| active.get(&s.path).is_some_and(|(_, l)| *l == Link::Connected))
+        .find_map(|s| services::PROVIDERS.iter().find(|p| p.is_kill_switch(&s.id)))
+        .map(|p| p.id().to_owned());
     state.wake.profiles = saved
         .iter()
         .filter_map(|s| {
@@ -412,13 +413,6 @@ async fn read(conn: &Connection) -> Result<State, Error> {
         })
         .collect();
     Ok(state)
-}
-
-/// The VPN service a connection is the tunnel of, by its name or device.
-fn services_owner(id: &str, interface: &str) -> Option<&'static str> {
-    (id.starts_with(services::proton::TUNNEL_PREFIX)
-        || interface == services::proton::TUNNEL_DEVICE)
-        .then_some("proton")
 }
 
 /// Follows NetworkManager.

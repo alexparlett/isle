@@ -624,7 +624,7 @@ impl Component for Network {
         let r = Rows::new(&self.at);
         let nav = Nav::get();
         let state = services.network.read().state.clone();
-        let proton = services.vpn.read().state.proton.clone();
+        let vpn_services = services.vpn.read().state.clone();
         if self.at.sub.as_deref() == Some("Ethernet") {
             return Ethernet {
                 at: self.at.clone(),
@@ -661,15 +661,21 @@ impl Component for Network {
                     .into_element(),
             );
         }
-        if !state.vpns.is_empty() || proton.account.signed_in() {
+        if !state.vpns.is_empty() || vpn_services.all.iter().any(|s| s.account.signed_in()) {
             let connected = state.vpns.iter().find(|v| v.link == Link::Connected);
             let link = connected.map_or(Link::Disconnected, |v| v.link);
+            let service = |v: &isle_network::Vpn| {
+                let id = v.service.as_deref()?;
+                Some((isle_network::services::provider(id)?, vpn_services.get(id)))
+            };
             let word = match connected {
-                Some(v) if v.service.as_deref() == Some("proton") => match &proton.server {
-                    Some(s) => format!("Proton, {}", s.place()),
-                    None => "Proton".into(),
+                Some(v) => match service(v) {
+                    Some((p, s)) => match s.and_then(|s| s.server.as_ref()) {
+                        Some(server) => format!("{}, {}", p.short(), server.place()),
+                        None => p.short().into(),
+                    },
+                    None => v.name.clone(),
                 },
-                Some(v) => v.name.clone(),
                 None => link_word(link).into(),
             };
             rows.push(
@@ -740,67 +746,17 @@ impl Component for Ethernet {
     }
 }
 
-/// Proton's options in the order the card lists them; others follow as the tool gives them.
-const OPTION_ORDER: &[&str] = &[
-    "kill-switch",
-    "netshield",
-    "vpn-accelerator",
-    "moderate-nat",
-    "port-forwarding",
-    "ipv6",
-    "custom-dns",
-    "anonymous-crash-reports",
-];
-
-/// An option's label and, where it needs one, its sentence.
-fn option_words(key: &str) -> (String, Option<&'static str>) {
-    let (label, description) = match key {
-        "kill-switch" => (
-            "Kill switch",
-            Some("Blocks the internet if the VPN drops, until you disconnect."),
-        ),
-        "netshield" => (
-            "NetShield",
-            Some("Blocks harmful sites, and ads and trackers if chosen."),
-        ),
-        "vpn-accelerator" => ("VPN Accelerator", None),
-        "moderate-nat" => (
-            "Moderate NAT",
-            Some("Lets games and peer-to-peer apps reach you more easily."),
-        ),
-        "port-forwarding" => ("Port forwarding", None),
-        "ipv6" => ("IPv6", None),
-        "custom-dns" => ("Custom DNS", None),
-        "anonymous-crash-reports" => ("Send anonymous crash reports", None),
-        other => {
-            let words = other.replace('-', " ");
-            let mut chars = words.chars();
-            let label = chars
-                .next()
-                .map(|c| c.to_uppercase().chain(chars).collect())
-                .unwrap_or_default();
-            return (label, None);
-        }
-    };
-    (label.to_owned(), description)
-}
-
-/// A value of the tool's in words: NetShield's `malware-only` is "Malware".
-fn value_word(key: &str, value: &str) -> String {
-    match (key, value) {
-        ("netshield", "malware-only") => "Malware".into(),
-        ("netshield", "malware-ads-trackers") => "Malware, ads and trackers".into(),
-        (_, "off") => "Off".into(),
-        (_, "on") => "On".into(),
-        (_, v) => v.to_owned(),
-    }
-}
-
-fn option_row(r: &Rows, setting: &isle_network::services::Setting, services: crate::services::Services) -> Element {
-    let (label, description) = option_words(&setting.key);
-    let row = r.row(&setting.key, label.clone(), None);
-    let row = match description {
-        Some(d) => row.description(d),
+/// One of a VPN service's options; its row id is `{service}:{key}`.
+fn option_row(
+    r: &Rows,
+    service: &str,
+    setting: &isle_network::services::Setting,
+    services: crate::services::Services,
+) -> Element {
+    let label = setting.label.clone();
+    let row = r.row(&format!("{service}:{}", setting.key), label.clone(), None);
+    let row = match &setting.help {
+        Some(d) => row.description(d.clone()),
         None => row,
     };
     let theme = isle_ui::theme();
@@ -809,33 +765,28 @@ fn option_row(r: &Rows, setting: &isle_network::services::Setting, services: cra
     if setting.locked {
         return row.control(quiet("Needs a paid plan".into())).into_element();
     }
-    let word = setting.word().to_owned();
-    if setting.key == "custom-dns" {
-        // Its servers are set with the tool's `--dns`; Settings shows them.
-        let servers = setting.value.trim_start_matches(&word).trim().trim_matches(['[', ']']).to_owned();
-        let shown = if word == "off" || servers.is_empty() { value_word("", &word) } else { servers };
-        return row.control(quiet(shown)).into_element();
+    if let Some(shown) = &setting.shown {
+        return row.control(quiet(shown.clone())).into_element();
     }
-    let key = setting.key.clone();
+    let word = setting.word().to_owned();
+    let (service, key) = (service.to_owned(), setting.key.clone());
     let values = setting.values.clone();
+    let set = move |value: String| Act::VpnSet {
+        service: service.clone(),
+        key: key.clone(),
+        value,
+    };
     if values.len() == 2 && values[0] == "off" {
         let on = word != "off";
         return row
             .control(Switch::new(on, label, move |on: bool| {
-                services.act(Act::ProtonSet {
-                    key: key.clone(),
-                    value: values[usize::from(on)].clone(),
-                })
+                services.act(set(values[usize::from(on)].clone()))
             }))
             .into_element();
     }
-    let labels: Vec<String> = values.iter().map(|v| value_word(&key, v)).collect();
     let selected = values.iter().position(|v| *v == word).unwrap_or(0);
-    row.control(form::PopUp::new(labels, selected, label, move |i: usize| {
-        services.act(Act::ProtonSet {
-            key: key.clone(),
-            value: values[i].clone(),
-        })
+    row.control(form::PopUp::new(setting.labels.clone(), selected, label, move |i: usize| {
+        services.act(set(values[i].clone()))
     }))
     .into_element()
 }
@@ -915,16 +866,23 @@ impl Component for OnDemand {
         };
         let mut rows = vec![switch.into_element()];
         if on {
-            let proton = services.vpn.read().state.proton.clone();
+            let vpn_services = services.vpn.read().state.clone();
             let mut choices: Vec<(String, String)> = Vec::new();
-            if !matches!(proton.account, isle_network::services::Account::Absent) {
-                choices.push(("proton:fastest".into(), "Proton VPN · Fastest".into()));
+            for s in &vpn_services.all {
+                let Some(p) = s.provider() else { continue };
+                if !matches!(s.account, isle_network::services::Account::Absent) {
+                    choices.push((format!("{}:fastest", p.id()), format!("{} · Fastest", p.name())));
+                }
             }
             for v in state.vpns.iter().filter(|v| v.service.is_none()) {
                 choices.push((format!("connection:{}", v.name), v.name.clone()));
             }
-            let current = r.str("vpn.on-demand-vpn").unwrap_or_default();
-            if !choices.iter().any(|(v, _)| *v == current) {
+            // Empty is the first service's Fastest.
+            let mut current = r.str("vpn.on-demand-vpn").unwrap_or_default();
+            if current.is_empty() && let Some((first, _)) = choices.first() {
+                current = first.clone();
+            }
+            if !current.is_empty() && !choices.iter().any(|(v, _)| *v == current) {
                 choices.push((current.clone(), current.clone()));
             }
             let selected = choices.iter().position(|(v, _)| *v == current).unwrap_or(0);
@@ -1025,7 +983,8 @@ impl Component for Vpn {
         let r = Rows::new(&self.at);
         let theme = isle_ui::theme();
         let t = &theme.tokens;
-        let mut signing_out = use_state(|| false);
+        // The service whose Sign Out… was pressed, while its sheet asks.
+        let mut signing_out = use_state(|| None::<&'static dyn isle_network::services::Provider>);
         let vpns: Vec<isle_network::Vpn> = services
             .network
             .read()
@@ -1035,7 +994,7 @@ impl Component for Vpn {
             .filter(|v| v.service.is_none())
             .cloned()
             .collect();
-        let proton = services.vpn.read().state.proton.clone();
+        let vpn_services = services.vpn.read().state.clone();
         let mut imported = services.imported;
         let added = match &*imported.read() {
             Some(crate::services::Imported::Added(name)) => Some(name.clone()),
@@ -1072,11 +1031,16 @@ impl Component for Vpn {
         });
 
         let mut body = rect().width(Size::fill()).spacing(20.);
-        let shown_proton = !matches!(proton.account, Account::Absent | Account::Reading);
-        if shown_proton {
-            let (description, button) = match &proton.account {
+        let mut any_service = false;
+        for service in &vpn_services.all {
+            let Some(p) = service.provider() else { continue };
+            if matches!(service.account, Account::Absent | Account::Reading) {
+                continue;
+            }
+            any_service = true;
+            let (description, button) = match &service.account {
                 Account::SignedIn(who) => {
-                    let place = match &proton.server {
+                    let place = match &service.server {
                         Some(s) => {
                             let load = s.load.map(|l| format!(" · {l}% load")).unwrap_or_default();
                             format!("Connected to {}, {}{load}", s.name, s.place())
@@ -1091,24 +1055,26 @@ impl Component for Vpn {
                 ),
                 _ => ("Signed out.".into(), "Sign In…"),
             };
-            let signed_in = proton.account.signed_in();
+            let signed_in = service.account.signed_in();
             let card = r
-                .row("proton", "Proton VPN", None)
+                .row(p.id(), p.name(), None)
                 .leading(Glyph::new("shield", 20., colour(t.colour_text)))
                 .description(description)
                 .control(isle_ui::Button::new(button).small().on_press(move |_| {
                     if signed_in {
-                        signing_out.set(true);
+                        signing_out.set(Some(p));
                     } else {
-                        services.act(Act::ProtonSignIn);
+                        services.act(Act::VpnSignIn(p.id().into()));
                     }
                 }));
             body = body.child(form::group(None, vec![card.into_element()]));
-            if signed_in && !proton.settings.is_empty() {
-                let mut settings = proton.settings.clone();
-                settings.sort_by_key(|s| OPTION_ORDER.iter().position(|k| *k == s.key).unwrap_or(usize::MAX));
-                let rows = settings.iter().map(|s| option_row(&r, s, services)).collect();
-                body = body.child(form::group(Some("Proton VPN options".into()), rows));
+            if signed_in && !service.settings.is_empty() {
+                let rows = service
+                    .settings
+                    .iter()
+                    .map(|s| option_row(&r, p.id(), s, services))
+                    .collect();
+                body = body.child(form::group(Some(format!("{} options", p.name())), rows));
             }
         }
         if !vpns.is_empty() {
@@ -1159,27 +1125,27 @@ impl Component for Vpn {
                 })
                 .collect();
             body = body.child(form::group(Some("Connections".into()), rows));
-        } else if !shown_proton {
+        } else if !any_service {
             body = body.child(ui::missing("No VPNs"));
         }
         body = body.child(AddConfiguration { on_import: import });
-        if shown_proton || !vpns.is_empty() {
+        if any_service || !vpns.is_empty() {
             body = body.child(OnDemand { at: self.at.clone() });
         }
-        if *signing_out.read() {
+        if let Some(p) = *signing_out.read() {
             body = body.child(ui::sheet(
                 360.,
                 vec![ui::alert_text(
-                    "Sign out of Proton VPN?",
+                    &format!("Sign out of {}?", p.name()),
                     "Its places and options need you signed in again.",
                 )],
                 vec![
-                    ("Cancel".into(), EventHandler::new(move |_| signing_out.set(false))),
+                    ("Cancel".into(), EventHandler::new(move |_| signing_out.set(None))),
                     (
                         "Sign Out".into(),
                         EventHandler::new(move |_| {
-                            services.act(Act::ProtonSignOut);
-                            signing_out.set(false);
+                            services.act(Act::VpnSignOut(p.id().into()));
+                            signing_out.set(None);
                         }),
                     ),
                 ],

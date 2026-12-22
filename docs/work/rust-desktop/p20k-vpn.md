@@ -51,8 +51,8 @@ Proton's passes through Isle.
    Centre's page, the island and Settings › VPN for it; importing
    WireGuard and OpenVPN files; Spotlight's VPN actions; connecting on
    demand (cuttable).
-2. **Out:** other services (Mullvad, Tailscale: each is code, added when
-   one is used); Proton's split tunnelling (its daemon, a later packet);
+2. **Out:** other services (Mullvad, Tailscale: each is a provider added
+   when one is used, B220); Proton's split tunnelling (its daemon, a later packet);
    Proton's sign-in inside Isle (its CLI asks in a terminal).
 
 ### The service
@@ -333,7 +333,7 @@ there. The VM's imports ran inside the signed-in session.
 ## Outcome
 
 Built and walked in the VM on 2026-12-19 in phases 20k.0–20k.8; closed the
-same day. B214–B219 record the decisions, and ARCHITECTURE has How a VPN
+same day. B214–B220 record the decisions, and ARCHITECTURE has How a VPN
 connects. Choice 12's tests pass headless (`isle-network`'s
 `tests/import.rs` and its Proton tests, `isle-compositor`'s
 `tests/vpn.rs`, Settings' pane tests); choice 13's bars hold (Finding 15).
@@ -348,6 +348,13 @@ Differences from the plan:
   typed (Finding 12).
 - **Protocol is not an option row** (Finding 3); Custom DNS shows its
   servers.
+- **Services are providers** (B220), after review: Proton is one
+  `Provider` in `PROVIDERS`, and nothing outside its file names it. Rows,
+  Spotlight's ids and `vpn.on-demand-vpn` name a service's places
+  `{service}:…`; the setting's default is empty, the first signed-in
+  service's Fastest.
+- **The last used is the VPN last up,** however it was connected: from
+  Settings, on demand or the service's own tool too.
 
 Open at the close: Proton's tunnel as NetworkManager holds it on the host
 (Finding 5) is read from Proton's source, not yet from a connect there;

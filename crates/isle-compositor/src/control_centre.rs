@@ -428,14 +428,14 @@ impl State {
                 if page != panel.page {
                     self.isle.services.vpn.search.clear();
                     // A sign-in made elsewhere, in Settings say, shows when the page opens.
-                    let proton = &self.isle.services.vpn.services.state.proton.account;
-                    if page.as_deref() == Some("vpn")
-                        && matches!(
-                            proton,
+                    let unsigned = self.isle.services.vpn.services.state.all.iter().any(|s| {
+                        matches!(
+                            s.account,
                             isle_network::services::Account::SignedOut
                                 | isle_network::services::Account::Lapsed(_)
                         )
-                    {
+                    });
+                    if page.as_deref() == Some("vpn") && unsigned {
                         isle_network::services::reread();
                     }
                 }

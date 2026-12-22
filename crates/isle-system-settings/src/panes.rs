@@ -107,7 +107,21 @@ const fn pane(
 }
 
 /// Every pane P13 builds, in the sidebar's order (`p1/structure/settings.md`).
-pub static PANES: &[Pane] = &[
+pub static PANES: std::sync::LazyLock<Vec<Pane>> = std::sync::LazyLock::new(|| {
+    PANES_FIXED
+        .iter()
+        .map(|p| match p.id {
+            "vpn" => Pane {
+                rows: vpn_rows(),
+                ..p.clone()
+            },
+            _ => p.clone(),
+        })
+        .collect()
+});
+
+/// The panes as written; the VPN pane's rows come from its services.
+static PANES_FIXED: &[Pane] = &[
     Pane {
         keywords: &["wireless", "wlan", "network"],
         rows: &[
@@ -132,14 +146,8 @@ pub static PANES: &[Pane] = &[
         ..pane("network", "Network", "globe", Hue::Blue, 1, "See how this computer is connected, and each connection's details.")
     },
     Pane {
-        keywords: &["proton", "wireguard", "openvpn", "tunnel", "import"],
-        rows: &[
-            RowDef::new("proton", "Proton VPN").keywords(&["sign in", "sign out"]),
-            RowDef::new("kill-switch", "Kill switch"),
-            RowDef::new("netshield", "NetShield").keywords(&["ad blocker", "trackers"]),
-            RowDef::new("on-demand", "Connect on networks you don't trust").key("vpn.on-demand").keywords(&["on demand", "trusted networks", "public wi-fi"]),
-        ],
-        ..pane("vpn", "VPN", "isle-vpn", Hue::Blue, 1, "Proton VPN, your VPN connections, and importing one.")
+        keywords: &["wireguard", "openvpn", "tunnel", "import"],
+        ..pane("vpn", "VPN", "isle-vpn", Hue::Blue, 1, "Your VPN services and connections, and importing one.")
     },
     Pane {
         keywords: &["power", "performance", "power profile", "sleep", "keep awake", "caffeinate"],
@@ -358,6 +366,25 @@ pub static PANES: &[Pane] = &[
     },
 ];
 
+/// The VPN pane's rows: each service's card and the options its search finds, then on demand.
+fn vpn_rows() -> &'static [RowDef] {
+    let mut rows = Vec::new();
+    for p in isle_network::services::PROVIDERS {
+        rows.push(RowDef::new(p.id(), p.name()).keywords(p.keywords()));
+        for option in p.options() {
+            let Some(keywords) = option.keywords else { continue };
+            let id: &'static str = Box::leak(format!("{}:{}", p.id(), option.key).into_boxed_str());
+            rows.push(RowDef::new(id, option.label).keywords(keywords));
+        }
+    }
+    rows.push(
+        RowDef::new("on-demand", "Connect on networks you don't trust")
+            .key("vpn.on-demand")
+            .keywords(&["on demand", "trusted networks", "public wi-fi"]),
+    );
+    rows.leak()
+}
+
 pub fn find(id: &str) -> Option<&'static Pane> {
     PANES.iter().find(|p| p.id == id)
 }
@@ -373,7 +400,7 @@ pub fn index() -> String {
     let mut out = String::from(
         "// Written by `isle-settings --write-index` from the panes; a test keeps it current.\n",
     );
-    for pane in PANES {
+    for pane in PANES.iter() {
         let mut write = |id: &str, label: &str, also: &[&str]| {
             out.push_str(&format!(
                 "row pane={} id={} label={} pane-label={}",
@@ -406,7 +433,7 @@ mod tests {
         ids.dedup();
         assert_eq!(ids.len(), PANES.len());
         assert!(find(FIRST).is_some());
-        for pane in PANES {
+        for pane in PANES.iter() {
             let mut rows: Vec<&str> = pane.rows.iter().map(|r| r.id).collect();
             rows.sort();
             rows.dedup();

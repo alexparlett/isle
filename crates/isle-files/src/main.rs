@@ -142,6 +142,8 @@ pub struct Shared {
     quick_look: RefCell<Option<quicklook::Open>>,
     /// The next Quick Look opens full screen.
     quick_look_full: std::cell::Cell<bool>,
+    /// What the open Quick Look shows once its unsaved Markup is saved or let go.
+    quick_look_next: RefCell<Option<quicklook::Next>>,
 }
 
 impl Shared {
@@ -503,14 +505,13 @@ impl Shared {
             return;
         }
         let open = *self.quick_look.borrow();
-        if let Some(mut open) = open {
-            open.items.set(items);
-            open.index.set(index);
-            open.marking.set(markup);
-            open.trimming.set(trim);
-            open.shot.set(shot);
-            open.caller = caller;
-            *self.quick_look.borrow_mut() = Some(open);
+        if let Some(open) = open {
+            let next = quicklook::Next { items, index, markup, trim, shot, caller };
+            if open.may_leave(quicklook::Leave::Next) {
+                self.show_next(open, next);
+            } else {
+                *self.quick_look_next.borrow_mut() = Some(next);
+            }
             if let Some(token) = token {
                 self.app().activate(open.key, &token);
             }
@@ -536,6 +537,17 @@ impl Shared {
         self.app().guard_close(key, move || open.may_leave(quicklook::Leave::Close));
         *self.quick_look.borrow_mut() = Some(open);
         ql1::VISIBLE.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Puts `next` in the open window.
+    fn show_next(&self, mut open: quicklook::Open, next: quicklook::Next) {
+        open.items.set(next.items);
+        open.index.set(next.index);
+        open.marking.set(next.markup);
+        open.trimming.set(next.trim);
+        open.shot.set(next.shot);
+        open.caller = next.caller;
+        *self.quick_look.borrow_mut() = Some(open);
     }
 
     /// Follows the caller's selection while Quick Look is open from it.
@@ -564,11 +576,21 @@ impl Shared {
     pub fn leave_quick_look(&self, then: quicklook::Leave) {
         let open = *self.quick_look.borrow();
         let Some(mut open) = open else { return };
+        // A save already going when something else was shown ends with its own `then`.
+        let then = match *open.leaving.peek() {
+            Some(quicklook::Leave::Next) if then != quicklook::Leave::Quit => quicklook::Leave::Next,
+            _ => then,
+        };
         open.dirty.set(false);
         open.leaving.set(None);
         match then {
             quicklook::Leave::Markup => open.marking.set(false),
             quicklook::Leave::Close => self.app().close(open.key),
+            quicklook::Leave::Next => {
+                if let Some(next) = self.quick_look_next.borrow_mut().take() {
+                    self.show_next(open, next);
+                }
+            }
             quicklook::Leave::Quit => {
                 self.app().close(open.key);
                 self.app().quit();
@@ -842,6 +864,8 @@ impl Delegate for Files {
                 }
                 ql1::SELECT => {
                     if let Some(open) = self.shared.quick_look_open().filter(|o| o.caller == quicklook::Caller::Bus)
+                        && !*open.marking.peek()
+                        && !*open.trimming.peek()
                         && let Some(i) = params.first().and_then(|p| p.parse::<usize>().ok())
                     {
                         let mut index = open.index;
@@ -946,6 +970,7 @@ fn main() {
         waiting: RefCell::default(),
         quick_look: RefCell::default(),
         quick_look_full: Default::default(),
+        quick_look_next: RefCell::default(),
         hidden: State::create_global(memory.hidden),
         tab_bar: State::create_global(memory.tab_bar),
         collapsed: State::create_global(memory.collapsed.clone()),

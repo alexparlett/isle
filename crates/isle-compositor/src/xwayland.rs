@@ -565,7 +565,7 @@ impl XwmHandler for State {
                     mime_types.clone(),
                     crate::clipboard::Owner::Xwayland,
                 );
-                self.clipboard_offered(mime_types);
+                self.clipboard_offered(mime_types, None);
                 self.record_copy();
             }
             SelectionTarget::Primary => set_primary_selection(

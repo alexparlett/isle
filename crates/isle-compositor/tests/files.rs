@@ -1607,6 +1607,145 @@ async fn a_shot_from_its_thumbnail_takes_the_keyboard_and_draws_only_with_a_tool
     assert!(!app.printed_part("panicked"));
 }
 
+/// Shows `path` in Quick Look as the capture thumbnail does.
+async fn show_shot(isle: &Isle, path: &std::path::Path) {
+    let uri = format!("file://{}", path.display());
+    isle.bus
+        .call_method(
+            Some(APP),
+            "/io/github/alexparlett/Isle/QuickLook1",
+            Some("io.github.alexparlett.Isle.QuickLook1"),
+            "Show",
+            &(vec![uri.as_str()], 0u32, "isle:capture-thumbnail", (0i32, 0i32, 0i32, 0i32), "shot", ""),
+        )
+        .await
+        .unwrap();
+    wait_until(|| async { isle.windows().await.iter().any(|w| w.title == "Quick Look" && w.focused) }).await;
+}
+
+/// The size of each image in clipboard history, newest first.
+fn copied_sizes(isle: &Isle) -> Vec<(u64, u64)> {
+    let index = std::fs::read(isle.dir.join("state/isle/clipboard/index.json")).unwrap_or_default();
+    let items: Vec<serde_json::Value> = serde_json::from_slice(&index).unwrap_or_default();
+    items.iter().filter_map(|i| Some((i["size"][0].as_u64()?, i["size"][1].as_u64()?))).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_shot_takes_the_open_window_and_is_the_one_copied() {
+    let Some(bin) = files_bin() else {
+        eprintln!("skipped: build isle-files first");
+        return;
+    };
+    let mut isle = Isle::start("files-shot-again").await;
+    let (app, home) = start_files(&mut isle, &bin, &[]);
+    isle.wait_for_window(APP).await;
+    app.wait_for_part("serving FileManager1").await;
+    let (red, tall) = (home.join("Pictures/red.png"), home.join("Pictures/tall.png"));
+    let before = [std::fs::read(&red).unwrap(), std::fs::read(&tall).unwrap()];
+    show_shot(&isle, &red).await;
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    let w = isle.windows().await.into_iter().find(|w| w.title == "Quick Look").unwrap();
+    let test = isle.test().await;
+
+    // A pen stroke on the first shot, unsaved when the second arrives.
+    click(&isle, (w.x as f64 + 16. + 15., w.y as f64 + 52. + 20.), &[], 1).await;
+    let (cx, cy) = (w.x as f64 + w.width as f64 / 2., w.y as f64 + w.height as f64 / 2. + 40.);
+    test.pointer_to(cx - 60., cy).await.unwrap();
+    test.button(272, true).await.unwrap();
+    for step in 1..=10 {
+        test.pointer_to(cx - 60. + 10. * step as f64, cy).await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    test.button(272, false).await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+
+    show_shot(&isle, &tall).await;
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    isle.keep_shot("files-shot-again").await;
+    isle.chord(&[SUPER, KEY_C]).await;
+    wait_until(|| async { copied_sizes(&isle).first() == Some(&(100, 300)) }).await;
+    isle.chord(&[ESC]).await;
+    wait_until(|| async { !isle.windows().await.iter().any(|w| w.title == "Quick Look") }).await;
+    wait_until(|| async { std::fs::read(&red).unwrap() != before[0] }).await;
+    assert_eq!(std::fs::read(&tall).unwrap(), before[1], "the stroke went on the shot it was drawn on");
+    assert!(!app.printed_part("panicked"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shot_copied_and_closed_at_once_is_on_the_clipboard_after_files_quits() {
+    let Some(bin) = files_bin() else {
+        eprintln!("skipped: build isle-files first");
+        return;
+    };
+    let mut isle = Isle::start("files-shot-closed").await;
+    let (app, home) = start_files(&mut isle, &bin, &[]);
+    let browser = isle.wait_for_window(APP).await.id;
+    app.wait_for_part("serving FileManager1").await;
+    let shot = home.join("Pictures/wide.png");
+    write_png(&shot, 3840, 2160, [40, 60, 160]);
+    show_shot(&isle, &shot).await;
+    assert!(isle.windows_proxy().await.close(browser).await.unwrap());
+    wait_until(|| async { isle.windows().await.iter().filter(|w| w.app_id == APP).count() == 1 }).await;
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+
+    isle.chord(&[SUPER, KEY_C]).await;
+    isle.chord(&[ESC]).await;
+    wait_until(|| async { app.exited() }).await;
+    wait_until(|| async { copied_sizes(&isle).first() == Some(&(3840, 2160)) }).await;
+    // Pasted as text the shot is its path, which Isle now offers itself.
+    let test = isle.test().await;
+    wait_until(|| async { test.clipboard().await.unwrap() == shot.display().to_string() }).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shot_is_copied_as_its_window_opens_and_with_its_marks_as_it_closes() {
+    let Some(bin) = files_bin() else {
+        eprintln!("skipped: build isle-files first");
+        return;
+    };
+    let mut isle = Isle::start("files-shot-early").await;
+    let (app, home) = start_files(&mut isle, &bin, &[]);
+    let browser = isle.wait_for_window(APP).await.id;
+    app.wait_for_part("serving FileManager1").await;
+    let shot = home.join("Pictures/red.png");
+    show_shot(&isle, &shot).await;
+    isle.chord(&[SUPER, KEY_C]).await;
+    wait_until(|| async { copied_sizes(&isle) == [(400, 300)] }).await;
+
+    assert!(isle.windows_proxy().await.close(browser).await.unwrap());
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    let w = isle.windows().await.into_iter().find(|w| w.title == "Quick Look").unwrap();
+    let test = isle.test().await;
+    click(&isle, (w.x as f64 + 16. + 15., w.y as f64 + 52. + 20.), &[], 1).await;
+    let (cx, cy) = (w.x as f64 + w.width as f64 / 2., w.y as f64 + w.height as f64 / 2. + 40.);
+    test.pointer_to(cx - 60., cy).await.unwrap();
+    test.button(272, true).await.unwrap();
+    for step in 1..=10 {
+        test.pointer_to(cx - 60. + 10. * step as f64, cy).await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    test.button(272, false).await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    // The first Escape drops the pen, the second is Done.
+    isle.chord(&[SUPER, KEY_C]).await;
+    isle.chord(&[ESC]).await;
+    isle.chord(&[ESC]).await;
+    wait_until(|| async { app.exited() }).await;
+    wait_until(|| async { copied_sizes(&isle) == [(400, 300), (400, 300)] }).await;
+    let plain = |name: &str| {
+        let file = std::fs::File::open(isle.dir.join("state/isle/clipboard").join(name)).unwrap();
+        let mut reader = png::Decoder::new(std::io::BufReader::new(file)).read_info().unwrap();
+        let mut buf = vec![0; reader.output_buffer_size()];
+        let info = reader.next_frame(&mut buf).unwrap();
+        let mut pixels = buf[..info.buffer_size()].chunks(info.color_type.samples());
+        let first = pixels.next().unwrap();
+        pixels.all(|p| p == first)
+    };
+    assert!(plain("1-1"), "the first copy is the picture as it was");
+    assert!(!plain("2-0"), "the second copy has the stroke");
+    assert!(!app.printed_part("panicked"));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_band_selects_new_items_are_named_in_place_and_middle_and_option_clicks_open() {
     let Some(bin) = files_bin() else {

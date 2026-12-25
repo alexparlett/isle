@@ -7,8 +7,12 @@
 use std::{
     io::{Read, Write},
     os::fd::OwnedFd,
-    sync::{Arc, mpsc},
-    time::Duration,
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicUsize, Ordering},
+        mpsc,
+    },
+    time::{Duration, Instant},
 };
 
 use freya::{
@@ -100,8 +104,33 @@ pub enum SecretEnd {
     Withdrawn,
 }
 
+/// What the selection offers: contents at hand, or being made, empty when that failed.
+enum Offered {
+    Now(Contents),
+    Later(Arc<OnceLock<Contents>>),
+}
+
+impl Offered {
+    /// The bytes of the first of `types` it has; waits for contents still being made.
+    fn find(&self, types: &[String]) -> impl FnOnce() -> Option<(String, Vec<u8>)> + Send + 'static {
+        let pick = {
+            let types = types.to_vec();
+            move |contents: &Contents| types.iter().find_map(|t| contents.iter().find(|(c, _)| c == t).cloned())
+        };
+        let (now, later) = match self {
+            Offered::Now(contents) => (pick(contents), None),
+            Offered::Later(making) => (None, Some(making.clone())),
+        };
+        move || later.map_or(now, |making| pick(making.wait()))
+    }
+}
+
 enum Ask {
     SetSelection(Contents),
+    /// A selection of these types whose contents are still being made.
+    SetLater(Vec<String>, Arc<OnceLock<Contents>>),
+    /// Answers once the selection has been read by another client, or there is none to read.
+    Settle(mpsc::Sender<()>),
     /// A selection whose contents are zeroed when it ends, and which says how it ended.
     SetSecret(Contents, futures_channel::oneshot::Sender<SecretEnd>),
     /// Ends the secret selection, if it is still the selection.
@@ -161,6 +190,9 @@ impl Data {
             serial: 0,
             press: None,
             selection: None,
+            read: false,
+            writing: Arc::default(),
+            settling: Vec::new(),
             secret: None,
             drag: None,
             accepts: Vec::new(),
@@ -191,6 +223,26 @@ impl Data {
     /// Makes `contents` the selection, as the last key or click allows.
     pub fn set_selection(&self, contents: Contents) {
         self.ask(Ask::SetSelection(contents));
+    }
+
+    /// Makes the selection now, as the last key or click allows, with contents of `types` that
+    /// `make` returns from a thread of its own.
+    pub fn set_selection_later(&self, types: Vec<String>, make: impl FnOnce() -> Option<Contents> + Send + 'static) {
+        let making = Arc::new(OnceLock::new());
+        self.ask(Ask::SetLater(types, making.clone()));
+        std::thread::spawn(move || {
+            // A panic in `make` must not leave a reader waiting.
+            let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(make));
+            let _ = making.set(made.ok().flatten().unwrap_or_default());
+        });
+    }
+
+    /// Waits until the compositor has read a selection just made, which goes with the app
+    /// otherwise: at most `ASKED` for it to ask and `SETTLE` in all.
+    pub fn settle(&self) {
+        let (tx, rx) = mpsc::channel();
+        self.ask(Ask::Settle(tx));
+        let _ = rx.recv_timeout(SETTLE);
     }
 
     /// Makes `contents` the selection as a secret: zeroed when it ends, and the receiver
@@ -231,6 +283,10 @@ impl Data {
     }
 }
 
+/// How long an app that quits waits for its copy to be asked for, and to be read.
+const ASKED: Duration = Duration::from_millis(250);
+const SETTLE: Duration = Duration::from_secs(3);
+
 struct State {
     /// The compositor's manager, at the version with visibility; none on another compositor.
     titlebars: Option<IsleTitlebarManagerV1>,
@@ -250,7 +306,12 @@ struct State {
     serial: u32,
     /// The last button press: its serial and surface, for starting a drag.
     press: Option<(u32, WlSurface)>,
-    selection: Option<(CopyPasteSource, Contents)>,
+    selection: Option<(CopyPasteSource, Offered)>,
+    /// The selection was asked for by another client.
+    read: bool,
+    /// Writes of it still going.
+    writing: Arc<AtomicUsize>,
+    settling: Vec<(Instant, mpsc::Sender<()>)>,
     /// Set while the selection is a secret.
     secret: Option<futures_channel::oneshot::Sender<SecretEnd>>,
     drag: Option<(DragSource, Contents)>,
@@ -276,13 +337,16 @@ fn serve(conn: &Connection, queue: &mut EventQueue<State>, qh: &QueueHandle<Stat
             return;
         }
         let _ = conn.flush();
+        state.settle();
         let Some(guard) = queue.prepare_read() else { continue };
         let fd = guard.connection_fd();
         let mut fds = [
             rustix::event::PollFd::new(&fd, rustix::event::PollFlags::IN),
             rustix::event::PollFd::new(wake, rustix::event::PollFlags::IN),
         ];
-        if rustix::event::poll(&mut fds, None).is_err() {
+        // A write's end wakes nothing, so it is looked for while someone waits on it.
+        let look = rustix::event::Timespec { tv_sec: 0, tv_nsec: 5_000_000 };
+        if rustix::event::poll(&mut fds, (!state.settling.is_empty()).then_some(&look)).is_err() {
             continue;
         }
         let (wayland, woken) = (!fds[0].revents().is_empty(), !fds[1].revents().is_empty());
@@ -343,7 +407,11 @@ impl State {
             let _ = conn.flush();
             return;
         }
-        if matches!(ask, Ask::SetSelection(_) | Ask::SetSecret(..)) {
+        if let Ask::Settle(done) = ask {
+            self.settling.push((Instant::now(), done));
+            return;
+        }
+        if matches!(ask, Ask::SetSelection(_) | Ask::SetLater(..) | Ask::SetSecret(..)) {
             self.end_secret(SecretEnd::Replaced);
         }
         let Some(device) = &self.device else { return };
@@ -351,19 +419,28 @@ impl State {
             Ask::SetSelection(contents) => {
                 let source = self.manager.create_copy_paste_source(qh, contents.iter().map(|(t, _)| t.clone()));
                 source.set_selection(device, self.serial);
-                self.selection = Some((source, contents));
+                self.selection = Some((source, Offered::Now(contents)));
+                self.read = false;
+            }
+            Ask::SetLater(types, making) => {
+                let source = self.manager.create_copy_paste_source(qh, types);
+                source.set_selection(device, self.serial);
+                self.selection = Some((source, Offered::Later(making)));
+                self.read = false;
             }
             Ask::SetSecret(contents, ended) => {
                 let source = self.manager.create_copy_paste_source(qh, contents.iter().map(|(t, _)| t.clone()));
                 source.set_selection(device, self.serial);
-                self.selection = Some((source, contents));
+                self.selection = Some((source, Offered::Now(contents)));
                 self.secret = Some(ended);
             }
-            Ask::WithdrawSecret => {}
+            Ask::WithdrawSecret | Ask::Settle(_) => {}
             Ask::ReadSelection(types, reply) => {
-                if let Some((_, contents)) = &self.selection {
-                    let found = types.iter().find_map(|t| contents.iter().find(|(c, _)| c == t).cloned());
-                    let _ = reply.send(found);
+                if let Some((_, offered)) = &self.selection {
+                    let find = offered.find(&types);
+                    std::thread::spawn(move || {
+                        let _ = reply.send(find());
+                    });
                     return;
                 }
                 let Some(offer) = device.data().selection_offer() else {
@@ -408,10 +485,24 @@ impl State {
         }
     }
 
+    /// Answers whoever waits for the selection to be read, once it is; a secret is not kept
+    /// past its app.
+    fn settle(&mut self) {
+        let unread = self.selection.is_some() && self.secret.is_none() && !self.read;
+        let writing = self.writing.load(Ordering::Acquire) > 0;
+        self.settling.retain(|(since, done)| {
+            let wait = writing || (unread && since.elapsed() < ASKED);
+            if !wait {
+                let _ = done.send(());
+            }
+            wait
+        });
+    }
+
     /// Zeroes and drops a secret selection, which destroys its source, and says how it ended.
     fn end_secret(&mut self, end: SecretEnd) {
         let Some(ended) = self.secret.take() else { return };
-        if let Some((_, mut contents)) = self.selection.take() {
+        if let Some((_, Offered::Now(mut contents))) = self.selection.take() {
             for (_, data) in &mut contents {
                 zeroize::Zeroize::zeroize(data);
             }
@@ -559,12 +650,27 @@ impl DataSourceHandler for State {
     fn accept_mime(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource, _: Option<String>) {}
 
     fn send_request(&mut self, _: &Connection, _: &QueueHandle<Self>, source: &WlDataSource, mime: String, mut pipe: WritePipe) {
-        let contents = [&self.selection.as_ref().map(|(s, c)| (s.inner().clone(), c)), &self.drag.as_ref().map(|(s, c)| (s.inner().clone(), c))]
-            .into_iter()
-            .flatten()
-            .find(|(s, _)| s == source)
+        if let Some((_, offered)) = self.selection.as_ref().filter(|(s, _)| s.inner() == source) {
+            let find = offered.find(&[mime]);
+            let writing = self.writing.clone();
+            writing.fetch_add(1, Ordering::AcqRel);
+            self.read = true;
+            std::thread::spawn(move || {
+                if let Some((_, mut data)) = find() {
+                    let _ = pipe.write_all(&data);
+                    zeroize::Zeroize::zeroize(&mut data);
+                }
+                drop(pipe);
+                writing.fetch_sub(1, Ordering::AcqRel);
+            });
+            return;
+        }
+        let dragged = self
+            .drag
+            .as_ref()
+            .filter(|(s, _)| s.inner() == source)
             .and_then(|(_, c)| c.iter().find(|(t, _)| *t == mime).map(|(_, d)| d.clone()));
-        if let Some(mut data) = contents {
+        if let Some(mut data) = dragged {
             std::thread::spawn(move || {
                 let _ = pipe.write_all(&data);
                 zeroize::Zeroize::zeroize(&mut data);

@@ -26,6 +26,8 @@ pub enum Leave {
     Close,
     /// Files quit.
     Quit,
+    /// Something else shown in the window.
+    Next,
 }
 
 /// The open Quick Look: its window, its items and the one shown.
@@ -42,6 +44,16 @@ pub struct Open {
     pub dirty: State<bool>,
     /// Asking whether to save them before this.
     pub leaving: State<Option<Leave>>,
+    pub caller: Caller,
+}
+
+/// Something to show in the window that is open.
+pub struct Next {
+    pub items: Vec<PathBuf>,
+    pub index: usize,
+    pub markup: bool,
+    pub trim: bool,
+    pub shot: bool,
     pub caller: Caller,
 }
 
@@ -140,23 +152,32 @@ impl App for QuickLookWindow {
             move || shared.close_quick_look()
         };
         // ⌘C: an image as a PNG, with Markup's edits drawn in, and as its file when unchanged;
-        // anything else as its file.
+        // anything else as its file. The selection is made at once, while the window has the
+        // keyboard to make it with; what must be drawn or encoded follows.
         let copy = {
             let shared = shared.clone();
             let path = path.clone();
             move |edits: crate::markup::Edits| {
                 let (Some(data), Some(path)) = (shared.app().data(), path.clone()) else { return };
-                if !*editable.peek() {
+                if !*editable.peek() && !*shot.peek() {
                     data.set_selection(crate::transfer::contents(&[path], false));
                     return;
                 }
-                spawn(async move {
-                    let read = path.clone();
-                    let unchanged = edits.is_empty();
-                    match off_thread(move || crate::markup::png(&read, &edits)).await {
-                        Some(Ok(png)) => data.set_selection(crate::transfer::image(png, unchanged.then_some(path.as_path()))),
-                        Some(Err(err)) => tracing::warn!("not copied: {err}"),
-                        None => {}
+                let bytes = match std::fs::read(&path) {
+                    Ok(bytes) => bytes,
+                    Err(err) => return tracing::warn!("not copied: {err}"),
+                };
+                let file = edits.is_empty().then_some(path);
+                if file.is_some() && bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+                    data.set_selection(crate::transfer::image(bytes, file.as_deref()));
+                    return;
+                }
+                let types = crate::transfer::image(Vec::new(), file.as_deref()).into_iter().map(|(t, _)| t).collect();
+                data.set_selection_later(types, move || match crate::markup::png(&bytes, &edits) {
+                    Ok(png) => Some(crate::transfer::image(png, file.as_deref())),
+                    Err(err) => {
+                        tracing::warn!("not copied: {err}");
+                        None
                     }
                 });
             }
@@ -295,7 +316,8 @@ impl App for QuickLookWindow {
                 }),
             }
             .into_element(),
-            Some(path) if *marking.read() && *editable.read() => crate::markup_view::MarkupView {
+            // A shot is a picture Markup edits, known before its kind is read.
+            Some(path) if *marking.read() && (*editable.read() || *shot.read()) => rect().key((path.clone(), *written.read())).expanded().child(crate::markup_view::MarkupView {
                 path,
                 dirty,
                 leaving,
@@ -313,9 +335,9 @@ impl App for QuickLookWindow {
                 shot: *shot.read(),
                 on_copy: EventHandler::new(copy),
                 on_trash: shot.read().then(|| EventHandler::new(move |_| trash())),
-            }
+            })
             .into_element(),
-            Some(path) if *trimming.read() && media.read().is_some() => crate::trim::TrimView {
+            Some(path) if *trimming.read() && media.read().is_some() => rect().key((path.clone(), *written.read())).expanded().child(crate::trim::TrimView {
                 video: media.read().unwrap_or(false),
                 path,
                 on_end: EventHandler::new(move |wrote: bool| {
@@ -325,7 +347,7 @@ impl App for QuickLookWindow {
                         written.set(n + 1);
                     }
                 }),
-            }
+            })
             .into_element(),
             Some(path) => rect().key(*written.read()).expanded().child(Look { path, facts }).into_element(),
             None => facts,

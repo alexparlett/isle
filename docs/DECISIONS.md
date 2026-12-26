@@ -2714,3 +2714,19 @@ report its own, which nothing does yet. Rejected: a service described in a
 data file with its tool's commands and output patterns, since each tool's
 text, sign-in and errors differ too much to describe; an enum of services,
 which spreads each new one across every match.
+
+**B221 · A copy outlives the app that made it.** Built after screenshots
+copied with ⌘C were gone once Quick Look closed: Files quits with its last
+window, and a Wayland selection goes with its client. When the client that
+owns the clipboard disconnects, Isle offers what it read of the copy
+(text, an image, a file list; up to 64 MB a type, history still keeping
+8), as macOS's pasteboard does. Never a copy marked secret or from an
+excluded app, nor an X11 app's, whose quitting looks the same as clearing
+the clipboard on purpose. Isle's apps wait as they quit for their copy to
+be read. Quick Look makes the selection as ⌘C is pressed, a PNG as its own
+bytes and marks drawn after, so closing at once does not lose it. A new
+screenshot opened in a Quick Look already open replaces the picture, its
+marks and its tool, the last one's marks saved to its own file first.
+Rejected: Files staying up after a copy; Isle taking over every copy as it
+is made, which drops the types it does not read; copying each screenshot
+unasked, which replaces what was on the clipboard.

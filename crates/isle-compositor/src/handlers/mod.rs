@@ -105,13 +105,20 @@ impl SelectionHandler for State {
         &mut self,
         ty: smithay::wayland::selection::SelectionTarget,
         source: Option<smithay::wayland::selection::SelectionSource>,
-        _seat: Seat<Self>,
+        seat: Seat<Self>,
     ) {
         let types = source.map(|s| s.mime_types());
         self.tell_xwayland(ty, types.clone());
         if ty == smithay::wayland::selection::SelectionTarget::Clipboard {
             let copied = types.is_some();
-            self.clipboard_offered(types.unwrap_or_default());
+            use smithay::wayland::seat::WaylandFocus;
+            // Smithay lets only the client with the keyboard set it.
+            let owner = seat
+                .get_keyboard()
+                .and_then(|k| k.current_focus())
+                .and_then(|f| f.wl_surface().and_then(|s| s.client()))
+                .map(|c| c.id());
+            self.clipboard_offered(types.unwrap_or_default(), owner);
             // Smithay makes the source current after this returns, so it is read after.
             if copied {
                 self.isle.loop_handle.insert_idle(|state| state.record_copy());

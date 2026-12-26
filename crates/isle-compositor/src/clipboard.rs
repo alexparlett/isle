@@ -15,13 +15,18 @@ use smithay::wayland::selection::{
         request_data_device_client_selection, set_data_device_selection,
     },
 };
+use smithay::reexports::wayland_server::backend::ClientId;
 use tracing::warn;
 
 use crate::state::State;
 
 /// The most a read of a client's offer takes in, and how long it may take.
-pub const READ_CAP: usize = 8 << 20;
+pub const READ_CAP: usize = 64 << 20;
+/// The most of one type history keeps (B78).
+const ITEM_CAP: usize = 8 << 20;
 pub const READ_TIMEOUT: Duration = Duration::from_secs(1);
+/// How long a copy may take to arrive for history: an app may still be drawing it.
+const RECORD_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Text's types, as clients ask for them.
 pub const TEXT_TYPES: [&str; 5] = [
@@ -49,6 +54,23 @@ impl Pick {
         }
     }
 
+    /// Its text under every name clients ask for it by.
+    fn with_text_names(mut self) -> Self {
+        let text = self
+            .types
+            .iter()
+            .find(|(t, _)| t.starts_with("text/plain") || t == "UTF8_STRING")
+            .map(|(_, b)| b.clone());
+        if let Some(text) = text {
+            for name in TEXT_TYPES {
+                if !self.types.iter().any(|(t, _)| t == name) {
+                    self.types.push((name.to_owned(), text.clone()));
+                }
+            }
+        }
+        self
+    }
+
     fn bytes(&self, mime: &str) -> Option<Arc<Vec<u8>>> {
         self.types
             .iter()
@@ -73,9 +95,8 @@ pub fn write_off_loop(runtime: &tokio::runtime::Handle, fd: OwnedFd, bytes: Arc<
     });
 }
 
-/// Reads a pipe until it closes, at most `READ_CAP` bytes and `READ_TIMEOUT`; `None` past
-/// either.
-pub fn read_pipe(fd: OwnedFd) -> Option<Vec<u8>> {
+/// Reads a pipe until it closes, at most `READ_CAP` bytes and `timeout`; `None` past either.
+pub fn read_pipe(fd: OwnedFd, timeout: Duration) -> Option<Vec<u8>> {
     use std::os::fd::AsRawFd;
     let file = std::fs::File::from(fd);
     let raw = file.as_raw_fd();
@@ -84,7 +105,7 @@ pub fn read_pipe(fd: OwnedFd) -> Option<Vec<u8>> {
     let mut file = file;
     let mut buf = [0u8; 64 * 1024];
     loop {
-        let left = READ_TIMEOUT.checked_sub(started.elapsed())?;
+        let left = timeout.checked_sub(started.elapsed())?;
         let mut poll = libc::pollfd {
             fd: raw,
             events: libc::POLLIN,
@@ -116,6 +137,7 @@ impl State {
     }
 
     fn offer(&mut self, pick: Arc<Pick>) {
+        self.isle.clipboard.current = Copied::default();
         let dh = self.isle.display_handle.clone();
         let types: Vec<String> = pick.types.iter().map(|(t, _)| t.clone()).collect();
         set_data_device_selection(&dh, &self.isle.seat, types.clone(), Owner::Isle(pick));
@@ -225,7 +247,7 @@ impl State {
             return then(self, None);
         }
         worker.spawn_blocking(move || {
-            let text = read_pipe(read).map(|b| String::from_utf8_lossy(&b).into_owned());
+            let text = read_pipe(read, READ_TIMEOUT).map(|b| String::from_utf8_lossy(&b).into_owned());
             to_loop.post(move |state| then(state, text));
         });
     }
@@ -270,7 +292,7 @@ impl State {
             self.paste_into(target);
             return;
         }
-        self.read_selection(move |state, previous| {
+        self.read_selection(READ_TIMEOUT, move |state, previous| {
             let pick = Arc::new(pick);
             state.offer(pick.clone());
             state.isle.clipboard.restore = Some(Restore {
@@ -326,7 +348,11 @@ impl State {
 
     /// The clipboard's text, image and file types as a pick of Isle's own, read off the loop
     /// when a client offers them; `None` when nothing is copied.
-    pub fn read_selection(&mut self, then: impl FnOnce(&mut State, Option<Pick>) + Send + 'static) {
+    fn read_selection(
+        &mut self,
+        timeout: Duration,
+        then: impl FnOnce(&mut State, Option<Pick>) + Send + 'static,
+    ) {
         let owner = current_data_device_selection_userdata(&self.isle.seat).map(|o| o.clone());
         if let Some(Owner::Isle(pick)) = &owner {
             return then(self, Some((**pick).clone()));
@@ -360,7 +386,7 @@ impl State {
         worker.spawn_blocking(move || {
             let types: Vec<(String, Arc<Vec<u8>>)> = reads
                 .into_iter()
-                .filter_map(|(mime, fd)| read_pipe(fd).map(|b| (mime, Arc::new(b))))
+                .filter_map(|(mime, fd)| read_pipe(fd, timeout).map(|b| (mime, Arc::new(b))))
                 .filter(|(_, b)| !b.is_empty())
                 .collect();
             let pick = (!types.is_empty()).then_some(Pick { types });
@@ -368,9 +394,31 @@ impl State {
         });
     }
 
-    /// A client set the clipboard: its types are kept for reading it later.
-    pub fn clipboard_offered(&mut self, types: Vec<String>) {
+    /// A client set the clipboard: its types are kept for reading it later. `owner` is the
+    /// Wayland client that did, none for an X11 one.
+    pub fn clipboard_offered(&mut self, types: Vec<String>, owner: Option<ClientId>) {
         self.isle.clipboard.offered = types;
+        self.isle.clipboard.copies += 1;
+        self.isle.clipboard.current = Copied { owner, ..Default::default() };
+    }
+
+    /// A Wayland client disconnected: the copy it owned stays the clipboard, offered by Isle.
+    pub fn clipboard_client_gone(&mut self, client: &ClientId) {
+        let current = &mut self.isle.clipboard.current;
+        if current.owner.as_ref() == Some(client) {
+            current.orphaned = true;
+            self.adopt_orphan();
+        }
+    }
+
+    /// Offers the current copy once its owner is gone and its bytes are read, whichever is last.
+    fn adopt_orphan(&mut self) {
+        let current = &mut self.isle.clipboard.current;
+        if current.orphaned
+            && let Some(pick) = current.read.take()
+        {
+            self.set_clipboard(pick.with_text_names());
+        }
     }
 
     /// A client is reading a pick Isle offers: a pick waiting to be put back goes back soon
@@ -425,6 +473,16 @@ pub fn kept_types(offered: &[String]) -> Vec<String> {
         out.push("text/uri-list".into());
     }
     out
+}
+
+/// The copy a client owns now, for keeping it when the client goes.
+#[derive(Default)]
+struct Copied {
+    owner: Option<ClientId>,
+    /// Its bytes, once read; never a secret's or an excluded app's.
+    read: Option<Pick>,
+    /// Its owner disconnected.
+    orphaned: bool,
 }
 
 struct Restore {
@@ -486,6 +544,9 @@ pub struct ClipboardState {
     next: u64,
     /// The types the client that set the clipboard offers.
     offered: Vec<String>,
+    /// Counts the copies clients made, so a slow read is not taken for a newer copy.
+    copies: u64,
+    current: Copied,
     /// A pick pasted for the user, with the clipboard to put back after.
     restore: Option<Restore>,
 }
@@ -528,20 +589,7 @@ impl ClipboardState {
                     .map(|b| (t.clone(), Arc::new(b)))
             })
             .collect();
-        let mut pick = Pick { types };
-        // Text goes out under every name clients ask for it by.
-        if let Some(text) = pick
-            .types
-            .iter()
-            .find(|(t, _)| t.starts_with("text/plain"))
-            .map(|(_, b)| b.clone())
-        {
-            for name in TEXT_TYPES {
-                if !pick.types.iter().any(|(t, _)| t == name) {
-                    pick.types.push((name.to_owned(), text.clone()));
-                }
-            }
-        }
+        let pick = Pick { types }.with_text_names();
         (!pick.types.is_empty()).then_some(pick)
     }
 
@@ -695,16 +743,25 @@ impl State {
         if excluded.iter().any(|x| x == &app) {
             return;
         }
-        self.read_selection(move |state, pick| {
-            if let Some(pick) = pick {
-                state.keep_copy(&pick, app);
+        let copy = self.isle.clipboard.copies;
+        self.read_selection(RECORD_TIMEOUT, move |state, pick| {
+            let Some(pick) = pick else { return };
+            state.keep_copy(&pick, app);
+            if state.isle.clipboard.copies == copy {
+                state.isle.clipboard.current.read = Some(pick);
+                state.adopt_orphan();
             }
         });
     }
 
     /// Keeps `pick` in history and writes it out.
     pub fn keep_copy(&mut self, pick: &Pick, app: String) {
-        let (writes, gone) = self.isle.clipboard.keep(pick, app);
+        let mut pick = pick.clone();
+        pick.types.retain(|(_, b)| b.len() <= ITEM_CAP);
+        if pick.types.is_empty() {
+            return;
+        }
+        let (writes, gone) = self.isle.clipboard.keep(&pick, app);
         self.save_clipboard(writes, gone);
     }
 

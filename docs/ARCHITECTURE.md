@@ -699,6 +699,11 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   `~/.local/state/isle/clipboard/`. An offer marked
   `x-kde-passwordManagerHint`, or made while an excluded app is in front,
   is not kept. No data-control protocol is served.
+- **A copy outlives its app** (B221). The bytes read for history are held
+  while the copy is current; when the Wayland client that made it
+  disconnects, Isle offers them itself. An app of Isle's that quits waits
+  for its copy to be read, and one whose contents take time to make
+  (Markup's) sets the selection at once and hands them over when asked.
 - **Isle offers selections of its own.** A selection's owner is either
   Xwayland, read through Isle's X11 window manager, or Isle, whose bytes it
   writes itself; every selection the Wayland side sets is handed to the
@@ -1203,7 +1208,9 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
 - **Quick Look is Files' window,** one at a time, shown by Space or ⌘Y in
   Files and by `io.github.alexparlett.Isle.QuickLook1` for Spotlight and the
   capture thumbnail; it follows its caller's selection and tells a caller
-  over the bus which item shows and when it closed.
+  over the bus which item shows and when it closed. Something new shown in
+  the open window waits for unsaved Markup: a screenshot's is saved, any
+  other's asked about (B221).
 - **It floats over its caller without its keyboard** (B110). `isle-app`
   asks for an `isle_float_v1` object (`isle_titlebar_v1` version 3) before
   the window's first commit, naming the caller by an xdg-foreign handle or

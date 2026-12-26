@@ -386,11 +386,16 @@ pub struct Isle {
 #[derive(Default)]
 pub struct ClientState {
     pub compositor_state: CompositorClientState,
+    pub to_loop: Option<crate::worker::ToLoop>,
 }
 
 impl ClientData for ClientState {
     fn initialized(&self, _client_id: ClientId) {}
-    fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {}
+    fn disconnected(&self, client: ClientId, _reason: DisconnectReason) {
+        if let Some(to_loop) = &self.to_loop {
+            to_loop.post(move |state| state.clipboard_client_gone(&client));
+        }
+    }
 }
 
 impl Isle {
@@ -417,10 +422,14 @@ impl Isle {
             loop_handle
                 .insert_source(socket, |stream, _, state| {
                     let _beat = state.isle.heartbeat.beat("wayland-accept");
+                    let client = ClientState {
+                        to_loop: state.isle.to_loop.clone(),
+                        ..Default::default()
+                    };
                     if let Err(err) = state
                         .isle
                         .display_handle
-                        .insert_client(stream, Arc::new(ClientState::default()))
+                        .insert_client(stream, Arc::new(client))
                     {
                         warn!(?err, "could not add a Wayland client");
                     }

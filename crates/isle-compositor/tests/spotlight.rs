@@ -675,6 +675,30 @@ async fn copies_are_kept_secrets_are_not_and_a_pick_pastes() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_copy_outlives_the_app_that_made_it_unless_it_is_a_secret() {
+    let mut isle = Isle::start("clipboard-outlives").await;
+    let test = isle.test().await;
+    let index = isle.dir.join("state/isle/clipboard/index.json");
+    let a = isle.client("isle.test.Copier", "3366ff");
+    a.wait_for("keyboard-enter").await;
+    a.send("copy kept words");
+    wait_until(|| async { std::fs::read_to_string(&index).is_ok_and(|t| t.contains("kept words")) }).await;
+    a.send("quit");
+    wait_until(|| async { a.exited() }).await;
+    wait_until(|| async { test.clipboard().await.unwrap() == "kept words" }).await;
+
+    let b = isle.client("isle.test.Secretive", "3366ff");
+    b.wait_for("keyboard-enter").await;
+    b.send("copy-secret hunter2");
+    b.wait_for("copied").await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    b.send("quit");
+    wait_until(|| async { b.exited() }).await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(test.clipboard().await.unwrap(), "", "neither the secret nor the copy before it");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_file_dragged_out_arrives_as_its_link() {
     let mut isle = Isle::start_prepared("spotlight-drag", "", |dir| {
         std::fs::create_dir_all(dir.join("home/notes")).unwrap();

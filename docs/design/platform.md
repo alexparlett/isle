@@ -797,7 +797,8 @@ in use.
 3. A pick sets the selection and pastes into the window that had focus, with
    the app's paste chord from the translation tables (B79).
 4. Items can be deleted one at a time or all at once. The primary selection
-   is not recorded.
+   is not recorded. What was copied stays on the clipboard after its app
+   quits, unless it is a secret or from an app on the exclusion list (B221).
 5. Emoji come from unicode-emoji's `emoji-test.txt` with names, groups and
    subgroups; symbols (arrows, mathematics, currency, punctuation, Greek,
    box drawing and the rest) come by their Unicode names.

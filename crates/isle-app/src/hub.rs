@@ -278,6 +278,9 @@ impl AppHandle {
     /// Ends the app now.
     pub fn exit(&self) {
         info!("quitting");
+        if let Some(data) = self.data() {
+            data.settle();
+        }
         if let Some(proxy) = self.0.proxy.borrow().as_ref() {
             let _ = proxy.post_callback(|ctx| ctx.exit());
         }

@@ -505,3 +505,29 @@ async fn a_game_keeps_drawing_with_the_screens_off() {
     assert!(off().await, "the screens came back on");
     assert!((50..=70).contains(&frames), "the game drew {frames} in 2 s");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn buffers_dropped_with_the_screens_off_are_freed() {
+    let mut isle = Isle::start("dark-buffers").await;
+    let client = isle.client("isle.test.Dropper", "3366ff");
+    isle.wait_for_window("isle.test.Dropper").await;
+    client.send("copy-screen-dmabuf");
+    client.wait_for("dma copied 1").await;
+    let session = isle_ipc::session::SessionProxy::new(&isle.bus).await.unwrap();
+    let test = isle.test().await;
+    for _ in 0..11 {
+        test.idle_advance(60_000).await.unwrap();
+    }
+    wait_until(|| async {
+        let idle: serde_json::Value = serde_json::from_str(&session.idle().await.unwrap()).unwrap();
+        idle["off"] == true
+    })
+    .await;
+    let before = test.held_dmabufs().await.unwrap();
+    assert!(before > 0, "the copied dmabuf is not counted");
+    client.send("drop-dmabufs");
+    client.wait_for("dmabufs dropped").await;
+    tokio::time::sleep(std::time::Duration::from_millis(2500)).await;
+    let after = test.held_dmabufs().await.unwrap();
+    assert!(after <= before, "{after} dmabufs held, {before} before");
+}

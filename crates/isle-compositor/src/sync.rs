@@ -4,6 +4,7 @@
 use std::{collections::HashMap, time::Duration};
 
 use smithay::{
+    backend::renderer::Renderer,
     wayland::{dmabuf::get_dmabuf, seat::WaylandFocus},
     desktop::{Window, utils::surface_primary_scanout_output},
     output::Output,
@@ -212,7 +213,7 @@ const HIDDEN: Duration = Duration::from_secs(1);
 impl State {
     /// Frame callbacks and fifo barriers for windows that are mapped but out of view, which
     /// no output's frame reaches. With the screens dark that is every window: a game left
-    /// waiting on its present takes the wait for a hang.
+    /// waiting on its present takes the wait for a hang. Buffers dropped meanwhile are freed.
     pub fn pace_hidden_windows(&mut self) {
         let mut since_slow = Duration::ZERO;
         let timer = Timer::from_duration(HIDDEN);
@@ -248,6 +249,9 @@ impl State {
                 windows.extend(state.isle.unmanaged.iter().cloned());
             }
             state.let_hidden_draw(&windows);
+            if slow_due {
+                state.free_dropped_buffers();
+            }
             TimeoutAction::ToDuration(step)
         });
         if let Err(err) = armed {
@@ -258,6 +262,16 @@ impl State {
     /// Whether no output draws: away from the console, asleep or with the screens off.
     pub fn screens_dark(&self) -> bool {
         !self.backend.can_draw() || self.isle.asleep || self.isle.idle.off
+    }
+
+    /// Frees the textures of buffers clients have dropped. The renderer does so itself only as
+    /// a frame ends, and none does while nothing is drawn (B222).
+    fn free_dropped_buffers(&mut self) {
+        if let Some(renderer) = self.backend.renderer_opt()
+            && let Err(err) = renderer.cleanup_texture_cache()
+        {
+            warn!("could not free dropped buffers: {err}");
+        }
     }
 
     fn let_hidden_draw(&mut self, windows: &[Window]) {

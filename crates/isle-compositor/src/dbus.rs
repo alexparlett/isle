@@ -1325,6 +1325,18 @@ impl Test {
             .await?)
     }
 
+    /// How many client dmabufs the renderer holds as textures.
+    async fn held_dmabufs(&self) -> fdo::Result<u32> {
+        Ok(self
+            .to_loop
+            .call(|state| {
+                // The cache is private; its textures alone print their EGL images.
+                let renderer = state.backend.renderer_opt().map(|r| format!("{r:?}"));
+                renderer.map_or(0, |r| r.matches("egl_images: Some").count() as u32)
+            })
+            .await?)
+    }
+
     /// Queues a prompt as an agent would, from JSON: `kind`, `title`, `message`, `fields`
     /// (`id`, `label`, `secret`, `show`), `choices` (`id`, `label`, `checked`), `action`,
     /// `cancel`, `details`, `code`, `typed`, `confirm`, `pid`, `user_started`, `checks`.

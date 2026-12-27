@@ -855,7 +855,9 @@ System daemons                  NetworkManager, BlueZ, UPower, UDisks2,
   callbacks and fifo barriers every 33 ms, any other hidden window's once
   a second. With the screens off, asleep or away from the console every
   window counts as hidden, since no frame reaches it; a game left waiting
-  on its present takes the wait for a hang.
+  on its present takes the wait for a hang. The same timer frees, once a
+  second, the textures of buffers clients have dropped (B222): the renderer
+  does so only as a frame ends.
 
 ## How a frame reaches an HDR screen
 

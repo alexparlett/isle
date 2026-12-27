@@ -2730,3 +2730,14 @@ marks and its tool, the last one's marks saved to its own file first.
 Rejected: Files staying up after a copy; Isle taking over every copy as it
 is made, which drops the types it does not read; copying each screenshot
 unasked, which replaces what was on the clipboard.
+
+**B222 · Dropped buffers are freed on a timer, not only by a frame.** Built
+after the compositor reached 10.4 GB of VRAM with the screens off for six
+hours. A client's dmabuf becomes a texture as the client makes it, and
+Smithay frees a dropped one's only as a frame ends; with the screens off no
+frame does, while windows are still paced (B89) and go on making buffers.
+The pacing timer now cleans up the renderer once a second, screens on or
+off, since a still screen draws no frame either. Rejected: importing only
+when a buffer is first drawn, since linux-dmabuf answers whether the buffer
+can be used by importing it; stopping hidden windows' callbacks, which B89
+rules out for games.

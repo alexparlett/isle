@@ -25,7 +25,8 @@
 //! session of the screen, printing `cursor-enter`, `cursor-position X Y`, `cursor-hotspot X
 //! Y`, `cursor-leave` and `cursor copied N RRGGBBAA` with the pixel at 5, 5),
 //! `copy-screen-dmabuf` (one frame of the screen into a GBM dmabuf, printing `dma copied 1`
-//! or `dma failed`), `show-dmabuf` (that dmabuf as the window's buffer),
+//! or `dma failed`), `show-dmabuf` (that dmabuf as the window's buffer), `drop-dmabufs` (after
+//! it, eight more made and destroyed unshown, printing `dmabufs dropped`),
 //! `tray [--name] [--item-is-menu] [--id ID]` (a status item with a pixmap icon and the test menu,
 //! registered by path or by a well-known name and again whenever the watcher comes back,
 //! printing `tray registered`, `tray activated`, `tray secondary`, `tray scroll N` and
@@ -1128,6 +1129,19 @@ impl Client {
                         frames: 0,
                     });
                 }
+            }
+            ("drop-dmabufs", _) => {
+                if let (Some(dma), Some(dmabuf)) = (self.dma_copying.as_mut(), &self.linux_dmabuf) {
+                    let made = (0..8).all(|_| {
+                        let made = dma.allocate(dmabuf, qh);
+                        if let Some(buffer) = dma.buffer.take() {
+                            buffer.destroy();
+                        }
+                        made.is_some()
+                    });
+                    say(index, if made { "dmabufs dropped" } else { "no dmabuf" }.into());
+                }
+                return;
             }
             ("show-dmabuf", _) => {
                 // The copy as the window's picture, so a shot of the window shows what it

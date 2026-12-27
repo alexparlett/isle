@@ -680,6 +680,8 @@ pub mod test {
         fn prompt_activity(&self, action: &str) -> zbus::Result<()>;
         /// Moves idle's clock on.
         fn idle_advance(&self, millis: u64) -> zbus::Result<()>;
+        /// How many client dmabufs the renderer holds as textures.
+        fn held_dmabufs(&self) -> zbus::Result<u32>;
         /// Fires idle's sleep step now, if its timer runs.
         fn sleep_now(&self) -> zbus::Result<bool>;
         /// The lock as JSON.

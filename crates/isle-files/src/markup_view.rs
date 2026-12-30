@@ -6,6 +6,7 @@ use std::{path::PathBuf, rc::Rc};
 use bytes::Bytes;
 use freya::prelude::*;
 use image::DynamicImage;
+use isle_app::Chord;
 use isle_ui::{Glyph, Popover, colour, text, use_theme};
 
 use crate::{
@@ -277,11 +278,13 @@ impl Component for MarkupView {
                     return;
                 }
                 let command = e.modifiers == Modifiers::META;
+                // Caps Lock makes the letter a capital, which `Chord` allows for.
+                let pressed = |chord: Chord| chord.matches(&e.key, e.code, e.modifiers);
                 match &e.key {
-                    Key::Character(c) if command && c == "z" => undo(),
-                    Key::Character(c) if e.modifiers == Modifiers::META | Modifiers::SHIFT && c.eq_ignore_ascii_case("z") => redo(),
-                    Key::Character(c) if command && c == "c" => on_copy.call(edits.peek().clone()),
-                    Key::Character(c) if command && c == "r" => rotate(),
+                    _ if pressed(Chord::cmd('z')) => undo(),
+                    _ if pressed(Chord::cmd('z').shift()) => redo(),
+                    _ if pressed(Chord::cmd('c')) => on_copy.call(edits.peek().clone()),
+                    _ if pressed(Chord::cmd('r')) => rotate(),
                     Key::Named(NamedKey::Backspace) if command => {
                         if let Some(trash) = &on_trash {
                             trash.call(());

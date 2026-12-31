@@ -159,7 +159,6 @@ impl App for QuickLookWindow {
             let path = path.clone();
             move |edits: crate::markup::Edits| {
                 let (Some(data), Some(path)) = (shared.app().data(), path.clone()) else { return };
-                tracing::info!("copying the item shown");
                 if !*editable.peek() && !*shot.peek() {
                     data.set_selection(crate::transfer::contents(&[path], false));
                     return;

@@ -4,7 +4,7 @@
 use std::{path::PathBuf, rc::Rc};
 
 use freya::prelude::*;
-use isle_app::{ToolbarExt, WindowKey};
+use isle_app::{Chord, ToolbarExt, WindowKey};
 use isle_ui::{colour, text, use_theme};
 
 use crate::{Shared, look::Look, preview::Preview, toolbar::icon_button, window::off_thread};
@@ -200,12 +200,13 @@ impl App for QuickLookWindow {
         // Markup and Trim take the keyboard while on.
         let on_key = {
             let (close, copy) = (close.clone(), copy.clone());
+            // Caps Lock makes the letter a capital, which `Chord` allows for.
             move |e: Event<KeyboardEventData>| match &e.key {
                 _ if *marking.peek() || *trimming.peek() => {}
-                Key::Character(c) if c == "c" && e.modifiers == Modifiers::META => copy(Default::default()),
+                _ if Chord::cmd('c').matches(&e.key, e.code, e.modifiers) => copy(Default::default()),
                 Key::Named(NamedKey::Escape) => close(),
                 Key::Character(c) if c == " " => close(),
-                Key::Character(c) if c == "y" && e.modifiers.contains(Modifiers::META) => close(),
+                Key::Character(c) if c.eq_ignore_ascii_case("y") && e.modifiers.contains(Modifiers::META) => close(),
                 Key::Named(NamedKey::ArrowLeft) | Key::Named(NamedKey::ArrowUp) => step(-1),
                 Key::Named(NamedKey::ArrowRight) | Key::Named(NamedKey::ArrowDown) => step(1),
                 Key::Named(NamedKey::Enter) if e.modifiers.contains(Modifiers::META) => indexing.toggle(),

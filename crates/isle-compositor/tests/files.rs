@@ -221,6 +221,7 @@ async fn move_to_trash_undo_and_duplicate() {
 
 const ENTER: u32 = 28;
 const KEY_C: u32 = 46;
+const CAPS_LOCK: u32 = 58;
 const KEY_V: u32 = 47;
 const KEY_O: u32 = 24;
 
@@ -1664,6 +1665,12 @@ async fn a_new_shot_takes_the_open_window_and_is_the_one_copied() {
     isle.keep_shot("files-shot-again").await;
     isle.chord(&[SUPER, KEY_C]).await;
     wait_until(|| async { copied_sizes(&isle).first() == Some(&(100, 300)) }).await;
+    // Caps Lock types a capital, and ⌘C is still ⌘C.
+    let copies = copied_sizes(&isle).len();
+    isle.chord(&[CAPS_LOCK]).await;
+    isle.chord(&[SUPER, KEY_C]).await;
+    wait_until(|| async { copied_sizes(&isle).len() == copies + 1 }).await;
+    isle.chord(&[CAPS_LOCK]).await;
     isle.chord(&[ESC]).await;
     wait_until(|| async { !isle.windows().await.iter().any(|w| w.title == "Quick Look") }).await;
     wait_until(|| async { std::fs::read(&red).unwrap() != before[0] }).await;
